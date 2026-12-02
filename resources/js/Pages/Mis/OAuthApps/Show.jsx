@@ -19,7 +19,7 @@ import { Input } from "@/Components/ui/input";
 import ActivityList from "@/Components/OAuth/ActivityList";
 import CredentialsCard from "@/Components/OAuth/CredentialsCard";
 import SecretRevealDialog from "@/Components/OAuth/SecretRevealDialog";
-import AppForm from "./AppForm";
+import AppForm, { showFormErrors } from "./AppForm";
 import { StatusBadge } from "./Index";
 
 function Stat({ label, value }) {
@@ -76,6 +76,7 @@ function SettingsCard({ app, options }) {
         redirect_uris: app.redirect_uris.length ? app.redirect_uris : [""],
         scopes: app.scopes,
         allowed_roles: app.allowed_roles,
+        role_names: app.role_names ?? {},
         requires_enrollment: app.requires_enrollment,
         skips_consent: app.skips_consent,
     });
@@ -85,6 +86,7 @@ function SettingsCard({ app, options }) {
         put(route("mis.oauth-apps.update", app.id), {
             preserveScroll: true,
             onSuccess: () => toast.success("Settings saved"),
+            onError: (errs) => showFormErrors(errs, toast),
         });
     };
 

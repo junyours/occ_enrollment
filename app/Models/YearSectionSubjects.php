@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicClassId;
+use App\Support\PublicClassId;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class YearSectionSubjects extends Model
 {
-    use HasFactory;
+    use HasFactory, HasPublicClassId;
+
+    /** Public class IDs look like "cls_01jf…" (see App\Support\PublicClassId). */
+    public const PUBLIC_ID_PREFIX = PublicClassId::CLASS_PREFIX;
 
     protected $table = 'year_section_subjects';
     protected $fillable = [

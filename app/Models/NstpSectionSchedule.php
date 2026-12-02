@@ -2,10 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicClassId;
+use App\Support\PublicClassId;
 use Illuminate\Database\Eloquent\Model;
 
 class NstpSectionSchedule extends Model
 {
+    use HasPublicClassId;
+
+    /** Public class IDs look like "nstp_01jf…" (see App\Support\PublicClassId). */
+    public const PUBLIC_ID_PREFIX = PublicClassId::NSTP_PREFIX;
+
     protected $table = 'nstp_section_schedules';
 
     protected $fillable = [

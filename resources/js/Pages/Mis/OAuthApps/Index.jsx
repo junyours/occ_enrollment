@@ -14,7 +14,8 @@ import {
     DialogTitle,
 } from "@/Components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
-import AppForm, { emptyApp } from "./AppForm";
+import { toast } from "sonner";
+import AppForm, { emptyApp, showFormErrors } from "./AppForm";
 
 export function StatusBadge({ status }) {
     return status === "active" ? (
@@ -35,12 +36,15 @@ function RegisterDialog({ open, onOpenChange, options }) {
 
     const submit = (e) => {
         e.preventDefault();
-        post(route("mis.oauth-apps.store"), { onSuccess: () => reset() });
+        post(route("mis.oauth-apps.store"), {
+            onSuccess: () => reset(),
+            onError: (errs) => showFormErrors(errs, toast),
+        });
     };
 
     return (
         <Dialog open={open} onOpenChange={(value) => (value ? onOpenChange(true) : close())}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto pb-0">
                 <form onSubmit={submit} className="space-y-6">
                     <DialogHeader>
                         <DialogTitle>Register a school app</DialogTitle>
@@ -51,7 +55,8 @@ function RegisterDialog({ open, onOpenChange, options }) {
 
                     <AppForm data={data} setData={setData} errors={errors} options={options} creating />
 
-                    <DialogFooter>
+                    {/* Stays at the bottom of the dialog while the form scrolls. */}
+                    <DialogFooter className="sticky bottom-0 z-10 -mx-6 border-t bg-background px-6 py-4">
                         <Button type="button" variant="outline" onClick={close}>Cancel</Button>
                         <Button type="submit" disabled={processing}>{processing ? "Registering…" : "Register app"}</Button>
                     </DialogFooter>

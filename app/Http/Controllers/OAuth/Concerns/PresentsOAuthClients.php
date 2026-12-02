@@ -31,6 +31,7 @@ trait PresentsOAuthClients
             'confidential' => $client->confidential(),
             'allowed_roles' => $settings?->allowed_roles ?? [],
             'allowed_roles_text' => ucfirst(AccessPolicy::describeRoles($settings?->allowed_roles ?? [])),
+            'role_names' => (object) ($settings?->role_names ?? []),
             'requires_enrollment' => (bool) $settings?->requires_enrollment,
             'skips_consent' => (bool) $settings?->skips_consent,
             'status' => $settings?->status ?? ClientSetting::STATUS_SUSPENDED,
@@ -120,7 +121,9 @@ trait PresentsOAuthClients
             'roles' => collect(AccessPolicy::availableRoles())->map(fn ($role) => [
                 'value' => $role,
                 'label' => ucfirst(AccessPolicy::roleLabel($role)),
+                'group' => AccessPolicy::roleGroup($role),
             ])->values(),
+            'teaching_roles' => AccessPolicy::TEACHING_ROLES,
         ];
     }
 

@@ -50,8 +50,9 @@ These are easy to mix up:
    | **Callback URLs** | Up to five, copied exactly from the developer. They must start with `https://`. Plain `http://` is accepted only for development addresses: `localhost`, `127.0.0.1`, `[::1]` and names ending in `.test`. |
    | **How the app runs** | **Has its own server** for almost every app: it gets a client secret. **No server** only for apps without any backend; they get no secret and must use PKCE. |
    | **Who can sign in** | Tick every role allowed. Everyone else is refused before the app learns anything. |
+   | **What the app calls them** | Optional. A one-word name for each allowed role, sent to the app as `app_role`, for example `teacher` for faculty, program heads and NSTP faculty (the **Teaching staff → teacher** button fills those in). Leave a box empty to send the SIS role. Renaming doesn't sign anyone out. |
    | **Students must be enrolled this semester** | Requires an enrollment record in the school year marked current. Only applies to students. |
-   | **What the app can read** | `profile`: name, ID number and role. `email`: email address. `enrollment`: course, year level, section and whether they're enrolled. Grades, addresses, billing and parents' details are never shared. |
+   | **What the app can read** | `profile`: name, ID number and role. `email`: email address. `enrollment`: course, year level, section and whether they're enrolled. `classes`: the classes they teach or take this semester. `rosters`: the names and ID numbers of the students in a teacher's classes (ticking it also ticks `classes`; only for apps the school has approved, since it shares students' details when a teacher signs in). Grades, attendance, addresses, billing and parents' details are never shared. |
    | **School-owned app** | On: people go straight back to the app after signing in. Off: they see an "allow access?" screen listing what the app will receive. Turn it off for apps run by anyone outside the school. |
 
 3. Choose **Register app**.

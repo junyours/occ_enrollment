@@ -143,6 +143,16 @@ class OAuthAppController extends Controller
                 ->all(),
         ]);
 
+        if ($request->has('role_names')) {
+            // What the app calls each role ("teacher"): trimmed, lowercase, blanks dropped.
+            $request->merge([
+                'role_names' => collect($request->input('role_names') ?: [])
+                    ->map(fn ($name) => is_string($name) ? strtolower(trim($name)) : $name)
+                    ->filter(fn ($name) => $name !== '' && $name !== null)
+                    ->all(),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:500'],
@@ -150,10 +160,17 @@ class OAuthAppController extends Controller
             'redirect_uris' => ['required', 'array', 'min:1', 'max:5'],
             'redirect_uris.*' => ['string', 'max:255', $this->redirectUriRule()],
             'confidential' => [$creating ? 'required' : 'prohibited', 'boolean'],
-            'scopes' => ['required', 'array', 'min:1'],
+            'scopes' => ['required', 'array', 'min:1', function (string $attribute, mixed $scopes, Closure $fail) {
+                // A class list is only useful with the class IDs it belongs to.
+                if (is_array($scopes) && in_array(Scopes::ROSTERS, $scopes, true) && ! in_array(Scopes::CLASSES, $scopes, true)) {
+                    $fail('Class lists also need "'.Scopes::CLASSES.'", so the app knows which classes they belong to.');
+                }
+            }],
             'scopes.*' => [Rule::in(Scopes::all())],
             'allowed_roles' => ['required', 'array', 'min:1'],
             'allowed_roles.*' => [Rule::in(AccessPolicy::availableRoles())],
+            'role_names' => ['array'],
+            'role_names.*' => ['string', 'regex:'.ClientSetting::ROLE_NAME_PATTERN],
             'requires_enrollment' => ['required', 'boolean'],
             'skips_consent' => ['required', 'boolean'],
         ], [
@@ -161,6 +178,7 @@ class OAuthAppController extends Controller
             'redirect_uris.min' => 'Add at least one callback URL.',
             'scopes.required' => 'Choose at least one kind of data the app may read.',
             'allowed_roles.required' => 'Choose at least one role that may sign in.',
+            'role_names.*.regex' => 'Use one word of lowercase letters, numbers or underscores, starting with a letter (like teacher).',
         ]);
 
         $validated['scopes'] = array_values(array_unique($validated['scopes']));

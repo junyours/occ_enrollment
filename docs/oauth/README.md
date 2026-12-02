@@ -40,14 +40,17 @@ Replace `https://sis.example` with the SIS-OCC address.
 | Send the person to sign in | `GET https://sis.example/oauth/authorize` |
 | Swap a code or refresh token for tokens | `POST https://sis.example/oauth/token` |
 | Who signed in | `GET https://sis.example/api/oauth/me` |
+| The students in a class the person teaches | `GET https://sis.example/api/oauth/classes/{id}/students` |
 
 ### 3. Data you can ask for (scopes)
 
 | Scope | Adds to `/api/oauth/me` |
 |---|---|
-| `profile` | `user_id_no`, `name`, `given_name`, `middle_name`, `family_name`, `role`, `active` |
+| `profile` | `user_id_no`, `name`, `given_name`, `middle_name`, `family_name`, `role`, `app_role` (MIS's name for the role in your app, such as `teacher`), `active` |
 | `email` | `email` |
 | `enrollment` | `enrollment` (students only; `null` for other roles) |
+| `classes` | `classes`: what the person teaches or takes this semester, each with an `id` shared by the teacher and the students |
+| `rosters` | Nothing; allows the class student list endpoint (teachers' classes only; needs `classes`) |
 
 `sub` is always included. Scopes your app isn't registered for are silently dropped.
 Grades, addresses, billing and parents' details are never available.

@@ -10,6 +10,8 @@ final class Scopes
     public const PROFILE = 'profile';
     public const EMAIL = 'email';
     public const ENROLLMENT = 'enrollment';
+    public const CLASSES = 'classes';
+    public const ROSTERS = 'rosters';
 
     /**
      * @return array<string, string> scope => what the person sees on the consent screen
@@ -20,6 +22,8 @@ final class Scopes
             self::PROFILE => 'Your name, ID number and role',
             self::EMAIL => 'Your email address',
             self::ENROLLMENT => 'Your course, year level, section and whether you are enrolled this semester',
+            self::CLASSES => 'The classes you teach or take this semester, with their schedules and teachers',
+            self::ROSTERS => 'The names and ID numbers of the students in the classes you teach',
         ];
     }
 

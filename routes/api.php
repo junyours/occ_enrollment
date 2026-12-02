@@ -5,6 +5,7 @@ use App\Http\Controllers\Mobile\ClassController;
 use App\Http\Controllers\CsgAttendance\CsgAttendanceController;
 use App\Http\Controllers\InstructorDashboardController;
 use App\Http\Controllers\StudentAttendanceController;
+use App\Http\Controllers\OAuth\ClassRosterController;
 use App\Http\Controllers\OAuth\UserInfoController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +45,12 @@ Route::middleware(['auth:sanctum', 'csg-attendance'])->group(function () {
 Route::middleware(['auth:api', 'throttle:120,1'])
     ->get('/oauth/me', UserInfoController::class)
     ->name('oauth.me');
+
+// The students in a class the signed-in teacher has this semester ("rosters" scope).
+Route::middleware(['auth:api', 'throttle:120,1'])
+    ->get('/oauth/classes/{classId}/students', ClassRosterController::class)
+    ->where('classId', '(cls|nstp)_[0-9a-z]{26}')
+    ->name('oauth.class-students');
 
 // Limit password guessing (limiters defined in AppServiceProvider).
 Route::middleware('guest')->group(function () {

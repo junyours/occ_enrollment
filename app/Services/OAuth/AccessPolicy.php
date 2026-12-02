@@ -20,7 +20,28 @@ class AccessPolicy
         'vpaa' => 'VPAA',
         'gened_coordinator' => 'GenEd coordinator',
         'ojt_coordinator' => 'OJT coordinator',
+        'cwts_evaluator' => 'CWTS evaluator',
+        'lts_evaluator' => 'LTS evaluator',
+        'rotc_evaluator' => 'ROTC evaluator',
     ];
+
+    /** How the MIS app form groups roles. Anything else is an office. */
+    public const ROLE_GROUP_STUDENTS = 'students';
+    public const ROLE_GROUP_TEACHING = 'teaching';
+    public const ROLE_GROUP_OFFICES = 'offices';
+    public const ROLE_GROUP_ADMIN = 'admin';
+
+    private const ADMIN_ROLES = ['mis', 'super_admin', 'announcement_admin'];
+
+    public static function roleGroup(string $role): string
+    {
+        return match (true) {
+            $role === 'student' => self::ROLE_GROUP_STUDENTS,
+            in_array($role, self::TEACHING_ROLES, true) => self::ROLE_GROUP_TEACHING,
+            in_array($role, self::ADMIN_ROLES, true) => self::ROLE_GROUP_ADMIN,
+            default => self::ROLE_GROUP_OFFICES,
+        };
+    }
 
     public function evaluate(User $user, ClientSetting $settings, string $appName): AccessDecision
     {
@@ -69,6 +90,12 @@ class AccessPolicy
             ->whereHas('YearSection.SchoolYear', fn ($query) => $query->where('is_current', 1))
             ->exists();
     }
+
+    /**
+     * Roles whose people usually teach classes. MIS's "Teaching staff → teacher"
+     * button names these "teacher" for an app.
+     */
+    public const TEACHING_ROLES = ['faculty', 'nstp_faculty', 'program_head', 'evaluator', 'gened_coordinator', 'ojt_coordinator'];
 
     /**
      * Roles MIS can allow for an app: every role in use, plus the usual ones.

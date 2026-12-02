@@ -40,6 +40,7 @@ class ClientRegistrar
 
             $settings = $client->settings()->create([
                 ...Arr::only($data, ['description', 'homepage_url', 'allowed_roles', 'requires_enrollment', 'skips_consent']),
+                ...$this->roleNames($data),
                 'status' => ClientSetting::STATUS_ACTIVE,
                 'created_by' => $by->id,
             ]);
@@ -50,6 +51,7 @@ class ClientRegistrar
                 'redirect_uris' => $client->redirect_uris,
                 'scopes' => $client->scopes,
                 'allowed_roles' => $settings->allowed_roles,
+                'role_names' => $settings->role_names,
                 'requires_enrollment' => $settings->requires_enrollment,
             ]);
 
@@ -72,6 +74,7 @@ class ClientRegistrar
                 'redirect_uris' => $client->redirect_uris,
                 'scopes' => $client->scopes ?? [],
                 'allowed_roles' => $settings->allowed_roles,
+                'role_names' => $settings->role_names,
                 'requires_enrollment' => $settings->requires_enrollment,
                 'skips_consent' => $settings->skips_consent,
             ];
@@ -82,13 +85,17 @@ class ClientRegistrar
                 'scopes' => array_values($data['scopes']),
             ])->save();
 
-            $settings->update(Arr::only($data, ['description', 'homepage_url', 'allowed_roles', 'requires_enrollment', 'skips_consent']));
+            $settings->update([
+                ...Arr::only($data, ['description', 'homepage_url', 'allowed_roles', 'requires_enrollment', 'skips_consent']),
+                ...$this->roleNames($data),
+            ]);
 
             $after = [
                 'name' => $client->name,
                 'redirect_uris' => $client->redirect_uris,
                 'scopes' => $client->scopes ?? [],
                 'allowed_roles' => $settings->allowed_roles,
+                'role_names' => $settings->role_names,
                 'requires_enrollment' => $settings->requires_enrollment,
                 'skips_consent' => $settings->skips_consent,
             ];
@@ -112,6 +119,21 @@ class ClientRegistrar
                 'sessions_ended' => $ended,
             ]);
         });
+    }
+
+    /**
+     * What the app calls each allowed role. Renaming never signs anyone out:
+     * the app gets the new name with its next /api/oauth/me call.
+     *
+     * @return array{role_names?: array<string, string>|null}
+     */
+    private function roleNames(array $data): array
+    {
+        if (! ClientSetting::supportsRoleNames() || ! array_key_exists('role_names', $data)) {
+            return [];
+        }
+
+        return ['role_names' => ClientSetting::cleanRoleNames($data['role_names'], $data['allowed_roles'] ?? [])];
     }
 
     /**

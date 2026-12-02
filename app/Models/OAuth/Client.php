@@ -3,6 +3,7 @@
 namespace App\Models\OAuth;
 
 use App\Models\User;
+use App\Services\OAuth\Scopes;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -31,6 +32,13 @@ class Client extends PassportClient
      */
     public function skipsAuthorization(Authenticatable $user, array $scopes): bool
     {
+        // Sharing a teacher's class lists always asks first, even for school apps:
+        // it's their students' details, not just their own.
+        $ids = array_map(fn ($scope) => is_object($scope) ? $scope->id : (string) $scope, $scopes);
+        if (in_array(Scopes::ROSTERS, $ids, true)) {
+            return false;
+        }
+
         return (bool) $this->settings?->skips_consent;
     }
 }

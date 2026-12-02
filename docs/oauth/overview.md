@@ -58,7 +58,7 @@ reason, issues no code, and the app only receives `error=access_denied` if they 
 | Client ID | The app's public identifier, issued by MIS |
 | Client secret | The app's password for talking to SIS-OCC from its server. Shown once. |
 | Callback URL | Where SIS-OCC sends the browser back after sign-in. Must match a registered URL exactly. |
-| Scope | A kind of data the app may read: `profile`, `email` or `enrollment` |
+| Scope | A kind of data the app may read: `profile`, `email`, `enrollment`, `classes` or `rosters` |
 | Code | One-time value in the callback URL that the app swaps for tokens. Works once, expires after 10 minutes. |
 | Access token | Lets the app call `/api/oauth/me` for 15 minutes |
 | Refresh token | Gets a new access token. Works once, expires after 7 days. |
