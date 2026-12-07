@@ -255,10 +255,18 @@ class CurriculumController extends Controller
             ]);
         }
 
+        // A semester added to a curriculum that's already the active one for this year level
+        // is active too; otherwise new sections in that semester find no curriculum to use.
+        $yearLevelActive = CurriculumTerm::where('curriculum_id', $validated['curr_id'])
+            ->where('year_level_id', $validated['year_level_id'])
+            ->where('active', 1)
+            ->exists();
+
         CurriculumTerm::create([
             'semester_id' => $validated['semester_id'],
             'year_level_id' => $validated['year_level_id'],
             'curriculum_id' => $validated['curr_id'],
+            'active' => $yearLevelActive ? 1 : 0,
         ]);
     }
 
