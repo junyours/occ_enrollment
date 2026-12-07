@@ -649,6 +649,9 @@ class ClassworkController extends Controller
                 $item->title = $item->assessment_name;
             }
 
+            // Written with now(), so in the app's time zone (not UTC).
+            $item->created_at = $this->isoTime($item->created_at ?? null, config('app.timezone'));
+
             if (property_exists($item, 'archived_at')) {
                 $item->archived_at = $item->archived_at
                     ? CarbonImmutable::parse($item->archived_at, 'UTC')
@@ -1039,6 +1042,7 @@ class ClassworkController extends Controller
             'year_section_subject_id' => $classId,
             'title' => $material->title,
             'description' => $material->description,
+            'period' => $material->period ?? null,
             'body_format' => $material->body_format ?? 'text',
             'published' => false,
             'created_at' => now(),
@@ -2105,6 +2109,8 @@ class ClassworkController extends Controller
         $data = $request->validate(
             $rules + ($kind === 'materials' ? [
                 'description' => ['nullable', 'string', 'max:20000'],
+                // Midterm or Final; null is General. Omitted keeps it.
+                'period' => ['sometimes', 'nullable', Rule::in(['midterm', 'final'])],
                 'material_ids' => ['prohibited'],
                 'submission_settings' => ['prohibited'],
                 'questions' => ['prohibited'],

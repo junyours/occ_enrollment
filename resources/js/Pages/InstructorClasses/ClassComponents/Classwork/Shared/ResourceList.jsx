@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-    Archive, ArchiveRestore, CalendarDays, ChevronDown, ChevronRight, ClipboardList,
+    Archive, ArchiveRestore, CalendarDays, CalendarPlus, ChevronDown, ChevronRight, ClipboardList,
     Copy, FolderOpen, Layers, Link2, Pencil, Plus, Trash2, Trophy,
 } from 'lucide-react'
 import { Button } from '@/Components/ui/button'
@@ -58,6 +58,14 @@ function ResourceHeader({
     const metadataClass = 'inline-flex max-w-full items-center gap-2'
     const separatedClass = `${metadataClass} sm:border-l sm:border-border sm:pl-3`
 
+    // When it was added to the class; the time is in the tooltip.
+    const added = item.created_at && (
+        <span className={assignment ? separatedClass : metadataClass} title={formatDateTime(item.created_at)}>
+            <CalendarPlus className="size-4 shrink-0" aria-hidden="true" />
+            <span>Added {formatDate(item.created_at)}</span>
+        </span>
+    )
+
     return (
         <div className="relative isolate rounded-xl">
             {/* The whole header is the target: a link to the assignment's
@@ -90,11 +98,16 @@ function ResourceHeader({
                         {progress && <StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>}
                     </div>
 
-                    {!assignment && manage && item.linked_assignments?.length > 0 && (
-                        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Link2 className="size-4 shrink-0" aria-hidden="true" />
-                            Linked to {item.linked_assignments.length} assignment{item.linked_assignments.length === 1 ? '' : 's'}
-                        </p>
+                    {!assignment && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+                            {added}
+                            {manage && item.linked_assignments?.length > 0 && (
+                                <span className={item.created_at ? `${metadataClass} sm:border-l sm:border-border sm:pl-3` : metadataClass}>
+                                    <Link2 className="size-4 shrink-0" aria-hidden="true" />
+                                    Linked to {item.linked_assignments.length} assignment{item.linked_assignments.length === 1 ? '' : 's'}
+                                </span>
+                            )}
+                        </div>
                     )}
 
                     {assignment && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
@@ -112,6 +125,7 @@ function ResourceHeader({
                             <span>{formatDeadline(item.due_at)}</span>
                             {deadlinePolicy && <span className="sr-only"> · {deadlinePolicy}</span>}
                         </span>
+                        {added}
                         {manage && Boolean(item.assessment_id) && (
                             <Badge variant="outline" className="h-auto max-w-full gap-1.5 whitespace-normal rounded-lg border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
                                 title="Assignment scores are saved to the linked grading assessment.">
@@ -163,16 +177,28 @@ function byDueDate(a, b) {
     return b.id - a.id
 }
 
-// Assignments follow their grading period, like the Grading tab.
-function groupByPeriod(items) {
+// Assignments follow their grading period, like the Grading tab, soonest
+// due first. Materials are under Midterm, Final or General (no period),
+// newest first. Teachers always see both periods, to add straight to them.
+function groupByPeriod(items, { materials, manage }) {
+    const sort = materials ? (a, b) => b.id - a.id : byDueDate
     const known = PERIODS.map((period) => ({
         ...period,
-        items: items.filter((item) => item.period === period.key).sort(byDueDate),
+        items: items.filter((item) => item.period === period.key).sort(sort),
     }))
-    const other = items.filter((item) => !PERIODS.some((period) => period.key === item.period))
+    const rest = {
+        key: materials ? 'general' : 'other',
+        name: materials ? 'General' : 'Other',
+        items: items.filter((item) => !PERIODS.some((period) => period.key === item.period)).sort(sort),
+    }
 
-    return [...known, { key: 'other', name: 'Other', items: other.sort(byDueDate) }]
-        .filter((group) => group.items.length > 0)
+    // Students with no material in a period get the plain list, as before.
+    if (materials && !manage && known.every((group) => group.items.length === 0)) {
+        return rest.items.length ? [{ key: 'materials', name: null, items: rest.items }] : []
+    }
+
+    return (materials ? [rest, ...known] : [...known, rest])
+        .filter((group) => group.items.length > 0 || (manage && group.key !== rest.key))
 }
 
 function ListSkeleton({ label }) {
@@ -250,11 +276,10 @@ export default function ResourceList({ kind, renderWork }) {
         ? active.filter((item) => statuses.get(item.id)?.done === (filter === 'done'))
         : active
 
-    // Assignments are grouped by grading period; materials are one list,
-    // newest first.
-    const groups = assignment
-        ? groupByPeriod(visible)
-        : visible.length ? [{ key: 'materials', name: null, items: visible }] : []
+    // Grouped by grading period. An empty class shows only its empty state.
+    const groups = items.length > 0
+        ? groupByPeriod(visible, { materials: !assignment, manage })
+        : []
 
     function toggle(id) {
         setExpanded((current) => {
@@ -507,7 +532,23 @@ export default function ResourceList({ kind, renderWork }) {
                             <Badge variant="secondary" className="text-xs">
                                 {group.items.length}
                             </Badge>
+
+                            {manage && PERIODS.some((period) => period.key === group.key) && (
+                                <Button type="button" variant="ghost" size="sm" disabled={busy}
+                                    onClick={() => setEditor({ period: group.key })}
+                                    aria-label={`Add ${noun} to ${group.name}`}
+                                    className="ml-auto h-8 gap-1.5 px-2 text-xs text-muted-foreground">
+                                    <Plus className="size-4" aria-hidden="true" />
+                                    Add {noun}
+                                </Button>
+                            )}
                         </div>
+                    )}
+
+                    {manage && group.items.length === 0 && (
+                        <p className="px-2 text-xs text-muted-foreground">
+                            No {group.name} {kind} yet.
+                        </p>
                     )}
 
                     {group.items.map(renderCard)}
@@ -595,6 +636,7 @@ export default function ResourceList({ kind, renderWork }) {
                     key={editor.id || 'new'}
                     kind={kind}
                     item={editor.id ? editor : null}
+                    defaultPeriod={editor.id ? null : editor.period ?? null}
                     onClose={() => setEditor(null)}
                     onSaved={(id) => {
                         setExpanded((current) => new Set(current).add(id))

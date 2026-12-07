@@ -31,7 +31,7 @@ function periodLabel(period) {
 
 // Creates the grading assessment right here, instead of sending the
 // teacher to the Grading tab and back.
-function NewAssessment({ disabled, onCreated, onCancel, onBusyChange }) {
+function NewAssessment({ period, disabled, onCreated, onCancel, onBusyChange }) {
     const { base, key } = useClasswork()
     const client = useQueryClient()
     const categories = useClassworkQuery('grading-categories')
@@ -75,6 +75,8 @@ function NewAssessment({ disabled, onCreated, onCancel, onBusyChange }) {
     }
 
     const selectedCategory = categories.data?.find((item) => String(item.id) === String(categoryId))
+    // Added from a period's heading: only that period's categories.
+    const choices = categories.data?.filter((item) => !period || item.period === period)
 
     return (
         <div className="space-y-3 rounded-lg border border-border bg-background p-3">
@@ -83,11 +85,13 @@ function NewAssessment({ disabled, onCreated, onCancel, onBusyChange }) {
             {categories.isPending && <p role="status" className="text-xs text-muted-foreground">Loading grading categories…</p>}
             <ErrorNotice error={categories.error} />
 
-            {categories.data?.length === 0 ? (
+            {choices?.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                    This class has no grading categories yet. Set them up in the Grading tab, then come back.
+                    {period
+                        ? `This class has no ${periodLabel(period)} grading categories yet. Set them up in the Grading tab, or show all periods.`
+                        : 'This class has no grading categories yet. Set them up in the Grading tab, then come back.'}
                 </p>
-            ) : categories.data && (
+            ) : choices && (
                 <>
                     <div className="space-y-1.5">
                         <label htmlFor={`${fieldId}-category`} className="text-xs font-medium">Grading category</label>
@@ -99,7 +103,7 @@ function NewAssessment({ disabled, onCreated, onCancel, onBusyChange }) {
                                 </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                                {categories.data.map((item) => (
+                                {choices.map((item) => (
                                     <SelectItem key={item.id} value={String(item.id)}>
                                         {periodLabel(item.period)} · {item.name}
                                     </SelectItem>
@@ -138,11 +142,12 @@ function NewAssessment({ disabled, onCreated, onCancel, onBusyChange }) {
     )
 }
 
-function AssessmentSelect({ selected, onChange, disabled, onBusyChange }) {
+function AssessmentSelect({ period, onShowAll, selected, onChange, disabled, onBusyChange }) {
     const query = useClassworkQuery('assessments')
     const [adding, setAdding] = useState(false)
     const fieldId = useId()
-    const options = query.data ?? []
+    // Added from a period's heading: only assessments graded in it.
+    const options = (query.data ?? []).filter((item) => !period || item.period === period)
     const listed = selected && !options.some((item) => String(item.id) === String(selected.id))
         ? [...options, selected]
         : options
@@ -176,13 +181,27 @@ function AssessmentSelect({ selected, onChange, disabled, onBusyChange }) {
             {query.isError && <Button type="button" size="sm" variant="outline" onClick={() => query.refetch()}>Retry</Button>}
 
             <p id={`${fieldId}-help`} className="text-xs text-muted-foreground">
-                {query.data?.length === 0 && !selected
-                    ? 'No unlinked assessments yet. Create one below.'
-                    : 'Scores from this assignment are saved to this assessment.'}
+                {options.length === 0 && !selected
+                    ? period
+                        ? `No unlinked ${periodLabel(period)} assessments yet. Create one below.`
+                        : 'No unlinked assessments yet. Create one below.'
+                    : period
+                        ? `${periodLabel(period)} assessments only.`
+                        : 'Scores from this assignment are saved to this assessment.'}
+                {period && onShowAll && (
+                    <>
+                        {' '}
+                        <button type="button" disabled={disabled} onClick={onShowAll}
+                            className="font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50">
+                            Show all periods
+                        </button>
+                    </>
+                )}
             </p>
 
             {adding ? (
                 <NewAssessment
+                    period={period}
                     disabled={disabled}
                     onBusyChange={onBusyChange}
                     onCancel={() => setAdding(false)}
@@ -270,7 +289,7 @@ function AlsoPostTo({ targets, value, onChange, disabled }) {
     )
 }
 
-export default function Editor({ kind, item, onClose, onSaved }) {
+export default function Editor({ kind, item, defaultPeriod = null, onClose, onSaved }) {
     const assignment = kind === 'assignments'
     const Icon = assignment ? ClipboardList : FolderOpen
     const isMobile = useIsMobile()
@@ -343,6 +362,10 @@ export default function Editor({ kind, item, onClose, onSaved }) {
     const [allowLate, setAllowLate] = useState(item?.allow_late ?? true)
     const [submission, setSubmission] = useState(() => toDraft(item?.submission_settings, item?.questions))
     const [published, setPublished] = useState(Boolean(item?.published))
+    // Materials: Midterm, Final or General (null). New assignments added from
+    // a period's heading only offer that period's assessments.
+    const [period, setPeriod] = useState(item ? item.period ?? null : defaultPeriod)
+    const periodFieldId = useId()
     const [attachments, setAttachments] = useState([])
     const [stage, setStage] = useState('')
 
@@ -526,6 +549,7 @@ export default function Editor({ kind, item, onClose, onSaved }) {
                 }
                 : {
                     description: body,
+                    period,
                 }),
         }
 
@@ -615,6 +639,25 @@ export default function Editor({ kind, item, onClose, onSaved }) {
                                         label={assignment ? 'Instructions' : 'Description'}
                                         optional
                                     />
+                                    {!assignment && (
+                                        <div className="space-y-2">
+                                            <label htmlFor={periodFieldId} className="text-sm font-medium">Period</label>
+                                            <Select value={period ?? 'general'} disabled={disabled}
+                                                onValueChange={(next) => { if (next) setPeriod(next === 'general' ? null : next) }}>
+                                                <SelectTrigger id={periodFieldId} className="w-full min-w-0 sm:w-60" aria-describedby={`${periodFieldId}-help`}>
+                                                    <SelectValue>{period ? periodLabel(period) : 'General'}</SelectValue>
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="general">General</SelectItem>
+                                                    <SelectItem value="midterm">Midterm</SelectItem>
+                                                    <SelectItem value="final">Final</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            <p id={`${periodFieldId}-help`} className="text-xs text-muted-foreground">
+                                                Students see it under this heading. General is for the whole term, like the syllabus.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="min-w-0 space-y-4 max-lg:order-2" data-tour="editor-attachments">
@@ -652,7 +695,7 @@ export default function Editor({ kind, item, onClose, onSaved }) {
                             {assignment && <aside ref={setSettingsPanel} aria-label="Assignment settings" style={{ top: settingsTop }} data-tour="editor-settings"
                                 className="min-w-0 self-start space-y-5 rounded-xl border bg-muted/20 p-3 max-lg:order-1 sm:p-4 lg:sticky">
                                 <h3 className="border-b border-border pb-3 text-sm font-semibold">Assignment settings</h3>
-                                {!recordId && <AssessmentSelect selected={selectedAssessment} onChange={setSelectedAssessment} disabled={disabled} onBusyChange={setCreatingAssessment} />}
+                                {!recordId && <AssessmentSelect period={assignment ? period : null} onShowAll={() => setPeriod(null)} selected={selectedAssessment} onChange={setSelectedAssessment} disabled={disabled} onBusyChange={setCreatingAssessment} />}
                                 {recordId && <div><p className="text-sm font-medium">Linked assessment</p><p className="break-words text-sm text-muted-foreground">{assessmentTitle}</p></div>}
                                 {maximum != null && <div><p className="text-sm font-medium">Points</p><p className="text-2xl font-semibold">{maximum}</p><p className="text-xs text-muted-foreground">Uses the assessment's maximum score.</p></div>}
                                 <div className="space-y-3">
