@@ -25,12 +25,6 @@ const items = [
         tone: 'text-emerald-700 dark:text-emerald-400',
     },
     {
-        value: 'late',
-        label: 'Late',
-        Icon: Clock3,
-        tone: 'text-amber-700 dark:text-amber-400',
-    },
-    {
         value: 'absent',
         label: 'Absent',
         Icon: XCircle,
@@ -41,6 +35,12 @@ const items = [
         label: 'Excused',
         Icon: ShieldCheck,
         tone: 'text-sky-700 dark:text-sky-400',
+    },
+    {
+        value: 'late',
+        label: 'Late',
+        Icon: Clock3,
+        tone: 'text-amber-700 dark:text-amber-400',
     },
 ]
 

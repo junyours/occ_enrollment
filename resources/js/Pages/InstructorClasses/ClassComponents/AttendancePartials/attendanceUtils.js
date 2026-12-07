@@ -5,6 +5,9 @@ export const typingIn = (target) =>
     target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
 
 // tone: the chosen status; hover: its colour while pointing at it.
+// Present, Absent, Excused, Late: the order an instructor finds out. Present,
+// Absent and Excused are known when calling names; Late only when the student
+// walks in afterwards, so it comes last.
 export const STATUSES = [
     {
         value: 'present',
@@ -12,13 +15,6 @@ export const STATUSES = [
         short: 'P',
         tone: 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
         hover: 'hover:border-emerald-600/60 hover:text-emerald-700 dark:hover:text-emerald-300',
-    },
-    {
-        value: 'late',
-        label: 'Late',
-        short: 'L',
-        tone: 'border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
-        hover: 'hover:border-amber-600/60 hover:text-amber-700 dark:hover:text-amber-300',
     },
     {
         value: 'absent',
@@ -33,6 +29,13 @@ export const STATUSES = [
         short: 'E',
         tone: 'border-sky-600 bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
         hover: 'hover:border-sky-600/60 hover:text-sky-700 dark:hover:text-sky-300',
+    },
+    {
+        value: 'late',
+        label: 'Late',
+        short: 'L',
+        tone: 'border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+        hover: 'hover:border-amber-600/60 hover:text-amber-700 dark:hover:text-amber-300',
     },
 ]
 

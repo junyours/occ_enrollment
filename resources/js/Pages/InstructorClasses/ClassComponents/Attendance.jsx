@@ -119,7 +119,7 @@ function MeetingMenu({ attendance: a, onConfirm }) {
 
 // Roster shortcuts. A status key marks the current student and moves to the
 // next one; clearing stays put so the student can be marked again.
-const STATUS_KEYS = new Map([['p', 'present'], ['1', 'present'], ['l', 'late'], ['2', 'late'], ['a', 'absent'], ['3', 'absent'], ['e', 'excused'], ['4', 'excused']])
+const STATUS_KEYS = new Map([['p', 'present'], ['1', 'present'], ['a', 'absent'], ['2', 'absent'], ['e', 'excused'], ['3', 'excused'], ['l', 'late'], ['4', 'late']])
 const CLEAR_KEYS = new Set(['Backspace', 'Delete', '0'])
 const rowKey = (row) => String(row.student_subject_id)
 
@@ -127,7 +127,7 @@ const rowKey = (row) => String(row.student_subject_id)
 function ShortcutLegend({ id }) {
     return <>
         <p id={id} className="sr-only">
-            On a student, press P, L, A or E to mark them Present, Late, Absent or Excused and move to the next student.
+            On a student, press P, A, E or L (or 1 to 4) to mark them Present, Absent, Excused or Late and move to the next student.
             Backspace clears a mark, the up and down arrows move between students, and R writes a remark.
         </p>
         <div aria-hidden="true" data-tour="attendance-keys"

@@ -11,7 +11,7 @@ import { RemarksCell, TermAttendance } from './AttendanceRowDetails'
 import { STATUSES, studentName, typingIn } from './attendanceUtils'
 import RosterFullScreen from './RosterFullScreen'
 
-const KEYS = new Map([['p', 'present'], ['1', 'present'], ['l', 'late'], ['2', 'late'], ['a', 'absent'], ['3', 'absent'], ['e', 'excused'], ['4', 'excused']])
+const KEYS = new Map([['p', 'present'], ['1', 'present'], ['a', 'absent'], ['2', 'absent'], ['e', 'excused'], ['3', 'excused'], ['l', 'late'], ['4', 'late']])
 // After a mark, clicks and keys wait this long, so a double-click can't mark
 // the next student too.
 const PAUSE = 300
@@ -20,7 +20,7 @@ const id = (row) => String(row.student_subject_id)
 
 /**
  * Roll call: one student at a time, filling the screen. Mark them with a click
- * or P, L, A, E and the next student comes up. The previous and next students
+ * or P, A, E, L and the next student comes up. The previous and next students
  * show faded on either side. Marks save exactly like the list (offline too).
  */
 export default function RollCall({ open, onExit, attendance: a, onMark, title, description, lockHint, onLock }) {
@@ -165,12 +165,15 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
                             <Neighbour row={upcoming} side="next" onClick={() => go(upcoming)} />
                         </div>
 
-                        <div role="group" aria-label={`Attendance status for ${studentName(current)}`} className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                        {/* Present and Absent are the call-time answers, so they're big and
+                            side by side; Excused and Late sit smaller underneath. */}
+                        <div role="group" aria-label={`Attendance status for ${studentName(current)}`} className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:gap-3">
                             {STATUSES.map((status) => {
                                 const chosen = current.status === status.value
+                                const main = status.value === 'present' || status.value === 'absent'
                                 return <Button key={status.value} type="button" variant="outline" disabled={!a.editable}
                                     aria-pressed={chosen}
-                                    className={cn('h-16 flex-col gap-1 text-base sm:h-20', chosen
+                                    className={cn(main ? 'h-20 flex-col gap-1 text-lg sm:h-24' : 'h-11 gap-2 text-sm', chosen
                                         ? cn(status.tone, 'font-semibold')
                                         : cn('border-border font-medium text-foreground/80', status.hover))}
                                     onClick={() => mark(status.value)}>

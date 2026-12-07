@@ -76,8 +76,8 @@ export function attendanceGuide({ keyboard }) {
                 <>
                     <p>
                         Click a student or press Tab to reach the list, then press <Key>P</Key> Present,{' '}
-                        <Key>L</Key> Late, <Key>A</Key> Absent or <Key>E</Key> Excused. It moves on to the
-                        next student by itself. <Key>1</Key>–<Key>4</Key> work too.
+                        <Key>A</Key> Absent, <Key>E</Key> Excused or <Key>L</Key> Late. It moves on to the
+                        next student by itself. <Key>1</Key>–<Key>4</Key> work too, in the same order.
                     </p>
                     <p>
                         <Key>⌫</Key> clears a mark, <Key>↑</Key> <Key>↓</Key> move between students
@@ -103,7 +103,7 @@ export function attendanceGuide({ keyboard }) {
             body: (
                 <p>
                     Calling names aloud? {strong('Roll call')} shows one student at a time, big and
-                    in the middle. Mark them{keyboard && <> or press <Key>P</Key> <Key>L</Key> <Key>A</Key> <Key>E</Key></>} and
+                    in the middle. Mark them{keyboard && <> or press <Key>P</Key> <Key>A</Key> <Key>E</Key> <Key>L</Key></>} and
                     the next student comes up. It starts at the first unmarked student, and Undo fixes a wrong mark.
                 </p>
             ),
