@@ -104,7 +104,7 @@ export function attendanceGuide({ keyboard }) {
                 <p>
                     Calling names aloud? {strong('Roll call')} shows one student at a time, big and
                     in the middle. Mark them{keyboard && <> or press <Key>P</Key> <Key>A</Key> <Key>E</Key> <Key>L</Key></>} and
-                    the next student comes up. It starts at the first unmarked student, and Undo fixes a wrong mark.
+                    the next student comes up. It starts at the first unmarked student, and Undo takes back your recent marks, newest first.
                 </p>
             ),
         },

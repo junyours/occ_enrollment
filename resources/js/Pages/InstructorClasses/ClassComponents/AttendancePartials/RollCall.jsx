@@ -15,6 +15,8 @@ const KEYS = new Map([['p', 'present'], ['1', 'present'], ['a', 'absent'], ['2',
 // After a mark, clicks and keys wait this long, so a double-click can't mark
 // the next student too.
 const PAUSE = 300
+// How many marks Undo can take back, newest first.
+const HISTORY = 20
 const label = (status) => STATUSES.find((item) => item.value === status)?.label ?? 'Unmarked'
 const id = (row) => String(row.student_subject_id)
 
@@ -30,7 +32,9 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
     const [currentId, setCurrentId] = useState(null)
     // Which way the card slides in: back to an earlier student comes from the left.
     const [back, setBack] = useState(false)
-    const [last, setLast] = useState(null)
+    // Marks made here, oldest first; Undo takes back the newest each time.
+    const [history, setHistory] = useState([])
+    const last = history[history.length - 1] ?? null
     const pausedUntil = useRef(0)
     const panel = useRef(null)
 
@@ -48,12 +52,15 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
     // Opening starts on the first unmarked student (or the first one).
     useEffect(() => {
         if (!open) return
-        setLast(null)
+        setHistory([])
         setCurrentId(id(rows.find((row) => !row.status) ?? rows[0] ?? { student_subject_id: '' }) || null)
         // Only when it opens.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, a.session?.id])
 
+    // The next student: the next unmarked one while "Skip students already
+    // marked" is on, otherwise simply the next in the list. Marking, Skip and
+    // → all go there.
     const upcoming = current ? nextAfter(index) : null
     const previous = index > 0 ? rows[index - 1] : null
 
@@ -68,20 +75,32 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
         show(row ? id(row) : null)
     }
 
+    function remember(row, from, to) {
+        setHistory((current) => [...current, { id: id(row), studentId: row.student_subject_id, name: studentName(row), from, to }].slice(-HISTORY))
+    }
+
     function mark(status) {
         if (!current || !a.editable || Date.now() < pausedUntil.current) return
         pausedUntil.current = Date.now() + PAUSE
         const from = current.status ?? null
         if (from !== status) onMark(current.student_subject_id, { status })
-        setLast({ id: id(current), name: studentName(current), from, to: status })
-        go(nextAfter(index))
+        remember(current, from, status)
+        go(upcoming)
     }
 
+    function clear() {
+        if (!current?.status || !a.editable) return
+        remember(current, current.status, null)
+        onMark(current.student_subject_id, { status: null })
+    }
+
+    // Takes back the newest mark and shows that student again; pressing it
+    // again takes back the one before.
     function undo() {
         if (!last || !a.editable) return
-        onMark(last.id, { status: last.from })
+        onMark(last.studentId, { status: last.from })
         show(last.id)
-        setLast(null)
+        setHistory((current) => current.slice(0, -1))
     }
 
     function keys(event) {
@@ -94,12 +113,12 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
         } else if (key === 'ArrowLeft' && previous) {
             event.preventDefault()
             go(previous)
-        } else if (key === 'ArrowRight' && current) {
+        } else if (key === 'ArrowRight' && upcoming) {
             event.preventDefault()
-            go(rows[index + 1] ?? null)
+            go(upcoming)
         } else if ((key === 'Backspace' || key === 'Delete') && current?.status && a.editable) {
             event.preventDefault()
-            onMark(current.student_subject_id, { status: null })
+            clear()
         } else if (key === 'r' && current && a.editable) {
             event.preventDefault()
             panel.current?.querySelector('[data-remarks-trigger]')?.click()
@@ -193,21 +212,15 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
                             <Button type="button" variant="ghost" disabled={!previous} onClick={() => go(previous)}>
                                 <ArrowLeft aria-hidden="true" className="size-4" />Previous
                             </Button>
-                            {last && (
-                                <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                                    <span><span className="font-medium text-foreground">{last.name}</span> marked {label(last.to)}</span>
-                                    <Button type="button" variant="link" className="h-auto p-0" disabled={!a.editable} onClick={undo}>
-                                        <RotateCcw aria-hidden="true" className="size-3.5" />Undo
-                                    </Button>
-                                </p>
-                            )}
-                            <Button type="button" variant="ghost" disabled={!rows[index + 1]} onClick={() => go(rows[index + 1])}>
+                            {last && <LastMark last={last} count={history.length} editable={a.editable} onUndo={undo} />}
+                            <Button type="button" variant="ghost" disabled={!upcoming} onClick={() => go(upcoming)}
+                                title={skipMarked ? 'Next unmarked student' : 'Next student'}>
                                 Skip<ArrowRight aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
                     </div>
                 ) : (
-                    <Finished attendance={a} firstUnmarked={firstUnmarked} last={last} onUndo={undo}
+                    <Finished attendance={a} firstUnmarked={firstUnmarked} last={last} count={history.length} onUndo={undo}
                         onGo={go} onExit={onExit} lockHint={lockHint} onLock={onLock} />
                 )}
 
@@ -220,6 +233,23 @@ export default function RollCall({ open, onExit, attendance: a, onMark, title, d
                 </p>
             </div>
         </RosterFullScreen>
+    )
+}
+
+// The newest mark, with Undo; the count says how many more Undo can take back.
+function LastMark({ last, count, editable, onUndo }) {
+    return (
+        <p role="status" className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
+            <span>
+                <span className="font-medium text-foreground">{last.name}</span>{' '}
+                {last.to ? `marked ${label(last.to)}` : 'cleared'}
+            </span>
+            <Button type="button" variant="link" className="h-auto p-0" disabled={!editable} onClick={onUndo}
+                title={count > 1 ? `${count} marks can be undone, newest first` : undefined}>
+                <RotateCcw aria-hidden="true" className="size-3.5" />Undo
+                {count > 1 && <span className="tabular-nums text-muted-foreground">({count})</span>}
+            </Button>
+        </p>
     )
 }
 
@@ -239,7 +269,7 @@ function Neighbour({ row, side, onClick }) {
 }
 
 // Shown once there's no one left to call.
-function Finished({ attendance: a, firstUnmarked, last, onUndo, onGo, onExit, lockHint, onLock }) {
+function Finished({ attendance: a, firstUnmarked, last, count, onUndo, onGo, onExit, lockHint, onLock }) {
     const left = a.stats.unmarked
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
@@ -250,14 +280,7 @@ function Finished({ attendance: a, firstUnmarked, last, onUndo, onGo, onExit, lo
                     {STATUSES.map((status) => `${a.stats[status.value]} ${status.label.toLowerCase()}`).join(' · ')}
                 </p>
             </div>
-            {last && (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <span><span className="font-medium text-foreground">{last.name}</span> marked {label(last.to)}</span>
-                    <Button type="button" variant="link" className="h-auto p-0" disabled={!a.editable} onClick={onUndo}>
-                        <RotateCcw aria-hidden="true" className="size-3.5" />Undo
-                    </Button>
-                </p>
-            )}
+            {last && <LastMark last={last} count={count} editable={a.editable} onUndo={onUndo} />}
             <div className="flex flex-wrap justify-center gap-2">
                 {firstUnmarked && <Button type="button" onClick={() => onGo(firstUnmarked)}>Go to the first unmarked</Button>}
                 {left === 0 && !lockHint && <Button type="button" variant="outline" onClick={onLock}>
