@@ -1108,6 +1108,9 @@ class ClassworkController extends Controller
 
     private const COMMENT_MAX_LENGTH = 1000;
 
+    // How many levels of replies can nest under a comment.
+    private const REPLY_DEPTH = 2;
+
     private const ANNOUNCEMENT_MESSAGES = [
         'body.required' => 'Write something to announce.',
         'body.max' => 'Keep the announcement under 20,000 characters.',
@@ -1370,6 +1373,8 @@ class ClassworkController extends Controller
                 ->all();
 
             DB::table('classwork_files')->whereIn('announcement_id', $ids)->delete();
+            // Replies first, so no row points at a deleted comment meanwhile.
+            DB::table('class_announcement_comments')->whereIn('announcement_id', $ids)->whereNotNull('parent_id')->delete();
             DB::table('class_announcement_comments')->whereIn('announcement_id', $ids)->delete();
             DB::table('class_announcements')->whereIn('id', $ids)->delete();
             $service->forget($ids);
@@ -1508,6 +1513,10 @@ class ClassworkController extends Controller
             'items' => $items->values(),
             'next_cursor' => $more && $last ? $last->posted_at . '|' . $last->id : null,
             'can_manage' => $teacher,
+            // Students: something here they haven't seen, such as a reply to
+            // their comment, so opening the feed marks it read.
+            'unread_activity' => ! $teacher && ! $before
+                && $service->hasUnreadActivity((int) $request->user()->id, $classId),
         ]);
     }
 
@@ -1767,32 +1776,54 @@ class ClassworkController extends Controller
 
         $rows = DB::table('class_announcement_comments as c')
             ->leftJoin('user_information as info', 'info.user_id', '=', 'c.user_id')
+            ->leftJoin('user_information as rt', 'rt.user_id', '=', 'c.reply_to_user_id')
             ->where('c.announcement_id', $id)
             ->orderBy('c.id')
             ->get([
                 'c.id',
+                'c.parent_id',
                 'c.user_id',
+                'c.reply_to_user_id',
                 'c.body',
                 'c.created_at',
                 'info.first_name',
                 'info.middle_name',
                 'info.last_name',
+                'rt.first_name as reply_to_first_name',
+                'rt.middle_name as reply_to_middle_name',
+                'rt.last_name as reply_to_last_name',
             ]);
 
-        return response()->json([
-            'items' => $rows->map(fn($row) => [
+        $children = $rows->whereNotNull('parent_id')->groupBy('parent_id');
+
+        // Comments oldest first, each with its replies (two levels deep at
+        // most) nested under it.
+        $present = function ($row) use (&$present, $children, $facultyId, $userId, $teacher) {
+            return [
                 'id' => (int) $row->id,
+                'parent_id' => $row->parent_id ? (int) $row->parent_id : null,
                 'body' => $row->body,
                 'author' => $row->user_id ? [
                     'first_name' => $row->first_name,
                     'middle_name' => $row->middle_name,
                     'last_name' => $row->last_name,
                 ] : null,
+                // Whose reply this answers, shown as "@Name".
+                'reply_to' => $row->reply_to_user_id ? [
+                    'first_name' => $row->reply_to_first_name,
+                    'middle_name' => $row->reply_to_middle_name,
+                    'last_name' => $row->reply_to_last_name,
+                ] : null,
                 'is_teacher' => $row->user_id !== null && (string) $row->user_id === $facultyId,
                 'mine' => (string) $row->user_id === $userId,
                 'can_delete' => $teacher || (string) $row->user_id === $userId,
                 'created_at' => $this->isoTime($row->created_at, config('app.timezone')),
-            ])->values(),
+                'replies' => $children->get($row->id, collect())->map($present)->values(),
+            ];
+        };
+
+        return response()->json([
+            'items' => $rows->whereNull('parent_id')->map($present)->values(),
             // Teachers can always reply; students only while comments are on.
             'can_comment' => $teacher || (bool) $post->comments_enabled,
         ]);
@@ -1814,9 +1845,14 @@ class ClassworkController extends Controller
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:' . self::COMMENT_MAX_LENGTH],
+            // The comment this replies to, on the same announcement.
+            'parent_id' => ['nullable', 'integer'],
+            // Start the reply with "@Name" of the comment's author.
+            'mention' => ['sometimes', 'boolean'],
         ], [
             'body.required' => 'Write a comment first.',
             'body.max' => 'Keep comments under 1,000 characters.',
+            'parent_id.integer' => 'That comment can’t be replied to.',
         ]);
 
         $body = trim(str_replace("\u{00A0}", ' ', $data['body']));
@@ -1825,22 +1861,74 @@ class ClassworkController extends Controller
             throw ValidationException::withMessages(['body' => 'Write a comment first.']);
         }
 
+        // A reply sits under the comment it answers, down to the deepest
+        // level; a reply to a reply there sits beside it instead. A reply
+        // can start with "@Name" of the comment's author (the reply box
+        // suggests it; the writer can remove it). The comment's author and
+        // the thread's first commenter hear about it.
+        $replyTo = null;
+        $parentId = null;
+        $mention = null;
+        $thread = null;
+
+        if (! empty($data['parent_id'])) {
+            $replyTo = DB::table('class_announcement_comments')
+                ->where('id', $data['parent_id'])
+                ->where('announcement_id', $id)
+                ->first(['id', 'parent_id', 'user_id']);
+
+            if (! $replyTo) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'That comment was deleted, so it can’t be replied to.',
+                ]);
+            }
+
+            // The comments above it, nearest first.
+            $ancestors = [];
+            $up = $replyTo;
+
+            while ($up->parent_id && count($ancestors) < self::REPLY_DEPTH) {
+                $up = DB::table('class_announcement_comments')->where('id', $up->parent_id)->first(['id', 'parent_id', 'user_id']);
+
+                if (! $up) {
+                    break;
+                }
+
+                $ancestors[] = $up;
+            }
+
+            $thread = $ancestors === [] ? $replyTo : end($ancestors);
+            $parentId = count($ancestors) < self::REPLY_DEPTH ? (int) $replyTo->id : (int) $replyTo->parent_id;
+            $mention = ! empty($data['mention']) ? $replyTo->user_id : null;
+        }
+
+        $authorId = (int) $request->user()->id;
+
         $commentId = DB::table('class_announcement_comments')->insertGetId([
             'announcement_id' => $id,
-            'user_id' => $request->user()->id,
+            'parent_id' => $parentId,
+            'reply_to_user_id' => $mention,
+            'user_id' => $authorId,
             'body' => $body,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
+        $told = $replyTo
+            ? $service->notifyReply($post, $authorId, $body, [$replyTo->user_id, $thread->user_id])
+            : [];
+
         if (! $teacher) {
-            $service->notifyComment($post, (int) $request->user()->id, $body);
+            $service->notifyComment($post, $authorId, $body, $told);
         }
 
-        return response()->json(['id' => $commentId], 201);
+        return response()->json(['id' => $commentId, 'parent_id' => $parentId], 201);
     }
 
-    /** Teachers remove any comment on their posts; others only their own. */
+    /**
+     * Teachers remove any comment or reply on their posts; others only their
+     * own. A comment goes with its replies.
+     */
     public function destroyAnnouncementComment(Request $request, int $classId, int $id, int $commentId)
     {
         [, $teacher] = $this->commentable($request, $classId, $id);
@@ -1858,9 +1946,25 @@ class ClassworkController extends Controller
             'You can only delete your own comments.'
         );
 
-        DB::table('class_announcement_comments')->where('id', $commentId)->delete();
+        $replies = DB::transaction(function () use ($commentId) {
+            // Its replies, level by level, deleted deepest first.
+            $levels = [];
+            $ids = [$commentId];
 
-        return response()->json(['deleted' => true]);
+            while ($ids = DB::table('class_announcement_comments')->whereIn('parent_id', $ids)->pluck('id')->all()) {
+                $levels[] = $ids;
+            }
+
+            foreach (array_reverse($levels) as $level) {
+                DB::table('class_announcement_comments')->whereIn('id', $level)->delete();
+            }
+
+            DB::table('class_announcement_comments')->where('id', $commentId)->delete();
+
+            return array_sum(array_map('count', $levels));
+        });
+
+        return response()->json(['deleted' => true, 'replies_deleted' => $replies]);
     }
 
     public function gradingCategories(

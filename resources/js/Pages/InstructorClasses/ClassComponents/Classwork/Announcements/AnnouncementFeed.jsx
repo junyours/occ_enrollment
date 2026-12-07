@@ -80,6 +80,7 @@ export default function AnnouncementFeed() {
 
     const pages = query.data?.pages ?? []
     const manage = Boolean(pages[0]?.can_manage)
+    const unreadActivity = Boolean(pages[0]?.unread_activity)
 
     const [composing, setComposing] = useState(false)
     const [hidden, setHidden] = useState(() => new Set())
@@ -122,10 +123,11 @@ export default function AnnouncementFeed() {
             setNewIds((current) => new Set([...current, ...unreadIds.split(',').map(Number)]))
         }
 
-        // Teachers clear their comment notifications for this class too.
-        if (unreadIds || manage) markRead.mutate()
+        // Teachers clear their comment notifications for this class too, and
+        // students the replies to their comments.
+        if (unreadIds || manage || unreadActivity) markRead.mutate()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query.isSuccess, unreadIds, manage])
+    }, [query.isSuccess, unreadIds, manage, unreadActivity])
 
     // Bring a linked or just-posted announcement into view, briefly outlined.
     useEffect(() => {

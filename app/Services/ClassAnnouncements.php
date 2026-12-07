@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Notifications\AnnouncementCommented;
+use App\Notifications\AnnouncementCommentReplied;
 use App\Notifications\AnnouncementPosted;
 use App\Support\ClassworkHtml;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,10 @@ class ClassAnnouncements
 {
     // Notifications are about one announcement each.
     public const SUBJECT = 'announcement';
+
+    // The notification that a post went up. Comments and replies are about
+    // a post too, but don't make it "new".
+    private const POSTED = 'announcement.posted';
 
     private function notifiableType(): string
     {
@@ -113,17 +118,30 @@ class ClassAnnouncements
         }
     }
 
-    /** Tells the class's teacher that a student commented. */
-    public function notifyComment(object $post, int $authorId, string $comment): void
+    private function teacherId(int $classId): ?int
+    {
+        $id = DB::table('year_section_subjects')->where('id', $classId)->value('faculty_id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /** One line of a comment, for notification previews. */
+    private function commentExcerpt(string $comment): string
+    {
+        return Str::limit(trim(preg_replace('/\s+/u', ' ', $comment)), 140);
+    }
+
+    /**
+     * Tells the class's teacher that a student commented or replied, unless
+     * the teacher is in $skip (already told about it as a reply to them).
+     */
+    public function notifyComment(object $post, int $authorId, string $comment, array $skip = []): void
     {
         try {
-            $teacherId = DB::table('year_section_subjects')
-                ->where('id', $post->year_section_subject_id)
-                ->value('faculty_id');
-
+            $teacherId = $this->teacherId((int) $post->year_section_subject_id);
             $teacher = $teacherId ? User::find($teacherId) : null;
 
-            if (! $teacher || (int) $teacherId === $authorId) {
+            if (! $teacher || $teacherId === $authorId || in_array($teacherId, $skip, true)) {
                 return;
             }
 
@@ -131,11 +149,48 @@ class ClassAnnouncements
                 announcementId: (int) $post->id,
                 classId: (int) $post->year_section_subject_id,
                 className: $this->classLabel((int) $post->year_section_subject_id),
-                comment: Str::limit(trim(preg_replace('/\s+/u', ' ', $comment)), 140),
+                comment: $this->commentExcerpt($comment),
                 actor: ['id' => $authorId, 'name' => $this->personName($this->person($authorId))],
             ));
         } catch (Throwable $error) {
             report($error);
+        }
+    }
+
+    /**
+     * Tells the author of the comment a reply answers, and the author of
+     * the thread's top-level comment, about it. Only people
+     * still in the class are told, never the one who replied. Returns the
+     * user ids told.
+     */
+    public function notifyReply(object $post, int $authorId, string $reply, array $recipientIds): array
+    {
+        try {
+            $classId = (int) $post->year_section_subject_id;
+            $members = array_filter(array_merge([$this->teacherId($classId)], $this->rosterUserIds($classId)));
+
+            $recipients = array_values(array_diff(
+                array_intersect(array_unique(array_map('intval', array_filter($recipientIds))), $members),
+                [$authorId]
+            ));
+
+            if ($recipients === []) {
+                return [];
+            }
+
+            Notification::send(User::whereIn('id', $recipients)->get(), new AnnouncementCommentReplied(
+                announcementId: (int) $post->id,
+                classId: $classId,
+                className: $this->classLabel($classId),
+                reply: $this->commentExcerpt($reply),
+                actor: ['id' => $authorId, 'name' => $this->personName($this->person($authorId))],
+            ));
+
+            return $recipients;
+        } catch (Throwable $error) {
+            report($error);
+
+            return [];
         }
     }
 
@@ -195,7 +250,24 @@ class ClassAnnouncements
             ->where('n.notifiable_type', $this->notifiableType())
             ->where('n.notifiable_id', $userId)
             ->where('n.subject_type', self::SUBJECT)
+            ->where('n.type', self::POSTED)
             ->whereNull('n.read_at');
+    }
+
+    /**
+     * Whether the user has any unread notification about a class's posts,
+     * replies to their comments included.
+     */
+    public function hasUnreadActivity(int $userId, int $classId): bool
+    {
+        return DB::table('notifications as n')
+            ->join('class_announcements as a', 'a.id', '=', 'n.subject_id')
+            ->where('n.notifiable_type', $this->notifiableType())
+            ->where('n.notifiable_id', $userId)
+            ->where('n.subject_type', self::SUBJECT)
+            ->where('a.year_section_subject_id', $classId)
+            ->whereNull('n.read_at')
+            ->exists();
     }
 
     /** Unread announcement notifications per class, as [classId => count]. */
@@ -253,7 +325,7 @@ class ClassAnnouncements
         return DB::table('notifications')
             ->where('subject_type', self::SUBJECT)
             ->whereIn('subject_id', $postIds)
-            ->where('type', 'announcement.posted')
+            ->where('type', self::POSTED)
             ->groupBy('subject_id')
             ->selectRaw('subject_id, count(*) as total, count(read_at) as seen')
             ->get()
@@ -268,7 +340,7 @@ class ClassAnnouncements
             ->leftJoin('user_information as info', 'info.user_id', '=', 'n.notifiable_id')
             ->where('n.subject_type', self::SUBJECT)
             ->where('n.subject_id', $postId)
-            ->where('n.type', 'announcement.posted')
+            ->where('n.type', self::POSTED)
             ->where('n.notifiable_type', $this->notifiableType())
             ->orderBy('info.last_name')
             ->orderBy('info.first_name')
