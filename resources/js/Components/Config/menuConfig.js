@@ -152,6 +152,7 @@ export const MENU_CONFIG = {
         {
             label: "Academic",
             items: [
+                { name: "Dashboard", route: "student.dashboard", icon: LayoutDashboard },
                 { name: "Classes", route: "classes", icon: Presentation },
                 { name: "Enrollment Record", route: "enrollment-record", icon: Library },
                 { name: "Faculty Evaluation", route: "student.evaluation", icon: ListTodo },

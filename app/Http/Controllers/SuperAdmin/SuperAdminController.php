@@ -124,6 +124,8 @@ class SuperAdminController extends Controller
             return redirect()->intended(route('nstp-director.dashboard', absolute: false));
         } else if ($user->user_role == 'academic_dean') {
             return redirect()->intended(route('schedules.view-faculty-schedules', absolute: false));
+        } else if ($user->user_role == 'student') {
+            return redirect()->intended(route('student.dashboard', absolute: false));
         } else if (in_array($user->user_role, InstructorDashboardController::ROLES, true)) {
             return redirect()->intended(route('instructor.dashboard', absolute: false));
         } else {

@@ -4,6 +4,8 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\InstructorClasses\ClassController;
 use App\Http\Controllers\InstructorDashboardController;
 use App\Http\Controllers\StudentAttendanceController;
+use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentTodoController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'maintenance', 'role:' . implode(',', InstructorDashboardController::ROLES)])->group(function () {
@@ -73,10 +75,16 @@ Route::middleware(['auth', 'maintenance', 'role:evaluator,faculty,registrar,nstp
 });
 
 Route::middleware(['auth', 'maintenance', 'student'])->group(function () {
+    // The student's home page (App\Services\StudentDashboard).
+    Route::get('/student/dashboard', [StudentDashboardController::class, 'view'])->name('student.dashboard');
+
     Route::post('/enrollment-record', [ClassController::class, 'getStudentEnrollmentRecord'])->name('enrollment-record');
     Route::post('/api/get-student-classes', [ClassController::class, 'getStudentClasses'])->name('student.classes');
 
     Route::post('/get-student-course-section', [ClassController::class, 'getStudentCourseSection'])->name('student.course-section');
+
+    // Unfinished classwork across the student's classes (App\Services\StudentTodo).
+    Route::post('/student/todo', [StudentTodoController::class, 'index'])->name('student.todo');
 
     // The signed-in student's own attendance in one class.
     Route::get('/classes/{classId}/attendance/mine', [StudentAttendanceController::class, 'show'])

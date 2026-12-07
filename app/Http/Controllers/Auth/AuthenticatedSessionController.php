@@ -65,6 +65,8 @@ class AuthenticatedSessionController extends Controller
             return redirect()->intended(route('guidance.dashboard', absolute: false));
         } else if ($user->user_role == 'nstp_director') {
             return redirect()->intended(route('nstp-director.dashboard', absolute: false));
+        } else if ($user->user_role == 'student') {
+            return redirect()->intended(route('student.dashboard', absolute: false));
         } else if (in_array($user->user_role, InstructorDashboardController::ROLES, true)) {
             return redirect()->intended(route('instructor.dashboard', absolute: false));
         } else {
