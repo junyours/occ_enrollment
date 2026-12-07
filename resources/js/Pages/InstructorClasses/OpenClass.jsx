@@ -204,6 +204,7 @@ export default function OpenClass({
                         setPage={setCurrentPage}
                         isLoading={isLoading}
                         nameClass={section}
+                        classId={id}
                     />
                 )}
 

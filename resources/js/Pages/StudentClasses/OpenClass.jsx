@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link } from '@inertiajs/react'
-import { ArrowLeft, CalendarDays, FolderOpen, Megaphone, UserRound } from 'lucide-react'
+import { ArrowLeft, CalendarDays, FolderOpen, Megaphone, UserRound, UsersRound } from 'lucide-react'
 
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import NavigationTabs from '@/Components/ui/NavigationTabs'
@@ -8,12 +8,13 @@ import { formatFullName } from '@/Lib/Utils'
 import Classwork from '@/Pages/InstructorClasses/ClassComponents/Classwork'
 import Announcements, { NewAnnouncementsBanner, NewAnnouncementsCount } from '@/Pages/InstructorClasses/ClassComponents/Announcements'
 import StudentAttendance from './ClassesComponents/StudentAttendance'
+import StudentGroups, { useMyGroups } from './ClassesComponents/StudentGroups'
 
 function classTitle({ subjectCode, descriptiveTitle, courseSection }) {
     return `${subjectCode} - ${descriptiveTitle}${courseSection ? ` | ${courseSection}` : ''}`
 }
 
-const SECTIONS = ['classwork', 'announcements', 'attendance']
+const SECTIONS = ['classwork', 'announcements', 'attendance', 'groups']
 
 // The section named in the URL (?tab=announcements), so links and the Back
 // button return to it.
@@ -34,6 +35,9 @@ export default function OpenClass({
     instructor,
 }) {
     const [tab, setTabState] = useState(initialSection)
+    const groups = useMyGroups(id)
+    // Groups shows once the instructor shares a set (or while a link to it loads).
+    const hasGroups = (groups.data?.sets?.length ?? 0) > 0
 
     // Keep the section in the URL without a new history entry.
     function setTab(value) {
@@ -51,6 +55,7 @@ export default function OpenClass({
             icon: Megaphone,
         },
         { value: 'attendance', label: 'Attendance', icon: CalendarDays },
+        ...(hasGroups || tab === 'groups' ? [{ value: 'groups', label: 'Groups', icon: UsersRound }] : []),
     ]
 
     return (
@@ -91,6 +96,8 @@ export default function OpenClass({
             {tab === 'announcements' && <Announcements classId={id} />}
 
             {tab === 'attendance' && <StudentAttendance classId={id} />}
+
+            {tab === 'groups' && <StudentGroups query={groups} />}
         </div>
     )
 }

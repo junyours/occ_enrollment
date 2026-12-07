@@ -4,6 +4,7 @@ import { Badge } from '@/Components/ui/badge';
 import { Card, CardContent } from '@/Components/ui/card';
 import { formatFullName } from '@/Lib/Utils';
 import StudentList from './Students/StudentList';
+import StudentTools from './StudentTools/StudentTools';
 
 function ContactRow({ icon: Icon, label, value, href }) {
     const Element = href ? 'a' : 'div';
@@ -62,6 +63,7 @@ function Students({
     studentsPerPage = 10,
     isLoading = false,
     nameClass,
+    classId,
 }) {
     const studentList = Array.isArray(students) ? students : [];
     const startIndex = (currentPage - 1) * studentsPerPage;
@@ -69,7 +71,9 @@ function Students({
     const endIndex = startIndex + currentStudents.length;
 
     return (
-        <div className="w-full min-w-0">
+        <div className="flex w-full min-w-0 flex-col gap-3">
+            {classId && <StudentTools classId={classId} className={nameClass} />}
+
             {/* Desktop table: StudentList owns its existing table behavior. */}
             <div className="hidden min-w-0 md:block">
                 <StudentList

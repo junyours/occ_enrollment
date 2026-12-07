@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\ClassGroupController;
 use App\Http\Controllers\InstructorClasses\ClassController;
 use App\Http\Controllers\InstructorDashboardController;
 use App\Http\Controllers\StudentAttendanceController;
@@ -90,6 +91,11 @@ Route::middleware(['auth', 'maintenance', 'student'])->group(function () {
     Route::get('/classes/{classId}/attendance/mine', [StudentAttendanceController::class, 'show'])
         ->whereNumber('classId')
         ->name('student.class-attendance');
+
+    // The signed-in student's own groups in one class (App\Support\ClassGroups).
+    Route::get('/classes/{classId}/groups/mine', [ClassGroupController::class, 'mine'])
+        ->whereNumber('classId')
+        ->name('student.class-groups');
 });
 
 Route::middleware(['auth', 'role:faculty,program_head,evaluator'])->group(function () {
@@ -140,6 +146,18 @@ Route::middleware(['auth', 'role:faculty,program_head,evaluator'])->group(functi
         '/grading/exam-scores',
         [ClassController::class, 'store']
     )->name('exam-scores.save');
+
+    // Saved student groups; the class's instructor only (App\Support\ClassGroups).
+    Route::prefix('classes/{classId}/groups')
+        ->where(['classId' => '[0-9]+'])
+        ->name('class-groups.')
+        ->group(function () {
+            Route::get('/', [ClassGroupController::class, 'index'])->name('index');
+            Route::post('/', [ClassGroupController::class, 'store'])->name('store');
+            Route::put('/{setId}', [ClassGroupController::class, 'update'])->whereNumber('setId')->name('update');
+            Route::delete('/{setId}', [ClassGroupController::class, 'destroy'])->whereNumber('setId')->name('destroy');
+            Route::post('/{setId}/restore', [ClassGroupController::class, 'restore'])->whereNumber('setId')->name('restore');
+        });
 
     Route::prefix('classes/{classId}/attendance')
         ->where(['classId' => '[0-9]+'])
