@@ -40,7 +40,7 @@ export default function AttendanceExport({ attendance: a, section }) {
         setBusy(true)
         setError('')
         try {
-            const { createAttendanceWorkbook, downloadAttendanceWorkbook } = await import('./exportAttendance')
+            const { createAttendanceWorkbook, downloadAttendanceWorkbook } = await import('./exportAttendance.js')
             const data = await a.exportData(scope === 'date' ? date : null, exportPeriod)
             const workbook = await createAttendanceWorkbook(data)
             const bytes = await workbook.xlsx.writeBuffer()
