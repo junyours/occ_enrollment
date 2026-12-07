@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AttendanceController extends Controller
@@ -32,6 +33,47 @@ class AttendanceController extends Controller
             'You are not assigned to this class.'
         );
         return $class;
+    }
+
+    private const PERIODS = ['midterm', 'final'];
+
+    /**
+     * The class's optional attendance points for each grading period: what each status
+     * is worth, or null when that status earns none. All null means that period
+     * doesn't use points.
+     *
+     * @return array{midterm: array{present: ?float, late: ?float, excused: ?float}, final: array{present: ?float, late: ?float, excused: ?float}}
+     */
+    private function points(int $classId): array
+    {
+        // Until the attendance_points migration runs, every class simply has no points.
+        $rows = Schema::hasTable('attendance_points')
+            ? DB::table('attendance_points')->where('year_section_subject_id', $classId)->get()->keyBy('period')
+            : collect();
+
+        $value = fn ($points) => $points === null ? null : (float) $points;
+
+        $points = [];
+        foreach (self::PERIODS as $period) {
+            $row = $rows->get($period);
+            $points[$period] = [
+                'present' => $value($row->present_points ?? null),
+                'late' => $value($row->late_points ?? null),
+                'excused' => $value($row->excused_points ?? null),
+            ];
+        }
+        return $points;
+    }
+
+    /** The grading period this instructor last picked for the class, or null. */
+    private function savedTerm(int $classId, int $userId): ?string
+    {
+        if (!Schema::hasTable('attendance_terms')) {
+            return null;
+        }
+        $term = DB::table('attendance_terms')
+            ->where('year_section_subject_id', $classId)->where('user_id', $userId)->value('term');
+        return in_array($term, self::PERIODS, true) ? $term : null;
     }
 
     private function ownedSession(Request $request, int $classId, int $sessionId): object
@@ -115,9 +157,11 @@ class AttendanceController extends Controller
         // Latest profile avoids duplicating a roster row if old profile rows exist.
         $profileIds = DB::table('user_information')->select('user_id')
             ->selectRaw('MAX(id) AS id')->groupBy('user_id');
+        // Term attendance: this meeting's grading period only (Midterm or Final).
         $term = DB::table('attendance_records as r')
             ->join('attendance_sessions as s', 's.id', '=', 'r.attendance_session_id')
             ->where('s.year_section_subject_id', $session->year_section_subject_id)
+            ->where('s.period', $session->period)
             ->where('s.status', '!=', 'cancelled')
             ->select('r.student_subject_id')
             ->selectRaw("SUM(CASE WHEN r.status IN ('present', 'late') THEN 1 ELSE 0 END) AS attended")
@@ -197,6 +241,7 @@ class AttendanceController extends Controller
         return response()->json([
             'sessions' => $sessions,
             'schedule_day' => $class->day,
+            'term' => $this->savedTerm($classId, (int) $request->user()->id),
             'today' => $this->today(),
             'time_zone' => self::TIME_ZONE
         ])->header('Cache-Control', 'private, no-store');
@@ -406,6 +451,98 @@ class AttendanceController extends Controller
         return response()->json($result);
     }
 
+    /** GET /classes/{classId}/attendance/points */
+    public function showPoints(Request $request, int $classId): JsonResponse
+    {
+        $this->ownedClass($request, $classId);
+
+        return response()->json(['points' => $this->points($classId)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * PUT /classes/{classId}/attendance/points: what Present, Late and Excused are
+     * worth in one grading period. Leave a status empty (null) for no points; all
+     * empty turns points off for that period.
+     */
+    public function savePoints(Request $request, int $classId): JsonResponse
+    {
+        $this->checkActor($request);
+        $rule = ['nullable', 'numeric', 'min:0', 'max:1000', 'decimal:0,2'];
+        $data = $request->validate([
+            'period' => ['required', 'in:midterm,final'],
+            'present' => $rule,
+            'late' => $rule,
+            'excused' => $rule,
+        ], [
+            'max' => ':Attribute points can be at most 1000.',
+            'min' => ':Attribute points can’t be negative.',
+            'decimal' => 'Use at most two decimal places for :attribute points.',
+            'numeric' => ':Attribute points must be a number.',
+            'period.required' => 'Choose Midterm or Final.',
+            'period.in' => 'Choose Midterm or Final.',
+        ]);
+
+        abort_unless(Schema::hasTable('attendance_points'), 503, 'Attendance points aren’t set up on this server yet. Ask the administrator to run the database update.');
+
+        DB::transaction(function () use ($request, $classId, $data) {
+            $this->ownedClass($request, $classId, true);
+            $values = [
+                'present_points' => $data['present'] ?? null,
+                'late_points' => $data['late'] ?? null,
+                'excused_points' => $data['excused'] ?? null,
+            ];
+            $row = DB::table('attendance_points')
+                ->where('year_section_subject_id', $classId)->where('period', $data['period']);
+            $changes = $values + ['updated_by' => $request->user()->id, 'updated_at' => now()];
+            if ($row->exists()) {
+                $row->update($changes);
+            } elseif (array_filter($values, fn ($points) => $points !== null) !== []) {
+                DB::table('attendance_points')->insert($changes + [
+                    'year_section_subject_id' => $classId,
+                    'period' => $data['period'],
+                    'created_at' => now(),
+                ]);
+            }
+        });
+
+        return response()->json(['points' => $this->points($classId)]);
+    }
+
+    /**
+     * PUT /classes/{classId}/attendance/term: remember the grading period this
+     * instructor is working on, so the page opens on it on every device.
+     */
+    public function saveTerm(Request $request, int $classId): JsonResponse
+    {
+        $this->checkActor($request);
+        $data = $request->validate(['term' => ['required', 'in:midterm,final']], [
+            'term.required' => 'Choose Midterm or Final.',
+            'term.in' => 'Choose Midterm or Final.',
+        ]);
+        $this->ownedClass($request, $classId);
+
+        // Before the migration runs there is nowhere to keep it; the page still works.
+        if (!Schema::hasTable('attendance_terms')) {
+            return response()->json(['term' => null]);
+        }
+
+        $userId = (int) $request->user()->id;
+        DB::table('attendance_terms')->upsert(
+            [[
+                'year_section_subject_id' => $classId,
+                'user_id' => $userId,
+                'term' => $data['term'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]],
+            ['year_section_subject_id', 'user_id'],
+            ['term', 'updated_at']
+        );
+
+        return response()->json(['term' => $this->savedTerm($classId, $userId)]);
+    }
+
     public function exportData(Request $request, int $classId): JsonResponse
     {
         $data = $request->validate([
@@ -511,6 +648,7 @@ class AttendanceController extends Controller
                 'sessions' => $sessions,
                 'records' => $records,
                 'period' => $period,
+                'points' => $this->points($classId),
             ];
         }, 3);
 

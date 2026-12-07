@@ -636,7 +636,302 @@ export async function createAttendanceWorkbook(data) {
     records.pageSetup.printArea =
         `A1:${lastDate}${records.rowCount}`
 
+    const pointPeriods = periodsWithPoints(data, sessions)
+    if (pointPeriods.length) {
+        const rateRows = addPointsSheet(workbook, data, sessions, sorted, pointPeriods)
+        addPointsByMeetingSheet(workbook, data, sessions, sorted, rateRows)
+    }
+
     return workbook
+}
+
+// Statuses that can earn points, and their column in the student counts.
+const POINT_STATUSES = [
+    ['present', 'Present', 0],
+    ['late', 'Late', 1],
+    ['excused', 'Excused', 3],
+]
+
+const POINT_PERIODS = [['midterm', 'Midterm'], ['final', 'Final']]
+
+const pointValue = (value) =>
+    value === null || value === undefined || value === '' ? null : Number(value)
+
+// One period's { present, late, excused }. Points are kept per grading period.
+const periodPoints = (points, period) => points?.[period] ?? null
+
+export function usesPoints(points) {
+    return Boolean(points) && POINT_STATUSES.some(([key]) => pointValue(points[key]) !== null)
+}
+
+/**
+ * The grading periods the Points sheet covers: those in the export that have meetings,
+ * or none when no such period has points set.
+ */
+function periodsWithPoints(data, sessions) {
+    const exported = POINT_PERIODS.map(([period]) => period).filter((period) =>
+        ((data.period || 'all') === 'all' || data.period === period) &&
+        sessions.some((session) => session.period === period)
+    )
+    return exported.some((period) => usesPoints(periodPoints(data.points, period))) ? exported : []
+}
+
+const pointsText = (value) =>
+    value === null ? 'none' : `${value} ${value === 1 ? 'point' : 'points'}`
+
+/**
+ * "Points": what each student earned, from each grading period's points per mark.
+ * The yellow rows hold the points per mark (row 7, or rows 6 and 7 for Midterm and
+ * Final); the formulas read them and their own row, so sorting is safe and changing
+ * a yellow cell recalculates the sheet. Cancelled meetings never count.
+ */
+function addPointsSheet(workbook, data, sessions, students, periods) {
+    const split = periods.length === 2
+    // Each period's points per mark and the row holding them.
+    const rateRows = periods.map((period, index) => ({
+        period,
+        name:POINT_PERIODS.find(([value]) => value === period)[1],
+        row: split ? 6 + index : 7,
+        rates: POINT_STATUSES.map(([key]) => pointValue(periodPoints(data.points, period)?.[key])),
+    }))
+
+    const headers = [
+        'Student ID',
+        'Student name',
+        ...POINT_STATUSES.map(([, name]) => name),
+        'Points',
+        ...(split ? ['Midterm points', 'Final points'] : []),
+        'Enrollment ID',
+    ]
+    const sheet = setupSheet(
+        workbook,
+        'Points',
+        'Attendance points',
+        headers,
+        [20, 40, 11, 11, 11, 12, ...(split ? [15, 15] : []), 20],
+        data
+    )
+    sheet.views = [{ state: 'frozen', xSplit: 2, ySplit: HEADER, showGridLines: false }]
+
+    sheet.getCell('A5').value =
+        (split
+            ? 'Points = Midterm points + Final points; each period uses its own points per mark. '
+            : 'Points = Present × points + Late × points + Excused × points. ') +
+        'Absent and unmarked earn none. Cancelled meetings are excluded. Change a yellow cell to recalculate.'
+    sheet.getCell('A6').value = split ? null :
+        `${rateRows[0].name} points per mark: ` +
+        POINT_STATUSES.map(([, name], index) => `${name} ${pointsText(rateRows[0].rates[index])}`).join(' · ') + '.'
+
+    // Points per mark, read by every formula below.
+    for (const { name, row: number, rates } of rateRows) {
+        const rateRow = sheet.getRow(number)
+        rateRow.height = 22
+        rateRow.getCell(2).value = `${name} points per mark`
+        rateRow.getCell(2).alignment = { horizontal: 'right', vertical: 'middle' }
+        rateRow.getCell(2).font = { name: 'Arial', size: 10, bold: true, color: { argb: colors.navy } }
+        POINT_STATUSES.forEach((_, index) => {
+            const cell = rateRow.getCell(index + 3)
+            cell.value = rates[index]
+            cell.fill = fill('FFFEF9C3')
+            cell.alignment = { horizontal: 'right', vertical: 'middle' }
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: colors.ink } }
+            cell.border = { bottom: { style: 'thin', color: { argb: colors.line } } }
+        })
+    }
+
+    const identityColumn = headers.length
+    // Hidden per-period counts (Present, Late, Excused for midterm, then final).
+    const periodColumn = (periodIndex, statusIndex) => identityColumn + 1 + periodIndex * 3 + statusIndex
+    if (split) {
+        for (let column = identityColumn; column <= periodColumn(1, 2); column += 1) {
+            sheet.getColumn(column).hidden = true
+        }
+    } else {
+        sheet.getColumn(identityColumn).hidden = true
+    }
+
+    const letter = (column) => sheet.getColumn(column).letter
+    const earned = (counts, rates) => counts.reduce((sum, count, index) => sum + count * (rates[index] ?? 0), 0)
+    // Count columns × that period's points per mark (absolute row).
+    const pointsFormula = (r, columns, rateRow) =>
+        columns.map((column, index) => `${letter(column)}${r}*$${letter(index + 3)}$${rateRow}`).join('+')
+
+    for (const student of students) {
+        const counts = POINT_STATUSES.map(([, , countIndex]) => student.counts[countIndex])
+        const byPeriod = periods.map((period) => POINT_STATUSES.map(([, name]) =>
+            sessions.filter((session) =>
+                session.period === period &&
+                session.status !== 'cancelled' &&
+                label(student.marks.get(String(session.id))?.status) === name
+            ).length
+        ))
+        const periodTotals = byPeriod.map((periodCounts, index) => earned(periodCounts, rateRows[index].rates))
+
+        const row = bodyRow(sheet, [
+            String(student.user_id_no ?? ''),
+            studentName(student),
+            ...counts,
+            0,
+            ...(split ? [0, 0] : []),
+            String(student.student_subject_id),
+            ...(split ? byPeriod.flat() : []),
+        ])
+        const r = row.number
+
+        if (split) {
+            byPeriod.forEach((_, periodIndex) => {
+                row.getCell(7 + periodIndex).value = formula(
+                    pointsFormula(r, [0, 1, 2].map((statusIndex) => periodColumn(periodIndex, statusIndex)), rateRows[periodIndex].row),
+                    periodTotals[periodIndex]
+                )
+            })
+            row.getCell(6).value = formula(`G${r}+H${r}`, periodTotals[0] + periodTotals[1])
+        } else {
+            row.getCell(6).value = formula(pointsFormula(r, [3, 4, 5], rateRows[0].row), periodTotals[0])
+        }
+
+        row.getCell(1).numFmt = '@'
+        row.getCell(identityColumn).numFmt = '@'
+        row.getCell(2).alignment = { vertical: 'middle', wrapText: true }
+        row.height = Math.max(28, Math.ceil(studentName(student).length / 35) * 15)
+        for (let column = 3; column < identityColumn; column += 1) {
+            row.getCell(column).alignment = { horizontal: 'right', vertical: 'middle' }
+        }
+        for (let column = 6; column < identityColumn; column += 1) {
+            row.getCell(column).font = { name: 'Arial', size: 10, bold: true, color: { argb: colors.blue } }
+        }
+    }
+
+    const lastStudent = HEADER + students.length
+    if (students.length) {
+        sheet.autoFilter = `A${HEADER}:${letter(sheet.columnCount)}${lastStudent}`
+    } else {
+        sheet.getCell(`A${FIRST}`).value = 'No captured students in this range.'
+    }
+    sheet.pageSetup.printArea = `A1:${letter(identityColumn - 1)}${Math.max(sheet.rowCount, FIRST)}`
+
+    return rateRows
+}
+
+/**
+ * "Points by meeting": the attendance records again, but each cell is the points
+ * that mark earned instead of Present, Late, Absent or Excused. No points is 0:
+ * absent, unmarked, a status without points, not in that meeting's roster, and
+ * cancelled meetings. Earning cells read the yellow points-per-mark cells on the
+ * Points sheet, so changing those recalculates this sheet too, and sorting is safe.
+ */
+function addPointsByMeetingSheet(workbook, data, sessions, students, rateRows) {
+    const sheet = setupSheet(
+        workbook,
+        'Points by meeting',
+        'Attendance points by meeting',
+        [
+            'Student ID',
+            'Student name',
+            ...sessions.map((session) => dateValue(session.attendance_date)),
+            'Total points',
+            'Enrollment ID',
+        ],
+        [20, 40, ...sessions.map(() => 14), 14, 20],
+        data
+    )
+    sheet.views = [{ state: 'frozen', xSplit: 2, ySplit: HEADER, topLeftCell: 'C9', activeCell: 'C9', showGridLines: false }]
+    sheet.pageSetup.fitToPage = false
+    sheet.pageSetup.scale = 85
+    sheet.pageSetup.printTitlesColumn = 'A:B'
+
+    sheet.getCell('A5').value =
+        'Each cell is the points that mark earned, from the yellow points per mark on the Points sheet. ' +
+        'No points = 0 (absent, unmarked, a status without points, not in the roster, or a cancelled meeting).'
+    sheet.getCell('A6').value = 'Cell notes contain remarks. Total points matches the Points sheet.'
+    sheet.getRow(7).height = 34
+    sheet.getRow(HEADER).height = 28
+
+    const letter = (column) => sheet.getColumn(column).letter
+    const lastDate = letter(sessions.length + 2)
+    const totalColumn = sessions.length + 3
+    const identityColumn = sessions.length + 4
+    sheet.getColumn(identityColumn).hidden = true
+
+    // Each status's points-per-mark cell on the Points sheet, by period.
+    const rateCell = (period, status) => {
+        const rateRow = rateRows.find((item) => item.period === period)
+        const index = POINT_STATUSES.findIndex(([key]) => key === status)
+        if (!rateRow || index < 0) return null
+        const rate = rateRow.rates[index]
+        return { ref: `Points!$${letter(index + 3)}$${rateRow.row}`, rate: rate ?? 0 }
+    }
+
+    // Meeting information above each date.
+    sessions.forEach((session, index) => {
+        const cancelled = session.status === 'cancelled'
+        const meta = sheet.getRow(7).getCell(index + 3)
+        meta.value = `${session.period === 'final' ? 'Final' : 'Midterm'} · Meeting ${session.session_number}\n${meetingState(session)}`
+        meta.font = { name: 'Arial', size: 10, color: { argb: colors.ink } }
+        meta.fill = fill(cancelled ? 'FFE2E8F0' : 'FFE6EEF9')
+        meta.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+        sheet.getRow(HEADER).getCell(index + 3).numFmt = 'mmm d, yyyy'
+    })
+    const totalHeader = sheet.getRow(7).getCell(totalColumn)
+    totalHeader.value = 'Excludes cancelled'
+    totalHeader.font = { name: 'Arial', size: 9, color: { argb: colors.muted } }
+    totalHeader.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+
+    for (const student of students) {
+        // Each meeting's points and, when it earned some, the rate cell it came from.
+        const cells = sessions.map((session) => {
+            const record = student.marks.get(String(session.id))
+            if (!record || session.status === 'cancelled') return { points: 0 }
+            const source = rateCell(session.period, record.status)
+            return source ? { points: source.rate, ref: source.ref } : { points: 0 }
+        })
+        const total = cells.reduce((sum, cell) => sum + cell.points, 0)
+
+        const row = bodyRow(sheet, [
+            String(student.user_id_no ?? ''),
+            studentName(student),
+            ...cells.map((cell) => cell.points),
+            0,
+            String(student.student_subject_id),
+        ])
+        const r = row.number
+
+        row.getCell(1).numFmt = '@'
+        row.getCell(identityColumn).numFmt = '@'
+        row.getCell(2).alignment = { vertical: 'middle', wrapText: true }
+        row.height = Math.max(28, Math.ceil(studentName(student).length / 35) * 15)
+
+        cells.forEach((cell, index) => {
+            const target = row.getCell(index + 3)
+            if (cell.ref) target.value = formula(cell.ref, cell.points)
+            target.alignment = { horizontal: 'center', vertical: 'middle' }
+            const remark = student.marks.get(String(sessions[index].id))?.remarks
+            if (remark) target.note = String(remark)
+        })
+
+        const totalCell = row.getCell(totalColumn)
+        totalCell.value = formula(`SUM(C${r}:${lastDate}${r})`, total)
+        totalCell.alignment = { horizontal: 'right', vertical: 'middle' }
+        totalCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: colors.blue } }
+    }
+
+    const lastStudent = HEADER + students.length
+    if (students.length) {
+        sheet.autoFilter = `A${HEADER}:${letter(identityColumn)}${lastStudent}`
+        // Points earned stand out; zeros stay quiet.
+        sheet.addConditionalFormatting({
+            ref: `C${FIRST}:${lastDate}${lastStudent}`,
+            rules: [
+                { type: 'cellIs', operator: 'greaterThan', formulae: ['0'], style: { fill: fill('FFDCFCE7'), font: { bold: true, color: { argb: 'FF166534' } } } },
+                { type: 'cellIs', operator: 'equal', formulae: ['0'], style: { font: { color: { argb: colors.muted } } } },
+            ],
+        })
+    } else {
+        sheet.getCell(`A${FIRST}`).value = 'No captured students in this range.'
+    }
+    sheet.pageSetup.printArea = `A1:${letter(totalColumn)}${Math.max(sheet.rowCount, FIRST)}`
+
+    return sheet
 }
 
 export function downloadAttendanceWorkbook(bytes, data, section) {

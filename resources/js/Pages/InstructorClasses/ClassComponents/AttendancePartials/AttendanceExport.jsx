@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Download, FileSpreadsheet, LoaderCircle } from 'lucide-react'
 import { Button } from '@/Components/ui/button'
-import DatePicker from '@/Components/DatePicker'
 import { Label } from '@/Components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select'
@@ -13,21 +12,20 @@ const PERIOD_OPTIONS = [
     { value: 'final', label: 'Final' },
 ]
 
-export default function AttendanceExport({ attendance: a, section }) {
+// Exports every meeting in the chosen grading period. (The server also accepts a single
+// date, `exportData(date, period)`, if a "By date" option is ever wanted again.)
+export default function AttendanceExport({ attendance: a, section, defaultPeriod }) {
     const id = useId()
     const [open, setOpen] = useState(false)
-    const [scope, setScope] = useState('date')
     const [period, setPeriod] = useState('all')
-    const [date, setDate] = useState('')
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const inFlight = useRef(false)
     const mounted = useRef(true)
     useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-    const exportPeriod = scope === 'all' ? period : 'all'
+    const exportPeriod = period
     const meetings = a.sessions.filter((session) =>
-        (scope === 'all' || session.attendance_date === date) &&
-        (exportPeriod === 'all' || session.period === exportPeriod)
+        exportPeriod === 'all' || session.period === exportPeriod
     )
     const blocked = !a.online ? 'Connect to the internet to download saved attendance.'
         : a.exportPending ? 'Wait for this class’s pending changes to sync. Resolve any sync errors first.'
@@ -41,7 +39,7 @@ export default function AttendanceExport({ attendance: a, section }) {
         setError('')
         try {
             const { createAttendanceWorkbook, downloadAttendanceWorkbook } = await import('./exportAttendance.js')
-            const data = await a.exportData(scope === 'date' ? date : null, exportPeriod)
+            const data = await a.exportData(null, exportPeriod)
             const workbook = await createAttendanceWorkbook(data)
             const bytes = await workbook.xlsx.writeBuffer()
             if (!mounted.current) return
@@ -58,9 +56,9 @@ export default function AttendanceExport({ attendance: a, section }) {
     return (
         <>
             <Button type="button" variant="outline" onClick={() => {
-                setDate(a.session?.attendance_date || a.today)
-                setScope('date')
-                setPeriod('all')
+                // Starts on the period a new meeting would be added to.
+                const start = typeof defaultPeriod === 'function' ? defaultPeriod() : defaultPeriod
+                setPeriod(PERIOD_OPTIONS.some((option) => option.value === start) ? start : 'all')
                 setError('')
                 setOpen(true)
             }}>
@@ -70,21 +68,9 @@ export default function AttendanceExport({ attendance: a, section }) {
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Export attendance</DialogTitle>
-                        <DialogDescription>Download student totals and attendance records, including remarks.</DialogDescription>
+                        <DialogDescription>Download student totals and attendance records, including remarks, plus points earned if this class uses attendance points.</DialogDescription>
                     </DialogHeader>
-                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Export range">
-                        {[['date', 'By date'], ['all', 'All dates']].map(([value, label]) =>
-                            <Button key={value} type="button" disabled={busy} aria-pressed={scope === value}
-                                variant={scope === value ? 'default' : 'outline'} onClick={() => { setScope(value); setError('') }}>
-                                {label}
-                            </Button>)}
-                    </div>
-                    {scope === 'date' && <div className="space-y-2">
-                        <Label id={`${id}-date-label`} htmlFor={`${id}-date`}>Meeting date</Label>
-                        <DatePicker id={`${id}-date`} labelledBy={`${id}-date-label`} value={date} disabled={busy} required
-                            onChange={(next) => { setDate(next); setError('') }} />
-                    </div>}
-                    {scope === 'all' && <div className="space-y-2">
+                    <div className="space-y-2">
                         <Label htmlFor={`${id}-period`}>Grading period</Label>
                         <Select value={period} disabled={busy} onValueChange={(next) => {
                             if (next) { setPeriod(next); setError('') }
@@ -98,10 +84,10 @@ export default function AttendanceExport({ attendance: a, section }) {
                                 </SelectItem>)}
                             </SelectContent>
                         </Select>
-                    </div>}
+                    </div>
                     <div className="rounded-lg border bg-muted/30 p-3 text-sm">
                         <p className="font-medium">{meetings.length} {meetings.length === 1 ? 'meeting' : 'meetings'} included</p>
-                        <p className="mt-1 text-muted-foreground">Includes every student in the selected {exportPeriod === 'all' ? 'grading periods' : `${exportPeriod} period`}. Both sheets use this selection. Search and status filters do not limit the export. Cancelled meetings remain in the records sheet and are excluded from totals.</p>
+                        <p className="mt-1 text-muted-foreground">Includes every student in the selected {exportPeriod === 'all' ? 'grading periods' : `${exportPeriod} period`}. Every sheet uses this selection, including the Points and Points by meeting sheets when this class uses attendance points. Search and status filters do not limit the export. Cancelled meetings remain in the records sheet and are excluded from totals.</p>
                     </div>
                     {(blocked || error) && <p role="alert" className="text-sm text-destructive">{error || blocked}</p>}
                     <DialogFooter>

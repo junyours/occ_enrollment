@@ -17,6 +17,7 @@ export default function RosterFullScreen({
     offline,
     onOpenAutoFocus,
     onCloseAutoFocus,
+    exitLabel = 'Exit full screen',
     children,
 }) {
     return (
@@ -50,7 +51,7 @@ export default function RosterFullScreen({
                             )}
                             <Button type="button" variant="outline" onClick={onExit}>
                                 <Minimize2 aria-hidden="true" className="size-4" />
-                                Exit full screen
+                                {exitLabel}
                             </Button>
                         </div>
                     </div>

@@ -31,7 +31,19 @@ import {
     useAttendanceSync,
 } from './AttendanceSyncProvider'
 
-export default function useAttendance({ classId, period = 'all' }) {
+const TERMS = ['midterm', 'final']
+
+// `period` limits what's loaded; `term` is the grading period picked on this visit
+// (all of it is loaded either way). A picked term is saved on the server for every
+// device. With none picked: the server's saved term, then `storedTerm` (this
+// browser's), then the newest meeting's period.
+export default function useAttendance({
+    classId,
+    period = 'all',
+    term = null,
+    storedTerm = null,
+    fallbackTerm = 'midterm',
+}) {
     const sync = useAttendanceSync()
     const userId = sync.userId
     const online = useAttendanceOnline()
@@ -151,6 +163,31 @@ export default function useAttendance({ classId, period = 'all' }) {
 
     const listing = list.data || cachedListing
     const fromServer = Boolean(list.data)
+    const serverTerm = TERMS.includes(listing?.term) ? listing.term : null
+
+    // Save a picked term on the server once it's reachable, so other devices open
+    // on it. Sent once per pick; a failed save is tried again after reconnecting.
+    const sentTerm = useRef({ scope: '', term: null })
+    useEffect(() => {
+        if (!TERMS.includes(term) || !online || !fromServer || serverTerm === term) return
+        if (sentTerm.current.scope === scopeKey && sentTerm.current.term === term) return
+
+        const listKey = ['attendance-list', userId, String(classId), period]
+        sentTerm.current = { scope: scopeKey, term }
+        attendanceApi.saveTerm(classId, term, userId)
+            .then((saved) => {
+                const data = client.getQueryData(listKey)
+                if (!data) return
+                const next = { ...data, term: saved }
+                client.setQueryData(listKey, next)
+                void attendanceStore.cacheList(userId, classId, period, next)
+            })
+            .catch(() => {
+                if (sentTerm.current.scope === scopeKey && sentTerm.current.term === term) {
+                    sentTerm.current = { scope: '', term: null }
+                }
+            })
+    }, [term, online, fromServer, serverTerm, scopeKey, userId, classId, period, client])
 
     const today = schoolToday()
     const docs = local.data?.docs || []
@@ -202,20 +239,35 @@ export default function useAttendance({ classId, period = 'all' }) {
         )
     }, [listing, fromServer, docs, period])
 
-    const defaultSession =
-        sessions
+    // The newest meeting held so far (not cancelled), else the first one.
+    const latest = (list) =>
+        list
             .filter((session) =>
                 session.attendance_date <= today &&
                 session.status !== 'cancelled',
             )
             .at(-1) ||
-        sessions[0]
+        list[0]
+
+    // The grading period being worked on: the one picked, else the saved one
+    // (server, then this browser), else the newest meeting's, else the fallback.
+    // Only its meetings are listed and selectable.
+    const activeTerm = TERMS.includes(term)
+        ? term
+        : serverTerm ??
+        (TERMS.includes(storedTerm) ? storedTerm : null) ??
+        latest(sessions)?.period ??
+        (TERMS.includes(fallbackTerm) ? fallbackTerm : 'midterm')
+
+    const termSessions = sessions.filter(
+        (session) => session.period === activeTerm,
+    )
 
     const selected =
-        sessions.find(
+        termSessions.find(
             (session) => String(session.id) === String(selectedId),
         ) ||
-        defaultSession
+        latest(termSessions)
 
     const key = selected
         ? documentKey(userId, classId, selected.id)
@@ -604,7 +656,10 @@ export default function useAttendance({ classId, period = 'all' }) {
     }
 
     return {
+        userId,
         sessions,
+        term: activeTerm,
+        termSessions,
         session,
         rows,
         stats,

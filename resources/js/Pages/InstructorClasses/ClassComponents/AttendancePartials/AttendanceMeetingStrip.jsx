@@ -9,11 +9,6 @@ import {
     STATUSES,
 } from './attendanceUtils'
 
-const periodLabels = {
-    midterm: 'Midterm',
-    final: 'Final',
-}
-
 const amber =
     'border-amber-500/25 bg-amber-500/10 ' +
     'text-amber-800 dark:text-amber-300'
@@ -189,7 +184,8 @@ export default function AttendanceMeetingStrip({
                     }
                 }}
             >
-                {a.sessions.map((session) => {
+                {/* Only the selected term's meetings (Midterm or Final tab above). */}
+                {(a.termSessions ?? a.sessions).map((session) => {
                     const selected =
                         String(session.id) ===
                         String(a.session?.id)
@@ -247,8 +243,6 @@ export default function AttendanceMeetingStrip({
                             </span>
 
                             <span className="mt-0.5 text-xs text-muted-foreground">
-                                {periodLabels[session.period]}
-                                {' · '}
                                 Meeting {session.session_number}
                             </span>
 
@@ -259,42 +253,28 @@ export default function AttendanceMeetingStrip({
                                 {status}
                             </Badge>
 
-                            {hasMarks && (
-                                <span className="mt-2 flex w-full items-center justify-between gap-1 text-[11px] tabular-nums">
-                                    {STATUSES.map(
-                                        ({
-                                            value,
-                                            label,
-                                            short,
-                                        }) => {
-                                            const count = Number(
-                                                displayed[
-                                                `${value}_count`
-                                                ] || 0
-                                            )
-
-                                            return (
-                                                <span
-                                                    key={value}
-                                                    title={label}
-                                                    aria-label={`${count} ${label}`}
-                                                >
-                                                    <span className="font-medium">
-                                                        {count}
-                                                    </span>
-                                                    {' '}
-                                                    <span
-                                                        className="text-muted-foreground"
-                                                        aria-hidden="true"
-                                                    >
-                                                        {short}
-                                                    </span>
-                                                </span>
-                                            )
-                                        }
-                                    )}
-                                </span>
-                            )}
+                            {hasMarks && (() => {
+                                const count = (value) => Number(displayed[`${value}_count`] || 0)
+                                const roster = Number(displayed.roster_count || 0)
+                                // The rest, only when there are any.
+                                const others = STATUSES.filter(({ value }) => value !== 'present' && count(value) > 0)
+                                const full = STATUSES.map(({ value, label }) => `${count(value)} ${label}`).join(', ')
+                                return (
+                                    <span className="mt-2 w-full text-xs tabular-nums" title={full}>
+                                        <span className="sr-only">{full}</span>
+                                        <span aria-hidden="true" className="block">
+                                            <span className="font-semibold">{count('present')}</span>
+                                            {roster > 0 && <span className="text-muted-foreground">/{roster}</span>}
+                                            {' '}present
+                                        </span>
+                                        {others.length > 0 && (
+                                            <span aria-hidden="true" className="block truncate text-[11px] text-muted-foreground">
+                                                {others.map(({ value, label }) => `${count(value)} ${label.toLowerCase()}`).join(' · ')}
+                                            </span>
+                                        )}
+                                    </span>
+                                )
+                            })()}
                         </Button>
                     )
                 })}
@@ -303,8 +283,8 @@ export default function AttendanceMeetingStrip({
             <Button
                 type="button"
                 variant="outline"
-                aria-label="Add meeting"
-                title="Add meeting"
+                aria-label={`Add ${a.term === 'final' ? 'Final' : 'Midterm'} meeting`}
+                title={`Add ${a.term === 'final' ? 'Final' : 'Midterm'} meeting`}
                 disabled={
                     !a.online ||
                     a.busy ||

@@ -28,22 +28,34 @@ export function attendanceGuide({ keyboard }) {
             next: 'Start the guide',
         },
         {
+            target: '[data-tour="attendance-term"]',
+            title: 'Midterm or Final',
+            body: (
+                <p>
+                    Pick the grading period you&rsquo;re working on. Only its meetings are listed,
+                    new meetings are added to it, and Export starts on it. Your pick is
+                    remembered on every device you sign in to.
+                </p>
+            ),
+        },
+        {
             target: '[data-tour="attendance-meetings"]',
             title: 'Your meetings',
             body: (
                 <p>
-                    Each card is one class meeting. Pick one to take or review its attendance, or
-                    use {strong('Add meeting')} for a new class day or a makeup class.
+                    Each card is one class meeting in this grading period. Pick one to take or review
+                    its attendance, or use {strong('Add meeting')} for a new class day or a makeup class.
                 </p>
             ),
         },
         {
             target: '[data-tour="attendance-period"]',
-            title: 'Grading period',
+            title: 'Wrong grading period?',
             body: (
                 <p>
-                    The meeting counts toward the {strong('Midterm')} or the {strong('Final')}.
-                    Added it under the wrong one? Switch it here. The marks stay as they are.
+                    Added a meeting under the wrong one? Open this menu and choose{' '}
+                    {strong('Move to Midterm')} or {strong('Move to Final')}. The marks stay as they
+                    are, and the page follows the meeting. You can also cancel a meeting here.
                 </p>
             ),
         },
@@ -82,6 +94,17 @@ export function attendanceGuide({ keyboard }) {
                     Give the list the whole screen while you take attendance. The search,
                     shortcuts and marked count come along. {strong('Exit full screen')} brings
                     you back{keyboard && <>, and so does <Key>Esc</Key></>}.
+                </p>
+            ),
+        },
+        {
+            target: '[data-tour="attendance-roll-call"]',
+            title: 'Roll call, one at a time',
+            body: (
+                <p>
+                    Calling names aloud? {strong('Roll call')} shows one student at a time, big and
+                    in the middle. Mark them{keyboard && <> or press <Key>P</Key> <Key>L</Key> <Key>A</Key> <Key>E</Key></>} and
+                    the next student comes up. It starts at the first unmarked student, and Undo fixes a wrong mark.
                 </p>
             ),
         },

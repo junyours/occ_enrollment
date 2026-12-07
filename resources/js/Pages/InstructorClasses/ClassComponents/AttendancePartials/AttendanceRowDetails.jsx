@@ -23,12 +23,19 @@ export function TermAttendance({ row }) {
             ? String(counted)
             : `${attended}/${counted}`
 
+    // Low rates stand out so students to follow up with are easy to spot.
+    const rate = counted > 0 && row.term_rate != null ? Number(row.term_rate) : null
+    const tone = rate === null ? 'text-foreground'
+        : rate < 50 ? 'font-semibold text-rose-700 dark:text-rose-400'
+            : rate < 80 ? 'font-semibold text-amber-700 dark:text-amber-400'
+                : 'text-foreground'
+
     return (
         <span
             className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs tabular-nums"
-            title="Saved attendance: Present + Late / Present + Late + Absent. Excused and unmarked meetings are excluded."
+            title="Saved attendance: Present + Late / Present + Late + Absent. Excused and unmarked meetings are excluded. Under 80% shows amber, under 50% red."
         >
-            <span className="font-medium text-foreground">
+            <span className={`font-medium ${tone}`}>
                 {percentage}
             </span>
 

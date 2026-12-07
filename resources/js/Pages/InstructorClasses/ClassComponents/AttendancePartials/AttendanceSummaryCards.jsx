@@ -72,14 +72,21 @@ export default function AttendanceSummaryCards({
     compact = false,
 }) {
     const rate = rateText(stats, cancelled)
+    // Unmarked shows only while someone is unmarked (or it's the filter in use);
+    // the marked bar below the list already says when everyone is done.
+    const shown = items.filter(({ value }) =>
+        value !== 'unmarked' || stats.unmarked > 0 || filter === 'unmarked')
+    const wide = shown.length + 1 === 6
 
     return (
         <div
             role="group"
             aria-label="Meeting summary. Choose a status to show only those students."
-            className={cn('grid gap-2', compact ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3 lg:grid-cols-6')}
+            className={cn('grid gap-2', compact
+                ? (wide ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3 sm:grid-cols-5')
+                : (wide ? 'grid-cols-3 lg:grid-cols-6' : 'grid-cols-3 lg:grid-cols-5'))}
         >
-            {items.map(({ value, label, Icon, tone }) => (
+            {shown.map(({ value, label, Icon, tone }) => (
                 <Card
                     key={value}
                     className={cn('py-0 shadow-none', filter === value && 'border-primary ring-1 ring-primary')}

@@ -87,7 +87,7 @@ main.overflow-auto:has(.attendance-panel) {
     /* Status buttons keep one width; the rest goes to the name and remarks. */
     .attendance-row-grid {
         grid-template-columns:
-            minmax(180px, 1.2fr) 150px 24rem minmax(160px, 1fr);
+            minmax(200px, 1.5fr) 150px 26rem minmax(140px, 0.7fr);
     }
 
     .attendance-table-head {

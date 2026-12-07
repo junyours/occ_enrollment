@@ -28,8 +28,9 @@ export default function RatesInfo({ className }) {
                     students marked so far.
                 </p>
                 <p className="text-muted-foreground">
-                    Term attendance counts synced marks across Midterm and Final, including
-                    meetings marked in advance. Cancelled meetings don&rsquo;t count.
+                    Midterm and Final attendance each count only that grading period&rsquo;s
+                    synced marks, including meetings marked in advance. Cancelled meetings
+                    don&rsquo;t count.
                 </p>
             </PopoverContent>
         </Popover>

@@ -66,6 +66,25 @@ export const attendanceApi = {
         ).data
     },
 
+    // Optional points per grading period and status:
+    // { midterm: { present, late, excused }, final: { … } }, null = no points.
+    async points(classId, signal) {
+        return (await axios.get(`${base(classId)}/points`, { ...config, signal })).data.points
+    },
+
+    async savePoints(classId, period, points, actorId) {
+        return (
+            await axios.put(`${base(classId)}/points`, { ...points, period, actor_id: actorId }, config)
+        ).data.points
+    },
+
+    // Remembers the grading period the instructor is working on, for every device.
+    async saveTerm(classId, term, actorId) {
+        return (
+            await axios.put(`${base(classId)}/term`, { term, actor_id: actorId }, config)
+        ).data.term
+    },
+
     async exportData(classId, date, period = 'all', signal) {
         return (
             await axios.get(`${base(classId)}/export`, {

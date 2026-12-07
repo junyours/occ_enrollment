@@ -139,6 +139,9 @@ Route::middleware(['auth', 'role:faculty,program_head,evaluator'])->group(functi
         ->group(function () {
             Route::get('/', [AttendanceController::class, 'index'])->name('index');
             Route::get('/export', [AttendanceController::class, 'exportData'])->name('export');
+            Route::get('/points', [AttendanceController::class, 'showPoints'])->name('points');
+            Route::put('/points', [AttendanceController::class, 'savePoints'])->name('points.save');
+            Route::put('/term', [AttendanceController::class, 'saveTerm'])->name('term.save');
             Route::post('/sessions', [AttendanceController::class, 'store'])->name('store');
             Route::get('/sessions/{sessionId}', [AttendanceController::class, 'show'])->whereNumber('sessionId')->name('show');
             Route::post('/sessions/{sessionId}/start', [AttendanceController::class, 'start'])->whereNumber('sessionId')->name('start');
