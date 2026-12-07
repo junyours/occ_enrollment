@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ClassAnnouncements;
 use App\Services\ClassworkDrive;
+use App\Services\FeedbackNotices;
 use App\Support\ClassworkHtml;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -2776,7 +2777,7 @@ class ClassworkController extends Controller
             $id
         );
 
-        DB::transaction(function () use (
+        $feedbackBefore = DB::transaction(function () use (
             $classId,
             $id,
             $submissionId,
@@ -2860,7 +2861,15 @@ class ClassworkController extends Controller
                         : now(),
                     'updated_at' => now(),
                 ]);
+
+            return $submission->feedback;
         });
+
+        // New or changed feedback: tell the student. A failed notice is
+        // logged and never undoes the saved grade.
+        if (FeedbackNotices::changed($feedbackBefore, $data['feedback'] ?? null)) {
+            rescue(fn() => app(FeedbackNotices::class)->send($submissionId, (int) $request->user()->id));
+        }
 
         return response()->json(['saved' => true]);
     }

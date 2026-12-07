@@ -31,6 +31,10 @@ class NotificationController extends Controller
             'class.attendance' => isset($params['class_id'])
                 ? '/classes/classroom/' . hash('sha256', (string) $params['class_id']) . '?tab=attendance'
                 : null,
+            // One assignment's page, e.g. feedback on the student's work.
+            'class.assignment' => isset($params['class_id'], $params['assignment_id'])
+                ? '/classes/classroom/' . hash('sha256', (string) $params['class_id']) . '/assignments/' . (int) $params['assignment_id']
+                : null,
             // The teacher's class list, e.g. grade upload reminders.
             'classes' => '/classes',
             // The student's grades, e.g. when grades are released.
