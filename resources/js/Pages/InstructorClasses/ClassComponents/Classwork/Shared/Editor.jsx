@@ -25,6 +25,16 @@ import { editorGuide } from './guides'
 import { fromDraft, questionsPayload, settingsProblem, toDraft } from './submissionRules'
 import useIsMobile from './useIsMobile'
 
+// "Quiz 1" rather than "Quiz · Quiz 1" once the name already says it.
+function assessmentLabel(item) {
+    const name = String(item?.name ?? '')
+    const category = String(item?.category ?? '').trim()
+
+    return !category || name.toLowerCase().startsWith(category.toLowerCase())
+        ? name
+        : `${category} · ${name}`
+}
+
 function periodLabel(period) {
     return period ? period.charAt(0).toUpperCase() + period.slice(1) : ''
 }
@@ -36,6 +46,7 @@ function NewAssessment({ period, disabled, onCreated, onCancel, onBusyChange }) 
     const client = useQueryClient()
     const categories = useClassworkQuery('grading-categories')
     const [categoryId, setCategoryId] = useState('')
+    const suggestedName = useRef('')
     const [name, setName] = useState('')
     const [maxScore, setMaxScore] = useState('')
     const fieldId = useId()
@@ -96,7 +107,17 @@ function NewAssessment({ period, disabled, onCreated, onCancel, onBusyChange }) 
                     <div className="space-y-1.5">
                         <label htmlFor={`${fieldId}-category`} className="text-xs font-medium">Grading category</label>
                         <Select value={categoryId} disabled={disabled || create.isPending}
-                            onValueChange={(next) => { if (next) setCategoryId(next) }}>
+                            onValueChange={(next) => {
+                                if (!next) return
+                                setCategoryId(next)
+                                // Start with the category's next name ("Quiz 4")
+                                // unless the teacher already typed their own.
+                                const picked = categories.data?.find((item) => String(item.id) === String(next))
+                                if (picked?.next_name && (!name.trim() || name === suggestedName.current)) {
+                                    setName(picked.next_name)
+                                    suggestedName.current = picked.next_name
+                                }
+                            }}>
                             <SelectTrigger id={`${fieldId}-category`} className="h-9 w-full min-w-0">
                                 <SelectValue placeholder="Choose a category">
                                     {selectedCategory ? `${periodLabel(selectedCategory.period)} · ${selectedCategory.name}` : ''}
@@ -114,7 +135,7 @@ function NewAssessment({ period, disabled, onCreated, onCancel, onBusyChange }) 
 
                     <div className="space-y-1.5">
                         <label htmlFor={`${fieldId}-name`} className="text-xs font-medium">Name</label>
-                        <Input id={`${fieldId}-name`} value={name} maxLength={255} placeholder="e.g. Lab 4"
+                        <Input id={`${fieldId}-name`} value={name} maxLength={255} placeholder="e.g. Quiz 4"
                             disabled={disabled || create.isPending} onKeyDown={enterCreates}
                             onChange={(event) => setName(event.target.value)} />
                     </div>
@@ -167,11 +188,13 @@ function AssessmentSelect({ period, onShowAll, selected, onChange, disabled, onB
                     {/* Always pass children: with none, Radix copies the item text into
                         the trigger itself, and setting the value from code (inline
                         creation) then crashes React when it removes that node. */}
-                    <SelectValue className="truncate" placeholder="Choose an assessment">{selected?.name ?? ''}</SelectValue>
+                    <SelectValue className="truncate" placeholder="Choose an assessment">
+                        {selected ? `${periodLabel(selected.period)} · ${assessmentLabel(selected)}` : ''}
+                    </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                     {listed.map((item) => <SelectItem key={item.id} value={String(item.id)}>
-                        {periodLabel(item.period)} · {item.category} · {item.name} ({item.max_score} points)
+                        {periodLabel(item.period)} · {assessmentLabel(item)} ({item.max_score} points)
                     </SelectItem>)}
                 </SelectContent>
             </Select>

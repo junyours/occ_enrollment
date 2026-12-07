@@ -271,15 +271,24 @@ function GradingCard({
     )
 }
 
-// A starting name and maximum from the category's last assessment: after
-// "Lab 1" out of 50 comes "Lab 2" out of 50.
-function suggestNext(assessments) {
+// A starting name and maximum: the category's name and next number, after
+// "Quiz 3" out of 20 comes "Quiz 4" out of 20. Only "Quiz 3" or a bare "3"
+// count toward the number; names a teacher typed (like "Lab 1") don't.
+// Matches App\Support\AssessmentNames on the server.
+function suggestNext(assessments, categoryName) {
     const last = assessments[assessments.length - 1]
-    const numbered = String(last?.name ?? '').match(/^(.*?)(\d+)\s*$/)
+    const category = String(categoryName ?? '').trim()
+    const escaped = category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const pattern = new RegExp(`^(?:${escaped}\\s+)?(\\d+)$`, 'i')
+    const highest = assessments.reduce((max, entry) => {
+        const match = String(entry.name ?? '').trim().match(pattern)
+        return match ? Math.max(max, Number(match[1])) : max
+    }, 0)
+    const name = category ? `${category} ${highest + 1}` : String(highest + 1)
 
     return {
-        name: numbered ? `${numbered[1]}${Number(numbered[2]) + 1}` : '',
-        placeholder: `e.g. Quiz ${assessments.length + 1}`,
+        name,
+        placeholder: `e.g. ${name}`,
         maximum: String(Number(last?.max_score) > 0 ? Number(last.max_score) : 10),
     }
 }
@@ -292,7 +301,7 @@ function AddAssessment({ category, classId, assessments, onAdded }) {
     const queryClient = useQueryClient()
     const nameId = useId()
     const maximumId = useId()
-    const suggestion = suggestNext(assessments)
+    const suggestion = suggestNext(assessments, category?.name)
     const nameInput = useRef(null)
     const [open, setOpen] = useState(false)
     const [name, setName] = useState('')

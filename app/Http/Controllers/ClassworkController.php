@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\ClassAnnouncements;
 use App\Services\ClassworkDrive;
 use App\Services\FeedbackNotices;
+use App\Support\AssessmentNames;
 use App\Support\ClassworkHtml;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -1984,7 +1985,9 @@ class ClassworkController extends Controller
             ->orderBy('period')
             ->orderBy('sort_order')
             ->orderBy('id')
-            ->get(['id', 'name', 'period']);
+            ->get(['id', 'name', 'period'])
+            // The name the New assessment form starts with, e.g. "Quiz 4".
+            ->each(fn($category) => $category->next_name = AssessmentNames::nextFor((int) $category->id, (string) $category->name));
 
         return response()->json($categories);
     }

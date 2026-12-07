@@ -28,6 +28,7 @@ use App\Models\YearSectionSubjects;
 use App\Services\ClassAnnouncements;
 use App\Services\FinalRating;
 use App\Services\GradeUploadGate;
+use App\Support\AssessmentNames;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -1697,7 +1698,7 @@ class ClassController extends Controller
 
                 foreach (range(1, 3) as $index) {
                     $category->assessments()->create([
-                        'name' => "{$index}",
+                        'name' => AssessmentNames::numbered($category->name, $index),
                         'max_score' => 10,
                         'sort_order' => $index,
                     ]);
@@ -1822,11 +1823,12 @@ class ClassController extends Controller
 
             $name = trim((string) ($data['name'] ?? ''));
 
-            // Without a name or maximum, a new assessment is the next number
-            // out of 10; the instructor can rename and adjust it later.
+            // Without a name or maximum, a new assessment is the category's
+            // next number ("Quiz 4") out of 10; the instructor can rename and
+            // adjust it later.
             return Assessment::create([
                 'grading_category_id' => $category->id,
-                'name' => $name !== '' ? $name : (string) ($count + 1),
+                'name' => $name !== '' ? $name : AssessmentNames::nextFor($category->id, (string) $category->name),
                 'max_score' => $data['max_score'] ?? 10,
                 'sort_order' => $count + 1,
             ]);
