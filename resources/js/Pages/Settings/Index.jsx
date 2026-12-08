@@ -41,8 +41,30 @@ const tabs = [
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
+// The tab named in the address (#password), or Profile.
+function tabFromHash() {
+    if (typeof window === 'undefined') return 'profile';
+    const hash = window.location.hash.slice(1);
+    return tabs.some((tab) => tab.value === hash) ? hash : 'profile';
+}
+
 export default function Index({ user = {} }) {
-    const [activeTab, setActiveTab] = useState('profile');
+    // The open tab is kept in the address (#appearance), so a reload or
+    // coming Back here opens the same one.
+    const [activeTab, setActiveTab] = useState(tabFromHash);
+
+    const openTab = (value) => {
+        setActiveTab(value);
+        // Replaced, not added: Back still leaves Settings. Inertia's state is kept.
+        window.history.replaceState(window.history.state, '', `#${value}`);
+    };
+
+    // A link or typed address with another #tab.
+    useEffect(() => {
+        const follow = () => setActiveTab(tabFromHash());
+        window.addEventListener('hashchange', follow);
+        return () => window.removeEventListener('hashchange', follow);
+    }, []);
     const [desktop, setDesktop] = useState(
         () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches
     );
@@ -82,7 +104,7 @@ export default function Index({ user = {} }) {
 
             <Tabs
                 value={activeTab}
-                onValueChange={setActiveTab}
+                onValueChange={openTab}
                 orientation={desktop ? 'vertical' : 'horizontal'}
                 className="flex w-full min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-8"
             >
