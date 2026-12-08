@@ -443,3 +443,13 @@ export const MENU_CONFIG = {
     ],
     nstp_faculty: createTeacherMenu("fac.faculty.report"),
 };
+
+// The pages a role gets on the bottom bar on phones (PhoneTabBar), from its
+// menu above; More opens the rest. Roles not listed keep just the menu button.
+const TEACHER_TABS = ["instructor.dashboard", "classes", "subjects-list", "requests"];
+
+export const PHONE_TABS = {
+    faculty: TEACHER_TABS,
+    evaluator: TEACHER_TABS,
+    nstp_faculty: TEACHER_TABS,
+};

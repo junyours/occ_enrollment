@@ -112,7 +112,7 @@ export function timerDock() {
     if (!dock) {
         dock = document.createElement('div')
         dock.id = 'class-timer-dock'
-        dock.className = 'pointer-events-none fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 [&>*]:pointer-events-auto'
+        dock.className = 'pointer-events-none fixed bottom-[calc(1rem+var(--bottom-bar,0px))] right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 [&>*]:pointer-events-auto'
         document.body.appendChild(dock)
     }
     return dock

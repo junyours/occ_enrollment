@@ -641,7 +641,7 @@ export default function Attendance({ classId, initialPeriod = 'midterm', section
                 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border px-4 py-3 shadow-sm',
                 // On the page it stays in view while the list scrolls; full
                 // screen keeps it at the bottom.
-                full ? 'mt-auto rounded-xl bg-background' : 'sticky bottom-0 z-20 rounded-t-xl bg-background/95 backdrop-blur',
+                full ? 'mt-auto rounded-xl bg-background' : 'sticky bottom-[var(--bottom-bar,0px)] z-20 rounded-t-xl bg-background/95 backdrop-blur',
             )}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <p className="text-sm">{a.stats.marked} of {a.stats.total} marked · {a.stats.unmarked} remaining</p>

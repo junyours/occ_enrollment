@@ -9,6 +9,7 @@ import { useState } from "react"
 import AttendanceSyncProvider from "@/Pages/InstructorClasses/ClassComponents/AttendancePartials/AttendanceSyncProvider"
 import NotificationBell from "@/Components/NotificationBell"
 import { NavUser } from "@/Components/nav-user"
+import { PhoneTabBar } from "@/Components/PhoneTabBar"
 import ClassTimerWatcher from "@/Pages/InstructorClasses/ClassComponents/StudentTools/ClassTimerWatcher"
 
 // stickyContent: lets `position: sticky` inside the page stick to the window while scrolling.
@@ -82,7 +83,8 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                     </div>
                 </header>
 
-                <main className={`flex-1 p-4 ${stickyContent ? "overflow-x-clip" : "overflow-auto"}`}>
+                {/* pb: room for the phone tab bar, where there is one (--bottom-bar). */}
+                <main className={`flex-1 p-4 pb-[calc(1rem+var(--bottom-bar,0px))] ${stickyContent ? "overflow-x-clip" : "overflow-auto"}`}>
                     <div className={fullWidth ? "mx-auto w-full" : "container mx-auto max-w-7xl"}>
                         <Head title={title} />
 
@@ -91,6 +93,7 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                         </AttendanceSyncProvider>
                     </div>
                 </main>
+                <PhoneTabBar />
                 <Toaster />
                 {/* A class timer left running keeps showing (and ringing) on every page. */}
                 <ClassTimerWatcher userId={auth.user.id} />

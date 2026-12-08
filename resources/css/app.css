@@ -8,6 +8,14 @@
     }
 }
 
+/* The phone tab bar's height (PhoneTabBar), for what must keep clear of it:
+   the page's bottom padding, the timer pills, sticky footers, toasts. */
+@media (max-width: 767px) {
+    html.has-phone-tabs {
+        --bottom-bar: calc(4rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 @layer base {
     :root {
         --background: 0 0% 98%;
