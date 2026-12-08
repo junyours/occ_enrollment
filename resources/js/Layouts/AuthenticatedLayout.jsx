@@ -8,6 +8,7 @@ import axios from "axios"
 import { useState } from "react"
 import AttendanceSyncProvider from "@/Pages/InstructorClasses/ClassComponents/AttendancePartials/AttendanceSyncProvider"
 import NotificationBell from "@/Components/NotificationBell"
+import { NavUser } from "@/Components/nav-user"
 import ClassTimerWatcher from "@/Pages/InstructorClasses/ClassComponents/StudentTools/ClassTimerWatcher"
 
 // stickyContent: lets `position: sticky` inside the page stick to the window while scrolling.
@@ -76,6 +77,8 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                                     : "Stop Impersonating"}
                             </Button>
                         )}
+
+                        <NavUser />
                     </div>
                 </header>
 
