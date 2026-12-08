@@ -1,8 +1,9 @@
 import React, { useId, useState } from 'react'
-import { Dices, UsersRound } from 'lucide-react'
+import { Dices, Timer, UsersRound } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 
+import { openClassTimer } from './ClassTimer'
 import GroupMaker from './GroupMaker'
 import StudentPicker from './StudentPicker'
 import { useClassGroups } from './shared'
@@ -43,6 +44,26 @@ function GroupsPicture() {
     )
 }
 
+/** A clock face with most of its time gone. On hover the hand sweeps on. */
+function TimerPicture() {
+    return (
+        <svg viewBox="0 0 48 48" className="size-16 -rotate-90">
+            <circle cx="24" cy="24" r="19" fill="none" strokeWidth="6" className="stroke-primary/20" />
+            <circle
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                strokeWidth="6"
+                strokeLinecap="round"
+                pathLength="100"
+                strokeDasharray="100"
+                className="stroke-primary transition-[stroke-dashoffset] duration-700 ease-out [stroke-dashoffset:35] group-hover:[stroke-dashoffset:70]"
+            />
+        </svg>
+    )
+}
+
 /** A square card for a tool: a picture of what it does, its name and a hint. */
 function ToolTile({ title, hint, picture, onClick }) {
     const id = useId()
@@ -69,8 +90,10 @@ function ToolTile({ title, hint, picture, onClick }) {
 }
 
 /**
- * "Pick a student" and "Groups": a row of buttons above the class's student
- * list, or a Tools column of square cards to its right on wide screens.
+ * "Pick a student", "Groups" and "Timer": a row of buttons above the class's
+ * student list, or a Tools column of square cards to its right on wide
+ * screens. The timer itself lives on the class page (ClassTimer), so it
+ * keeps running on other tabs.
  */
 export default function StudentTools({ classId, className }) {
     const [open, setOpen] = useState(null)
@@ -92,6 +115,10 @@ export default function StudentTools({ classId, className }) {
                     <UsersRound aria-hidden="true" className="size-4" />
                     Groups
                 </Button>
+                <Button type="button" variant="outline" onClick={openClassTimer}>
+                    <Timer aria-hidden="true" className="size-4" />
+                    Timer
+                </Button>
             </div>
 
             <div className="hidden gap-3 xl:grid">
@@ -106,6 +133,12 @@ export default function StudentTools({ classId, className }) {
                     hint="Shuffle the class into groups."
                     picture={<GroupsPicture />}
                     onClick={() => setOpen('groups')}
+                />
+                <ToolTile
+                    title="Timer"
+                    hint="Count down for an activity."
+                    picture={<TimerPicture />}
+                    onClick={openClassTimer}
                 />
             </div>
 

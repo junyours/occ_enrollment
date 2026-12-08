@@ -11,6 +11,7 @@ import Grading from './ClassComponents/Grading'
 import Materials from './ClassComponents/Materials'
 import Classwork from './ClassComponents/Classwork.jsx'
 import Announcements from './ClassComponents/Announcements'
+import ClassTimer from './ClassComponents/StudentTools/ClassTimer'
 
 import {
     Select,
@@ -256,6 +257,10 @@ export default function OpenClass({
                     <Announcements classId={id} />
                 )}
             </div>
+
+            {/* Opened from the Tools on the Students tab, but kept here so it
+                keeps running (and rings) on every tab. One per class. */}
+            <ClassTimer key={id} classId={id} className={`${subjectCode} · ${courseSection}`} />
         </div>
     )
 }

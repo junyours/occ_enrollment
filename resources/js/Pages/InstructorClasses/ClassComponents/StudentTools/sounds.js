@@ -7,9 +7,11 @@ const KEY = 'student-tools:sound'
 let context = null
 let noise = null
 
-// One setting for the picker and the groups, read once and shared.
+// One setting for all the tools, read once and shared.
 let enabled = null
 const listeners = new Set()
+// Alarms still ringing (their stop functions), so turning sound off stops them.
+const alarms = new Set()
 
 function soundOn() {
     if (enabled === null) {
@@ -39,6 +41,7 @@ export function useSoundSetting() {
         } catch {
             // Private mode: the choice lasts until reload.
         }
+        if (!enabled) alarms.forEach((stop) => stop())
         listeners.forEach((listener) => listener())
         return enabled
     }
@@ -64,7 +67,9 @@ function audio() {
     }
 }
 
-function note(ctx, { freq, at = 0, length, volume, type = 'triangle', glideTo = null }) {
+// out: where the note goes (the speakers unless given), so a group of notes
+// can be silenced together.
+function note(ctx, { freq, at = 0, length, volume, type = 'triangle', glideTo = null, out = null }) {
     const start = ctx.currentTime + at
     const oscillator = ctx.createOscillator()
     const gain = ctx.createGain()
@@ -78,9 +83,19 @@ function note(ctx, { freq, at = 0, length, volume, type = 'triangle', glideTo = 
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
 
     oscillator.connect(gain)
-    gain.connect(ctx.destination)
+    gain.connect(out ?? ctx.destination)
     oscillator.start(start)
     oscillator.stop(start + length + 0.05)
+}
+
+// A school bell's ding-dong, twice, starting `at` seconds from now: about
+// two and a half seconds long.
+function bell(ctx, at, out) {
+    ;[[1318.51, 0], [1046.5, 0.4], [1318.51, 1.1], [1046.5, 1.5]].forEach(([freq, offset]) => {
+        note(ctx, { freq, at: at + offset, length: 1, volume: 0.15, type: 'sine', out })
+        // A quieter, higher partial makes it ring like a bell.
+        note(ctx, { freq: freq * 2.76, at: at + offset, length: 0.4, volume: 0.025, type: 'sine', out })
+    })
 }
 
 // A drum hit: a short burst of noise, filtered to sound like a snare.
@@ -156,5 +171,52 @@ export const sounds = {
     roll(progress = 0) {
         const ctx = audio()
         if (ctx) hit(ctx, { length: 0.07, volume: 0.05 + 0.15 * Math.min(1, Math.max(0, progress)) })
+    },
+
+    /** The timer's last minute starts: one soft ding. */
+    warn() {
+        const ctx = audio()
+        if (!ctx) return
+        note(ctx, { freq: 880, length: 0.7, volume: 0.13, type: 'sine' })
+        note(ctx, { freq: 1760, length: 0.35, volume: 0.03, type: 'sine' })
+    },
+
+    /**
+     * Time's up: the bell, again every 3 seconds, for a minute (seconds) or
+     * until the stop function it returns is called. Null while sound is off.
+     * It's all set up front on the sound card's own clock, so it rings on
+     * time even in a background tab, and stops at once. onStop is called
+     * once it ends, however that happens (stopped, rung out, or sound
+     * turned off).
+     */
+    alarm(seconds = 60, onStop = null) {
+        const ctx = audio()
+        if (!ctx) return null
+
+        // Every note goes through this, so turning it down silences the rest.
+        const out = ctx.createGain()
+        out.connect(ctx.destination)
+        // The last bell starts 3 seconds before the end and has rung out by it.
+        for (let at = 0; at < seconds - 2; at += 3) bell(ctx, at, out)
+
+        let stopped = false
+        let ends = null
+        function stop() {
+            if (stopped) return
+            stopped = true
+            clearTimeout(ends)
+            alarms.delete(stop)
+            // A quick fade rather than a cut, so it doesn't click.
+            const now = ctx.currentTime
+            out.gain.cancelScheduledValues(now)
+            out.gain.setValueAtTime(1, now)
+            out.gain.linearRampToValueAtTime(0, now + 0.05)
+            setTimeout(() => out.disconnect(), 200)
+            onStop?.()
+        }
+
+        alarms.add(stop)
+        ends = setTimeout(stop, seconds * 1000)
+        return stop
     },
 }
