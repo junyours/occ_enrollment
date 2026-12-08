@@ -6,11 +6,10 @@ import { useTheme } from "@/Components/theme-provider";
 import { cn } from "@/Lib/Utils";
 
 export function TwoModeToggle({ className }) {
-    const { theme, setTheme } = useTheme();
+    const { dark, setDark } = useTheme();
 
-    const toggleTheme = () => {
-        setTheme(theme === "dark" ? "light" : "dark");
-    };
+    // Off goes back to the colour theme chosen in Settings.
+    const toggleTheme = () => setDark(!dark);
 
     return (
         <Button

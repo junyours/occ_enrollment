@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Head } from '@inertiajs/react';
-import { ChevronRight, KeyRound, Mail, UserCircle } from 'lucide-react';
+import { ChevronRight, KeyRound, Mail, Palette, UserCircle } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import ProfileInformation from './Partials/ProfileInformation';
 import ChangePassword from './Partials/ChangePassword';
 import ChangeEmail from './Partials/ChangeEmail';
+import Appearance from './Partials/Appearance';
 
 const tabs = [
     {
@@ -28,6 +29,13 @@ const tabs = [
         title: 'Password',
         description: 'Keep your account secure',
         icon: KeyRound,
+    },
+    {
+        value: 'appearance',
+        label: 'Appearance',
+        title: 'Appearance',
+        description: 'Dark mode & colour theme',
+        icon: Palette,
     },
 ];
 
@@ -81,8 +89,8 @@ export default function Index({ user = {} }) {
                 {/* Nav: segmented control on mobile, sticky card on desktop */}
                 <aside className="w-full shrink-0 lg:sticky lg:top-6 lg:w-72">
                     <TabsList
-                        aria-label="Profile settings"
-                        className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl bg-muted/50 p-1 lg:grid-cols-1 lg:gap-1.5 lg:rounded-2xl lg:border lg:bg-card lg:p-2"
+                        aria-label="Settings"
+                        className="grid h-auto w-full grid-cols-4 gap-1 rounded-xl bg-muted/50 p-1 lg:grid-cols-1 lg:gap-1.5 lg:rounded-2xl lg:border lg:bg-card lg:p-2"
                     >
                         {tabs.map(({ value, label, title, description, icon: Icon }) => (
                             <TabsTrigger
@@ -126,6 +134,9 @@ export default function Index({ user = {} }) {
                     </TabsContent>
                     <TabsContent value="password" className="m-0 animate-in fade-in-0 duration-200">
                         <ChangePassword />
+                    </TabsContent>
+                    <TabsContent value="appearance" className="m-0 animate-in fade-in-0 duration-200">
+                        <Appearance />
                     </TabsContent>
                 </div>
             </Tabs>
