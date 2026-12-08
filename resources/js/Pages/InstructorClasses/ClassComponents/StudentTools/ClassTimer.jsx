@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Bell, BellOff, ChevronDown, ChevronUp, Pause, PictureInPicture2, Play, Plus, RotateCcw, Timer as TimerIcon } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { usePage } from '@inertiajs/react'
+import { Bell, BellOff, ChevronDown, ChevronUp, Pause, PictureInPicture2, Play, Plus, RotateCcw } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 import { Input } from '@/Components/ui/input'
@@ -10,6 +12,8 @@ import { FullScreen, SoundButton } from './shared'
 import { FloatingFace, canFloat, useFloatingWindow } from './FloatingTimer'
 import { notify, useNotifySetting } from './notify'
 import { sounds } from './sounds'
+import { TimerPill, lookOf, pillText as pillTextOf } from './TimerPill'
+import { OPEN_PARAM, holdClass, isShown, setShown, storageKey, subscribeShown, timerDock } from './timerHub'
 import {
     HOUR,
     LONGEST,
@@ -36,33 +40,15 @@ import {
     timerState,
 } from './timer'
 
-// Whether the timer fills the screen. Shared, so the Tools card on the
-// Students tab can open the timer, which lives on the class page itself
-// and keeps running on every tab.
-let shown = false
-const listeners = new Set()
-
-function subscribe(listener) {
-    listeners.add(listener)
-    return () => listeners.delete(listener)
-}
-
-function setShown(value) {
-    shown = value
-    listeners.forEach((listener) => listener())
-}
-
-/** Opens the class timer, from the Tools card. */
-export function openClassTimer() {
-    setShown(true)
-}
-
-const storageKey = (classId) => `student-tools:timer:${classId}`
 // How long the alarm rings at 0:00 if nobody stops it, in seconds.
 const ALARM_SECONDS = 60
 
-/** The class's timer, kept on this device so a reload doesn't lose it. */
-function useSavedTimer(classId) {
+/**
+ * The class's timer, kept on this device so a reload doesn't lose it. Saved
+ * with who started it and the class's name and link (about), so other pages
+ * can show it (ClassTimerWatcher).
+ */
+function useSavedTimer(classId, about) {
     const [timer, setTimer] = useState(() => {
         try {
             return restoreTimer(JSON.parse(window.localStorage.getItem(storageKey(classId))), Date.now())
@@ -73,11 +59,11 @@ function useSavedTimer(classId) {
 
     useEffect(() => {
         try {
-            window.localStorage.setItem(storageKey(classId), JSON.stringify(timer))
+            window.localStorage.setItem(storageKey(classId), JSON.stringify({ ...timer, ...about }))
         } catch {
             // Private mode: the timer lasts until reload.
         }
-    }, [classId, timer])
+    }, [classId, timer, about.userId, about.classLabel, about.href])
 
     return [timer, setTimer]
 }
@@ -107,13 +93,6 @@ function useRecentTimes() {
     }
 
     return [recent, remember]
-}
-
-// Colors for the warning time and the last ten seconds (and time's up).
-const LOOK = {
-    normal: { text: 'text-foreground', bar: 'bg-primary', pill: 'bg-primary text-primary-foreground hover:bg-primary/90' },
-    warning: { text: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500', pill: 'bg-amber-500 text-white hover:bg-amber-500/90' },
-    final: { text: 'text-destructive', bar: 'bg-destructive', pill: 'bg-destructive text-destructive-foreground hover:bg-destructive/90' },
 }
 
 // The time of day it ends, as the computer's clock shows it: 10:45 AM.
@@ -510,8 +489,9 @@ function Face({ timer, state, look, ringing, floating, onFloat, onStopAlarm, onP
  * goes in the notification.
  */
 export default function ClassTimer({ classId, className = '' }) {
-    const open = useSyncExternalStore(subscribe, () => shown)
-    const [timer, setTimer] = useSavedTimer(classId)
+    const open = useSyncExternalStore(subscribeShown, isShown)
+    const userId = usePage().props.auth?.user?.id ?? null
+    const [timer, setTimer] = useSavedTimer(classId, { userId, classLabel: className, href: window.location.pathname })
     const [now, setNow] = useState(Date.now)
     const [announce, setAnnounce] = useState('')
     const prevLeft = useRef(null)
@@ -525,7 +505,7 @@ export default function ClassTimer({ classId, className = '' }) {
     const [recent, remember] = useRecentTimes()
 
     const state = timerState(timer, now)
-    const look = state.final || state.stage === 'done' ? LOOK.final : state.warning ? LOOK.warning : LOOK.normal
+    const look = lookOf(state)
     const ticking = timer.endsAt !== null
     // Below 0 once over time; null while paused or idle.
     const rawLeft = ticking ? timer.endsAt - now : null
@@ -542,6 +522,20 @@ export default function ClassTimer({ classId, className = '' }) {
         setRinging(false)
         closeNotice()
     }
+
+    // While this page is open, its timer is this page's to show and sound;
+    // the watcher on other pages leaves it alone.
+    useEffect(() => holdClass(classId), [classId])
+
+    // Arriving from another page's pill (?timer=open): open the timer, and
+    // take that off the address.
+    useEffect(() => {
+        const url = new URL(window.location.href)
+        if (url.searchParams.get(OPEN_PARAM) !== 'open') return
+        setShown(true)
+        url.searchParams.delete(OPEN_PARAM)
+        window.history.replaceState(window.history.state, '', url)
+    }, [])
 
     // Leaving the class page closes the view and stops the alarm.
     useEffect(() => () => {
@@ -635,9 +629,7 @@ export default function ClassTimer({ classId, className = '' }) {
     }, [ticking])
 
     // The time in the browser tab too.
-    const pillText = state.stage === 'done'
-        ? `Time’s up ${formatOver(state.over)}`
-        : state.stage === 'paused' ? `Paused ${formatLeft(state.left)}` : formatLeft(state.left)
+    const pillText = pillTextOf(state)
     const title = state.stage === 'idle' ? null : `${pillText} · ${timer.label || 'Timer'}`
     useEffect(() => {
         if (!title) return undefined
@@ -774,38 +766,17 @@ export default function ClassTimer({ classId, className = '' }) {
                 <p className="sr-only" aria-live="assertive">{open ? announce : ''}</p>
             </FullScreen>
 
-            {!open && state.stage !== 'idle' && (
-                <div className="fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2">
-                    {/* Silences the alarm without opening the timer. */}
-                    {ringing && (
-                        <button
-                            type="button"
-                            onClick={stopAlarm}
-                            className={cn(
-                                'flex shrink-0 items-center gap-2 rounded-full border bg-background px-4 py-2.5 text-sm font-semibold text-foreground shadow-lg transition-colors hover:bg-muted',
-                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                            )}
-                        >
-                            <BellOff aria-hidden="true" className="size-4" />
-                            Stop alarm
-                        </button>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => setShown(true)}
-                        aria-label={`Timer${timer.label ? `, ${timer.label}` : ''}: ${pillText}. Open the timer.`}
-                        className={cn(
-                            'flex min-w-0 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lg transition-colors',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                            state.stage === 'paused' ? 'border bg-background text-foreground hover:bg-muted' : look.pill,
-                            state.stage === 'done' && 'motion-safe:animate-pulse',
-                        )}
-                    >
-                        <TimerIcon aria-hidden="true" className="size-4 shrink-0" />
-                        {timer.label && <span className="min-w-0 truncate font-medium">{timer.label}</span>}
-                        <span className="shrink-0 tabular-nums">{pillText}</span>
-                    </button>
-                </div>
+            {/* In the corner, below any other classes' timers. */}
+            {!open && state.stage !== 'idle' && createPortal(
+                <TimerPill
+                    state={state}
+                    label={timer.label}
+                    ringing={ringing}
+                    onOpen={() => setShown(true)}
+                    onStopAlarm={stopAlarm}
+                    className="order-last"
+                />,
+                timerDock(),
             )}
 
             <FloatingFace

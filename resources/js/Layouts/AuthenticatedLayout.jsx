@@ -8,6 +8,7 @@ import axios from "axios"
 import { useState } from "react"
 import AttendanceSyncProvider from "@/Pages/InstructorClasses/ClassComponents/AttendancePartials/AttendanceSyncProvider"
 import NotificationBell from "@/Components/NotificationBell"
+import ClassTimerWatcher from "@/Pages/InstructorClasses/ClassComponents/StudentTools/ClassTimerWatcher"
 
 // stickyContent: lets `position: sticky` inside the page stick to the window while scrolling.
 // overflow-auto on <main> makes it the sticky container (and it never scrolls itself), so
@@ -88,6 +89,8 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                     </div>
                 </main>
                 <Toaster />
+                {/* A class timer left running keeps showing (and ringing) on every page. */}
+                <ClassTimerWatcher userId={auth.user.id} />
             </SidebarInset>
         </SidebarProvider>
     )

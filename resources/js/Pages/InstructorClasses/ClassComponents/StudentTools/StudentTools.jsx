@@ -3,7 +3,7 @@ import { Dices, Timer, UsersRound } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 
-import { openClassTimer } from './ClassTimer'
+import { openClassTimer } from './timerHub'
 import GroupMaker from './GroupMaker'
 import StudentPicker from './StudentPicker'
 import { useClassGroups } from './shared'
