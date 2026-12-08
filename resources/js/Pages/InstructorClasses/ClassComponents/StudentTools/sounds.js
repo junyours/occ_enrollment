@@ -173,7 +173,7 @@ export const sounds = {
         if (ctx) hit(ctx, { length: 0.07, volume: 0.05 + 0.15 * Math.min(1, Math.max(0, progress)) })
     },
 
-    /** The timer's last minute starts: one soft ding. */
+    /** The timer reaches its warning time: one soft ding. */
     warn() {
         const ctx = audio()
         if (!ctx) return

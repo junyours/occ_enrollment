@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Bell, BellOff, ChevronDown, ChevronUp, Pause, Play, Plus, RotateCcw, Timer as TimerIcon } from 'lucide-react'
+import { Bell, BellOff, ChevronDown, ChevronUp, Pause, PictureInPicture2, Play, Plus, RotateCcw, Timer as TimerIcon } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 import { Input } from '@/Components/ui/input'
@@ -7,6 +7,7 @@ import { Label } from '@/Components/ui/label'
 import { cn } from '@/Lib/Utils'
 
 import { FullScreen, SoundButton } from './shared'
+import { FloatingFace, canFloat, useFloatingWindow } from './FloatingTimer'
 import { notify, useNotifySetting } from './notify'
 import { sounds } from './sounds'
 import {
@@ -15,16 +16,20 @@ import {
     MINUTE,
     PRESETS,
     SECOND,
+    WARNINGS,
     addMinute,
     formatLeft,
     formatOver,
     idleTimer,
     joinDuration,
     pauseTimer,
+    rememberRecent,
     resetTimer,
+    restoreRecent,
     restoreTimer,
     resumeTimer,
     splitDuration,
+    spokenDuration,
     startTimer,
     stepDuration,
     timerEvent,
@@ -77,12 +82,43 @@ function useSavedTimer(classId) {
     return [timer, setTimer]
 }
 
-// Colors for the last minute and the last ten seconds (and time's up).
+const RECENT_KEY = 'student-tools:timer-recent'
+
+/** The last few custom times started, on this device for every class. */
+function useRecentTimes() {
+    const [recent, setRecent] = useState(() => {
+        try {
+            return restoreRecent(JSON.parse(window.localStorage.getItem(RECENT_KEY)))
+        } catch {
+            return []
+        }
+    })
+
+    function remember(duration) {
+        setRecent((current) => {
+            const next = rememberRecent(current, duration)
+            try {
+                window.localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+            } catch {
+                // Private mode: they last until reload.
+            }
+            return next
+        })
+    }
+
+    return [recent, remember]
+}
+
+// Colors for the warning time and the last ten seconds (and time's up).
 const LOOK = {
     normal: { text: 'text-foreground', bar: 'bg-primary', pill: 'bg-primary text-primary-foreground hover:bg-primary/90' },
     warning: { text: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500', pill: 'bg-amber-500 text-white hover:bg-amber-500/90' },
     final: { text: 'text-destructive', bar: 'bg-destructive', pill: 'bg-destructive text-destructive-foreground hover:bg-destructive/90' },
 }
+
+// The time of day it ends, as the computer's clock shows it: 10:45 AM.
+const timeOfDay = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const clockTime = (ms) => timeOfDay.format(new Date(ms))
 
 const NOTIFY_TITLES = {
     on: 'You’ll get a notification when time’s up while you’re in another tab or app',
@@ -248,26 +284,56 @@ function DurationPicker({ id, labelledBy, value, onChange, nextRef }) {
     )
 }
 
-function Setup({ label, onLabel, onStart, lastDuration }) {
+/** When the warning ding comes: Off, 1, 2, 5 or 10 minutes left. */
+function WarningChoice({ value, onChange }) {
+    return (
+        <div className="flex flex-col gap-1.5">
+            <span id="class-timer-warning" className="text-sm font-medium">Warn me at</span>
+            <div role="radiogroup" aria-labelledby="class-timer-warning" aria-describedby="class-timer-warning-hint" className="inline-flex h-11 w-fit items-center rounded-lg border bg-background p-0.5">
+                {WARNINGS.map((minutes) => (
+                    <button
+                        key={minutes}
+                        type="button"
+                        role="radio"
+                        aria-checked={value === minutes * MINUTE}
+                        onClick={() => onChange(minutes * MINUTE)}
+                        className={cn(
+                            'h-full rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            value === minutes * MINUTE ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        {minutes ? `${minutes} min` : 'Off'}
+                    </button>
+                ))}
+            </div>
+            <p id="class-timer-warning-hint" className="text-xs text-muted-foreground">A ding when this much time is left.</p>
+        </div>
+    )
+}
+
+function Setup({ label, onLabel, warnAt, onWarnAt, recent, onStart, lastDuration }) {
     // The picker starts at the last time used.
     const [custom, setCustom] = useState(lastDuration)
     const startRef = useRef(null)
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 py-4">
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="class-timer-label">
-                    What’s it for? <span className="font-normal text-muted-foreground">(optional)</span>
-                </Label>
-                <Input
-                    id="class-timer-label"
-                    value={label}
-                    maxLength={40}
-                    placeholder="Group work"
-                    autoComplete="off"
-                    onChange={(event) => onLabel(event.target.value)}
-                    className="h-11 max-w-sm"
-                />
+            <div className="flex flex-wrap items-start gap-x-8 gap-y-6">
+                <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-1.5">
+                    <Label htmlFor="class-timer-label">
+                        What’s it for? <span className="font-normal text-muted-foreground">(optional)</span>
+                    </Label>
+                    <Input
+                        id="class-timer-label"
+                        value={label}
+                        maxLength={40}
+                        placeholder="Group work"
+                        autoComplete="off"
+                        onChange={(event) => onLabel(event.target.value)}
+                        className="h-11 max-w-sm"
+                    />
+                </div>
+                <WarningChoice value={warnAt} onChange={onWarnAt} />
             </div>
 
             <div className="flex flex-col gap-2">
@@ -287,6 +353,23 @@ function Setup({ label, onLabel, onStart, lastDuration }) {
                         </Button>
                     ))}
                 </div>
+                {recent.length > 0 && (
+                    <div role="group" aria-labelledby="class-timer-recent" className="flex flex-wrap items-center gap-2 pt-1">
+                        <span id="class-timer-recent" className="mr-1 text-sm text-muted-foreground">Recent</span>
+                        {recent.map((duration) => (
+                            <Button
+                                key={duration}
+                                type="button"
+                                variant="outline"
+                                aria-label={spokenDuration(duration)}
+                                onClick={() => onStart(duration)}
+                                className="h-10 text-base font-semibold tabular-nums"
+                            >
+                                {formatLeft(duration)}
+                            </Button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             <form
@@ -312,7 +395,9 @@ function Setup({ label, onLabel, onStart, lastDuration }) {
     )
 }
 
-function Face({ timer, state, look, ringing, onStopAlarm, onPause, onResume, onMinute, onReset }) {
+// onFloat: pops the timer out (or back in, while floating); null where the
+// browser can't.
+function Face({ timer, state, look, ringing, floating, onFloat, onStopAlarm, onPause, onResume, onMinute, onReset }) {
     const done = state.stage === 'done'
 
     return (
@@ -326,8 +411,9 @@ function Face({ timer, state, look, ringing, onStopAlarm, onPause, onResume, onM
             <div
                 role="timer"
                 className={cn(
-                    'font-semibold leading-none tracking-tight tabular-nums transition-colors',
-                    'text-[clamp(4.5rem,22vw,20rem)]',
+                    'font-semibold tracking-tight tabular-nums transition-colors',
+                    // The line height after the size: cn drops it if it comes first.
+                    'text-[clamp(4.5rem,22vw,20rem)] leading-none',
                     look.text,
                 )}
             >
@@ -343,6 +429,9 @@ function Face({ timer, state, look, ringing, onStopAlarm, onPause, onResume, onM
                 </p>
             )}
             {state.stage === 'paused' && <p className="text-xl font-medium text-muted-foreground">Paused</p>}
+            {state.stage === 'running' && (
+                <p className="text-xl font-medium text-muted-foreground sm:text-2xl">Ends at {clockTime(timer.endsAt)}</p>
+            )}
 
             {/* How much is left. */}
             <div className="h-3 w-full max-w-3xl overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -386,6 +475,18 @@ function Face({ timer, state, look, ringing, onStopAlarm, onPause, onResume, onM
                         Reset
                     </Button>
                 )}
+                {onFloat && (
+                    <Button
+                        type="button"
+                        size="lg"
+                        variant="outline"
+                        title="Keep the timer in a small window on top of everything, even your slides"
+                        onClick={onFloat}
+                    >
+                        <PictureInPicture2 aria-hidden="true" className="size-4" />
+                        {floating ? 'Close pop-out' : 'Pop out'}
+                    </Button>
+                )}
             </div>
 
             {!done && (
@@ -419,6 +520,9 @@ export default function ClassTimer({ classId, className = '' }) {
     const [ringing, setRinging] = useState(false)
     // The time's-up notification, if one was shown.
     const notice = useRef(null)
+    // The small window on top of everything, while it's popped out.
+    const [floating, float, unfloat] = useFloatingWindow()
+    const [recent, remember] = useRecentTimes()
 
     const state = timerState(timer, now)
     const look = state.final || state.stage === 'done' ? LOOK.final : state.warning ? LOOK.warning : LOOK.normal
@@ -478,7 +582,7 @@ export default function ClassTimer({ classId, className = '' }) {
         }
     }, [ticking, timer.endsAt])
 
-    // Sounds as it goes: a ding for the last minute, a tick for each of the
+    // Sounds as it goes: a ding at the warning time, a tick for each of the
     // last ten seconds, and at 0:00 the alarm, which rings for a minute
     // unless it's stopped.
     useEffect(() => {
@@ -486,7 +590,7 @@ export default function ClassTimer({ classId, className = '' }) {
         prevLeft.current = rawLeft
         if (rawLeft === null) return
 
-        const event = timerEvent(prev, rawLeft, timer.duration)
+        const event = timerEvent(prev, rawLeft, timer)
         if (event === 'end') {
             alarm.current?.()
             // Null while sound is off: nothing to stop.
@@ -510,11 +614,11 @@ export default function ClassTimer({ classId, className = '' }) {
             }
         } else if (event === 'warn') {
             sounds.warn()
-            setAnnounce('1 minute left.')
+            setAnnounce(`${spokenDuration(timer.warnAt)} left.`)
         } else if (event?.tick) {
             sounds.tick(((10 - event.tick) / 10) * 0.8)
         }
-    }, [rawLeft, timer.duration])
+    }, [rawLeft, timer.duration, timer.warnAt])
 
     // After a reload, the browser won't play sound until the next click or
     // key press, so get it ready then.
@@ -583,6 +687,7 @@ export default function ClassTimer({ classId, className = '' }) {
         sounds.wake()
         stopAlarm()
         setAnnounce('')
+        remember(duration)
         act((current, at) => startTimer(current, duration, current.label.trim(), at))
     }
 
@@ -605,6 +710,19 @@ export default function ClassTimer({ classId, className = '' }) {
         stopAlarm()
         setShown(false)
     }
+
+    // Popping out closes the full-screen view, so the slides or the page
+    // show, with the timer floating on top.
+    async function toggleFloat() {
+        if (floating) unfloat()
+        else if (await float()) setShown(false)
+    }
+
+    // Done or Reset: nothing left to show in the pop-out.
+    const idle = state.stage === 'idle'
+    useEffect(() => {
+        if (idle && floating) unfloat()
+    }, [idle, floating])
 
     function onKeyDown(event) {
         // Space on a button or in a field does its own thing.
@@ -633,6 +751,9 @@ export default function ClassTimer({ classId, className = '' }) {
                         lastDuration={timer.duration}
                         label={timer.label}
                         onLabel={(label) => setTimer((current) => ({ ...current, label: label.slice(0, 40) }))}
+                        warnAt={timer.warnAt}
+                        onWarnAt={(warnAt) => setTimer((current) => ({ ...current, warnAt }))}
+                        recent={recent}
                         onStart={start}
                     />
                 ) : (
@@ -641,6 +762,8 @@ export default function ClassTimer({ classId, className = '' }) {
                         state={state}
                         look={look}
                         ringing={ringing}
+                        floating={floating !== null}
+                        onFloat={canFloat() ? toggleFloat : null}
                         onStopAlarm={stopAlarm}
                         onPause={pause}
                         onResume={resume}
@@ -684,6 +807,19 @@ export default function ClassTimer({ classId, className = '' }) {
                     </button>
                 </div>
             )}
+
+            <FloatingFace
+                win={floating}
+                timer={timer}
+                state={state}
+                look={look}
+                ringing={ringing}
+                endsAt={timer.endsAt !== null ? clockTime(timer.endsAt) : ''}
+                onPause={pause}
+                onResume={resume}
+                onMinute={oneMinute}
+                onStopAlarm={stopAlarm}
+            />
 
             {/* Said aloud while the full-screen view is closed. */}
             <p className="sr-only" aria-live="assertive">{open ? '' : announce}</p>
