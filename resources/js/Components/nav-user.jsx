@@ -28,8 +28,8 @@ const roleName = (role = "") => role
 const ROW = "h-11 gap-3 px-3 md:h-9 [&>svg]:text-muted-foreground";
 
 /**
- * Dark mode on or off, kept open to see it. Off is the colour theme chosen
- * in Settings, Appearance.
+ * Dark mode on or off, kept open to see it. The colour theme (chosen in
+ * Settings, Appearance) shows in both.
  */
 function DarkModeItem() {
     const { dark, setDark } = useTheme();

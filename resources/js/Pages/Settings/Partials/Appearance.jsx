@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import { Check, Moon, Palette, Sun } from 'lucide-react';
 
 import { cn } from '@/Lib/Utils';
-import { COLOR_THEMES, THEME_LOOKS, useTheme } from '@/Components/theme-provider';
+import { COLOR_THEMES, DARK_ACCENTS, DARK_LOOK, THEME_LOOKS, useTheme } from '@/Components/theme-provider';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
 
 // A small drawing of a page in a theme: its background, a header line, a
@@ -57,14 +57,18 @@ function Choice({ name, value, checked, onChange, look, label, icon: Icon }) {
     );
 }
 
+// A colour theme's look in light or dark mode.
+const lookOf = (color, dark) => (dark
+    ? { page: DARK_LOOK.page, accent: DARK_ACCENTS[color] ?? DARK_ACCENTS.light }
+    : THEME_LOOKS[color] ?? THEME_LOOKS.light);
+
 /**
- * How the app looks: light or dark, and the colour theme for light mode.
+ * How the app looks: light or dark, and the colour theme, used in both.
  * Saved on this device (theme-provider), so each browser keeps its own.
  */
 export default function Appearance() {
     const { dark, setDark, color, setColor } = useTheme();
     const id = useId();
-    const colorLook = THEME_LOOKS[color] ?? THEME_LOOKS.light;
 
     return (
         <Card className="w-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0 shadow-sm">
@@ -94,7 +98,7 @@ export default function Appearance() {
                             value="light"
                             checked={!dark}
                             onChange={() => setDark(false)}
-                            look={colorLook}
+                            look={lookOf(color, false)}
                             label="Light"
                             icon={Sun}
                         />
@@ -103,7 +107,7 @@ export default function Appearance() {
                             value="dark"
                             checked={dark}
                             onChange={() => setDark(true)}
-                            look={THEME_LOOKS.dark}
+                            look={lookOf(color, true)}
                             label="Dark"
                             icon={Moon}
                         />
@@ -112,10 +116,8 @@ export default function Appearance() {
 
                 <fieldset className="space-y-3">
                     <legend className="text-sm font-semibold">Colour theme</legend>
-                    <p className="-mt-1 text-xs text-muted-foreground" aria-live="polite">
-                        {dark
-                            ? 'Dark mode is on and has its own colours. The theme you pick here shows when you turn it off.'
-                            : 'Used in light mode.'}
+                    <p className="-mt-1 text-xs text-muted-foreground">
+                        Used in light and dark mode.
                     </p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {COLOR_THEMES.map((value) => (
@@ -125,7 +127,7 @@ export default function Appearance() {
                                 value={value}
                                 checked={color === value}
                                 onChange={setColor}
-                                look={THEME_LOOKS[value]}
+                                look={lookOf(value, dark)}
                                 label={THEME_LOOKS[value].name}
                             />
                         ))}

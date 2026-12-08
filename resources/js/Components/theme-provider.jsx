@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-// The colour themes (app.css). Each is a light theme: dark mode has one look
-// of its own and replaces whichever is chosen, which comes back when it's off.
+// The colour themes (app.css), for light and dark mode alike: dark mode is
+// the .dark class with the colour's class beside it (Default has none).
 export const COLOR_THEMES = ["light", "blue", "yellow", "maroon"];
 const ALL_THEMES = [...COLOR_THEMES, "dark"];
 
@@ -10,9 +10,17 @@ const ALL_THEMES = [...COLOR_THEMES, "dark"];
 export const THEME_LOOKS = {
     light: { name: "Default", page: "hsl(0 0% 98%)", accent: "hsl(221.2 83.2% 53.3%)" },
     blue: { name: "Blue", page: "hsl(220 33% 98%)", accent: "hsl(221.2 75% 45%)" },
-    yellow: { name: "Yellow", page: "hsl(45 30% 98%)", accent: "hsl(46 82% 48%)" },
+    yellow: { name: "Yellow", page: "hsl(45 30% 98%)", accent: "hsl(45 95% 52%)" },
     maroon: { name: "Maroon", page: "hsl(347 10% 97%)", accent: "hsl(347 70% 22%)" },
-    dark: { name: "Dark", page: "hsl(240 10% 3.9%)", accent: "hsl(217.2 91.2% 59.8%)" },
+};
+
+// Dark mode's page, and each colour's button colour in it (app.css, .dark.<colour>).
+export const DARK_LOOK = { page: "hsl(240 10% 3.9%)" };
+export const DARK_ACCENTS = {
+    light: "hsl(217.2 91.2% 59.8%)",
+    blue: "hsl(221 83% 65%)",
+    yellow: "hsl(46 90% 55%)",
+    maroon: "hsl(347 65% 38%)",
 };
 
 const ThemeProviderContext = createContext({
@@ -41,10 +49,9 @@ function save(key, value) {
 }
 
 /**
- * The theme: dark mode on or off, and the colour theme used when it's off.
- * `theme` is the one showing (dark, or the colour), saved under storageKey as
- * before; the colour is saved apart (`${storageKey}-color`) so turning dark
- * mode off goes back to it.
+ * The theme: dark mode on or off, and the colour theme, used in both.
+ * `theme` is "dark" or the colour, saved under storageKey as before; the
+ * colour is saved apart (`${storageKey}-color`) so it's kept in dark mode.
  */
 export function ThemeProvider({
     children,
@@ -65,8 +72,13 @@ export function ThemeProvider({
     useEffect(() => {
         const root = window.document.documentElement;
         root.classList.remove(...ALL_THEMES);
-        root.classList.add(theme);
-    }, [theme]);
+        if (dark) {
+            root.classList.add("dark");
+            if (color !== "light") root.classList.add(color);
+        } else {
+            root.classList.add(color);
+        }
+    }, [dark, color]);
 
     const setDark = (value) => {
         setDarkState(value);

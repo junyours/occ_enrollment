@@ -8,7 +8,7 @@ import { cn } from "@/Lib/Utils";
 export function TwoModeToggle({ className }) {
     const { dark, setDark } = useTheme();
 
-    // Off goes back to the colour theme chosen in Settings.
+    // The colour theme chosen in Settings stays, in light and dark.
     const toggleTheme = () => setDark(!dark);
 
     return (

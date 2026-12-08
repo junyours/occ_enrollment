@@ -102,7 +102,13 @@
         --radius: 0.7rem;
     }
 
-    .dark {
+    /* Dark mode. With a colour theme too (theme-provider puts both on <html>),
+       this wins over the colour's light values, and the .dark.<colour>
+       blocks below then bring back its colour. */
+    .dark,
+    .dark.blue,
+    .dark.yellow,
+    .dark.maroon {
         /* Backgrounds: Deep Zinc/Obsidian */
         --background: 240 10% 3.9%;
         /* Nearly black, but soft */
@@ -350,19 +356,21 @@
         --popover: 0 0% 100%;
         --popover-foreground: 45 60% 8%;
 
-        /* Primary Yellow: High-visibility but "calm" saturation */
-        --primary: 46 82% 48%;
-        /* Solid Sunflower Yellow */
-        --primary-hover: 46 82% 40%;
-        --primary-foreground: 45 80% 10%;
-        /* Keeping text dark for legibility */
+        /* Primary Yellow: sunflower buttons with dark text on them */
+        --primary: 45 95% 52%;
+        --primary-hover: 43 95% 46%;
+        --primary-foreground: 40 60% 10%;
+        /* Yellow is too light to read as text on cream: text-primary
+           (links, numbers, active tabs) uses a deep gold instead. */
+        --primary-text: 38 90% 32%;
 
         --secondary: 46 60% 93%;
         /* Soft butter tint */
         --secondary-foreground: 46 80% 15%;
 
         --muted: 46 20% 94%;
-        --muted-foreground: 46 15% 45%;
+        /* Warm grey, dark enough to read on cream */
+        --muted-foreground: 35 8% 36%;
 
         --accent: 46 50% 90%;
         --accent-hover: 46 60% 85%;
@@ -380,41 +388,39 @@
         --border: 46 25% 88%;
         --input: 46 25% 88%;
 
-        --ring: 46 82% 48%;
-        --focus-ring: 46 90% 40%;
+        /* Rings in the deep gold too, to be seen on cream */
+        --ring: 40 90% 40%;
+        --focus-ring: 40 90% 34%;
 
         /* Interactive States */
-        --hover: 46 82% 44%;
-        --active: 46 82% 38%;
+        --hover: 43 95% 46%;
+        --active: 41 95% 40%;
 
         /* Charts: Warm Sunny Palette */
-        --chart-1: 46 82% 48%;
+        --chart-1: 45 95% 52%;
         --chart-2: 35 85% 55%;
         --chart-3: 55 50% 45%;
         --chart-4: 25 70% 50%;
         --chart-5: 46 30% 70%;
 
-        /* Sidebar: Solid "Darkish" Yellow (Mustard/Ochre) */
-        /* This provides contrast without being black/brown */
-        --sidebar-background: 46 65% 15%;
-        /* Deep Mustard-Black */
-        --sidebar-foreground: 46 40% 95%;
-        /* Cream text */
+        /* Sidebar: warm charcoal, so the yellow pops (black and yellow) */
+        --sidebar-background: 30 8% 11%;
+        --sidebar-foreground: 40 20% 92%;
 
-        --sidebar-primary: 46 82% 48%;
+        --sidebar-primary: 45 95% 52%;
         /* Bright active state */
-        --sidebar-primary-hover: 46 82% 55%;
-        --sidebar-primary-foreground: 45 80% 10%;
+        --sidebar-primary-hover: 45 95% 60%;
+        --sidebar-primary-foreground: 40 60% 10%;
 
-        --sidebar-accent: 46 50% 22%;
-        /* Hover highlight */
-        --sidebar-accent-hover: 46 50% 26%;
-        --sidebar-accent-foreground: 46 100% 98%;
+        /* The current page (and hover): yellow with dark text, as Default's is blue */
+        --sidebar-accent: 45 95% 52%;
+        --sidebar-accent-hover: 43 95% 46%;
+        --sidebar-accent-foreground: 40 60% 10%;
 
-        --sidebar-border: 46 50% 20%;
+        --sidebar-border: 30 6% 16%;
 
-        --toggle-active-bg: 46 82% 48%;
-        --toggle-active-text: 45 80% 10%;
+        --toggle-active-bg: 45 95% 52%;
+        --toggle-active-text: 40 60% 10%;
 
         /* Timetable */
         --timetable-outside-border: 46 70% 12%;
@@ -425,6 +431,81 @@
 
         --male-label-color: 46, 60%, 10%;
         --female-label-color: 46, 60%, 10%;
+    }
+
+    /* Dark maroon: deep maroon buttons with white text, as in light mode.
+       Maroon text that dark would be unreadable on the dark page, and a light
+       maroon reads as pink, so text-primary is a muted, dusty rose. */
+    .dark.maroon {
+        --primary: 347 65% 38%;
+        --primary-hover: 347 65% 32%;
+        --primary-foreground: 0 0% 100%;
+        --primary-text: 352 40% 70%;
+
+        --ring: 350 50% 55%;
+        --focus-ring: 350 50% 48%;
+        --hover: 347 65% 34%;
+        --active: 347 65% 28%;
+        --chart-1: 350 50% 55%;
+
+        --sidebar-background: 347 35% 7%;
+        --sidebar-primary: 347 65% 38%;
+        --sidebar-primary-hover: 347 65% 32%;
+        --sidebar-primary-foreground: 0 0% 100%;
+        /* The current page: maroon, as the buttons */
+        --sidebar-accent: 347 55% 24%;
+        --sidebar-accent-hover: 347 55% 29%;
+        --sidebar-accent-foreground: 0 0% 100%;
+
+        --toggle-active-bg: 347 65% 38%;
+        --toggle-active-text: 0 0% 100%;
+    }
+
+    /* Dark blue: the dark look, in blue's colour (lighter, to stand out on dark). */
+    .dark.blue {
+        --primary: 221 83% 65%;
+        --primary-hover: 221 83% 57%;
+        --primary-foreground: 222.2 47.4% 11.2%;
+
+        --ring: 221 83% 65%;
+        --focus-ring: 221 83% 57%;
+        --hover: 221 83% 61%;
+        --active: 221 83% 53%;
+        --chart-1: 221 83% 65%;
+
+        --sidebar-background: 222 45% 7%;
+        --sidebar-primary: 221 83% 65%;
+        --sidebar-primary-hover: 221 83% 57%;
+        --sidebar-primary-foreground: 222.2 47.4% 11.2%;
+        --sidebar-accent: 222 35% 13%;
+        --sidebar-accent-hover: 222 35% 18%;
+
+        --toggle-active-bg: 221 83% 65%;
+        --toggle-active-text: 222.2 47.4% 11.2%;
+    }
+
+    /* Dark yellow: the dark look, in yellow's colour (lighter, to stand out on dark). */
+    .dark.yellow {
+        --primary: 46 90% 55%;
+        --primary-hover: 46 90% 47%;
+        --primary-foreground: 45 80% 10%;
+        --primary-text: 46 90% 55%;
+
+        --ring: 46 90% 55%;
+        --focus-ring: 46 90% 47%;
+        --hover: 46 90% 51%;
+        --active: 46 90% 43%;
+        --chart-1: 46 90% 55%;
+
+        --sidebar-background: 46 30% 6%;
+        --sidebar-primary: 46 90% 55%;
+        --sidebar-primary-hover: 46 90% 47%;
+        --sidebar-primary-foreground: 45 80% 10%;
+        --sidebar-accent: 46 25% 12%;
+        --sidebar-accent-hover: 46 25% 17%;
+
+        --toggle-active-bg: 46 90% 55%;
+        --toggle-active-text: 45 80% 10%;
     }
 
     /* 🌍 Root Theme (Default) */

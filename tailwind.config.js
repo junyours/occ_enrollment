@@ -20,6 +20,14 @@ export default {
                 md: "calc(var(--radius) - 2px)",
                 sm: "calc(var(--radius) - 4px)",
             },
+            // text-primary can use a deeper shade than the primary fill, for
+            // themes whose button colour is too light to read as text (Yellow
+            // sets --primary-text in app.css); the rest just use --primary.
+            textColor: {
+                primary: {
+                    DEFAULT: "hsl(var(--primary-text, var(--primary)))",
+                },
+            },
             colors: {
                 background: "hsl(var(--background))",
                 foreground: "hsl(var(--foreground))",
