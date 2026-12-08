@@ -2,83 +2,66 @@ import React from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { Card } from '@/Components/ui/card';
 
+const bar = 'animate-pulse rounded bg-muted';
+
+// The student list's shape while it loads (StudentList): the one-row
+// toolbar, then the table on wide screens or cards on phones, so nothing
+// jumps when the students arrive.
 export default function StudentListSkeleton() {
-    const skeletonRows = Array.from({ length: 10 });
+    const rows = Array.from({ length: 10 });
 
     return (
-        <div className="space-y-4">
-            {/* Top Toolbar Skeleton: Search & Items Per Page */}
-            <div className="flex flex-col sm:flex-row justify-between gap-4">
-                {/* Search input skeleton */}
-                <div className="h-10 w-full sm:w-72 bg-muted animate-pulse rounded-md"></div>
-
-                {/* Rows per page skeleton */}
-                <div className="flex items-center gap-2">
-                    <div className="h-5 w-24 bg-muted animate-pulse rounded"></div>
-                    <div className="h-10 w-16 bg-muted animate-pulse rounded-md"></div>
+        <Card className="w-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0 shadow-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b p-3 sm:px-4">
+                <div className="mr-auto flex items-center gap-2">
+                    <div className={`h-5 w-20 ${bar}`} />
+                    <div className={`h-5 w-8 rounded-full ${bar}`} />
+                    <div className={`h-4 w-32 ${bar}`} />
+                </div>
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <div className={`h-11 flex-1 rounded-lg sm:h-10 sm:w-72 sm:flex-none lg:w-80 ${bar}`} />
+                    <div className={`h-11 w-24 rounded-md sm:h-10 ${bar}`} />
                 </div>
             </div>
 
-            {/* Table Skeleton */}
-            <div className="overflow-x-auto">
-                <Card>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="w-12">#</TableHead>
-                                <TableHead className="w-32">ID no</TableHead>
-                                <TableHead>Name</TableHead>
-                                <TableHead className="hidden lg:table-cell">Email</TableHead>
-                                <TableHead className="hidden lg:table-cell">Contact no</TableHead>
-                                <TableHead className="hidden sm:table-cell">Gender</TableHead>
+            <div className="hidden md:block">
+                <Table className="w-full min-w-[760px] table-fixed">
+                    <TableHeader>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                            <TableHead className="h-11 w-12 px-3 text-right text-xs">No.</TableHead>
+                            <TableHead className="h-11 px-3 text-xs">Student</TableHead>
+                            <TableHead className="h-11 w-32 px-3 text-xs">ID no.</TableHead>
+                            <TableHead className="h-11 px-3 text-xs">Email</TableHead>
+                            <TableHead className="h-11 w-32 px-3 text-xs">Phone</TableHead>
+                            <TableHead className="h-11 w-20 px-3 text-xs">Gender</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {rows.map((_, index) => (
+                            <TableRow key={index} className="hover:bg-transparent">
+                                <TableCell className="px-3 py-3"><div className={`ml-auto h-4 w-4 ${bar}`} /></TableCell>
+                                <TableCell className="px-3 py-3"><div className={`h-4 w-40 ${bar}`} /></TableCell>
+                                <TableCell className="px-3 py-3"><div className={`h-3.5 w-24 ${bar}`} /></TableCell>
+                                <TableCell className="px-3 py-3"><div className={`h-4 w-48 ${bar}`} /></TableCell>
+                                <TableCell className="px-3 py-3"><div className={`h-4 w-24 ${bar}`} /></TableCell>
+                                <TableCell className="px-3 py-3"><div className={`h-4 w-12 ${bar}`} /></TableCell>
                             </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {skeletonRows.map((_, index) => (
-                                <TableRow key={index}>
-                                    {/* Number */}
-                                    <TableCell>
-                                        <div className="h-4 w-4 bg-muted animate-pulse rounded"></div>
-                                    </TableCell>
-                                    {/* ID No */}
-                                    <TableCell>
-                                        <div className="h-4 w-20 bg-muted animate-pulse rounded"></div>
-                                    </TableCell>
-                                    {/* Name */}
-                                    <TableCell>
-                                        <div className="h-4 w-40 bg-muted animate-pulse rounded"></div>
-                                    </TableCell>
-                                    {/* Email */}
-                                    <TableCell className="hidden lg:table-cell">
-                                        <div className="h-4 w-48 bg-muted animate-pulse rounded"></div>
-                                    </TableCell>
-                                    {/* Contact No */}
-                                    <TableCell className="hidden lg:table-cell">
-                                        <div className="h-4 w-24 bg-muted animate-pulse rounded"></div>
-                                    </TableCell>
-                                    {/* Gender Badge */}
-                                    <TableCell className="hidden sm:table-cell">
-                                        <div className="h-5 w-16 bg-muted animate-pulse rounded-full"></div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </Card>
+                        ))}
+                    </TableBody>
+                </Table>
             </div>
 
-            {/* Bottom Toolbar: Pagination Controls Skeleton */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                {/* "Showing entries" text skeleton */}
-                <div className="h-5 w-56 bg-muted animate-pulse rounded"></div>
-
-                {/* Pagination buttons skeleton */}
-                <div className="flex gap-2 items-center">
-                    <div className="h-8 w-20 bg-muted animate-pulse rounded-md"></div>
-                    <div className="h-5 w-24 bg-muted animate-pulse rounded"></div>
-                    <div className="h-8 w-20 bg-muted animate-pulse rounded-md"></div>
-                </div>
+            <div className="grid gap-3 bg-muted/10 p-3 md:hidden">
+                {rows.slice(0, 4).map((_, index) => (
+                    <div key={index} className="flex items-start gap-3 rounded-xl border bg-card p-4">
+                        <div className={`h-10 w-10 shrink-0 rounded-lg ${bar}`} />
+                        <div className="flex-1 space-y-2">
+                            <div className={`h-4 w-40 ${bar}`} />
+                            <div className={`h-3 w-28 ${bar}`} />
+                        </div>
+                    </div>
+                ))}
             </div>
-        </div>
+        </Card>
     );
 }

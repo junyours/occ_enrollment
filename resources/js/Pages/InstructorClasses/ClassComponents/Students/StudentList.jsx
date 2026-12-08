@@ -182,7 +182,9 @@ export default function StudentList({ students = [], isLoading = false, nameClas
     );
     const summary = useMemo(() => genderSummary(studentRows), [studentRows]);
 
-    const pageSize = itemsPerPage ?? (studentRows.length > WHOLE_CLASS_UP_TO ? 50 : 'all');
+    // Only a big class gets pages (and a choice of how many to a page).
+    const bigClass = studentRows.length > WHOLE_CLASS_UP_TO;
+    const pageSize = bigClass ? itemsPerPage ?? 50 : 'all';
     const { page, totalPages, startIndex, endIndex } = getPagination(
         filteredStudents.length,
         pageSize === 'all' ? Math.max(1, filteredStudents.length) : pageSize,
@@ -252,97 +254,66 @@ export default function StudentList({ students = [], isLoading = false, nameClas
 
     return (
         <Card className="w-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-                <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                        <Users aria-hidden="true" className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-semibold tracking-tight">Students</h2>
-                            <Badge variant="secondary" className="rounded-full px-2 font-medium tabular-nums">
-                                {studentRows.length}
-                            </Badge>
-                        </div>
-                        <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">
-                            {summary || 'No students yet'}
-                        </p>
-                    </div>
-                </div>
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={downloadStudents}
-                    disabled={!studentRows.length}
-                    title="Download all students as an Excel file"
-                    className="min-h-[44px] w-full gap-2 sm:w-auto"
-                >
-                    <Download aria-hidden="true" className="h-4 w-4" />
-                    Export all
-                </Button>
-            </div>
-
-            <div className="flex flex-col gap-3 border-y bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative w-full min-w-0 sm:max-w-md">
-                    <Label htmlFor={instanceId + '-search'} className="sr-only">
-                        Search students by name, ID, email, or phone
-                    </Label>
-                    <Search
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                    />
-                    <Input
-                        ref={searchRef}
-                        id={instanceId + '-search'}
-                        type="search"
-                        autoComplete="off"
-                        placeholder="Search name, ID, email, or phone…"
-                        value={searchTerm}
-                        onChange={(event) => {
-                            setSearchTerm(event.target.value);
-                            setCurrentPage(1);
-                        }}
-                        className="h-11 rounded-lg bg-background pl-10 pr-11 [&::-webkit-search-cancel-button]:appearance-none"
-                    />
-                    {searchTerm && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Clear student search"
-                            onClick={clearSearch}
-                            className="absolute right-0 top-0 h-11 w-11 rounded-l-none rounded-r-lg text-muted-foreground hover:text-foreground"
-                        >
-                            <X aria-hidden="true" className="h-4 w-4" />
-                        </Button>
-                    )}
+            {/* One row: who's in the class, then search and export. It wraps
+                on narrow screens, search going full width. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b p-3 sm:px-4">
+                <div className="mr-auto flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <h2 className="text-base font-semibold tracking-tight">Students</h2>
+                    <Badge variant="secondary" className="self-center rounded-full px-2 font-medium tabular-nums">
+                        {studentRows.length}
+                    </Badge>
+                    <p className="text-sm tabular-nums text-muted-foreground">
+                        {summary || 'No students yet'}
+                    </p>
                 </div>
 
-                <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                    <Label htmlFor={instanceId + '-page-size'} className="text-sm font-normal text-muted-foreground">
-                        Rows per page
-                    </Label>
-                    <Select
-                        value={String(pageSize)}
-                        onValueChange={(value) => {
-                            setItemsPerPage(value === 'all' ? 'all' : Number(value));
-                            setCurrentPage(1);
-                        }}
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none lg:w-80">
+                        <Label htmlFor={instanceId + '-search'} className="sr-only">
+                            Search students by name, ID, email, or phone
+                        </Label>
+                        <Search
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            ref={searchRef}
+                            id={instanceId + '-search'}
+                            type="search"
+                            autoComplete="off"
+                            placeholder="Search name, ID, email, or phone…"
+                            value={searchTerm}
+                            onChange={(event) => {
+                                setSearchTerm(event.target.value);
+                                setCurrentPage(1);
+                            }}
+                            className="h-11 rounded-lg bg-background pl-10 pr-11 sm:h-10 [&::-webkit-search-cancel-button]:appearance-none"
+                        />
+                        {searchTerm && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label="Clear student search"
+                                onClick={clearSearch}
+                                className="absolute right-0 top-0 h-11 w-11 rounded-l-none rounded-r-lg text-muted-foreground hover:text-foreground sm:h-10 sm:w-10"
+                            >
+                                <X aria-hidden="true" className="h-4 w-4" />
+                            </Button>
+                        )}
+                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={downloadStudents}
+                        disabled={!studentRows.length}
+                        title="Download all students as an Excel file"
+                        aria-label="Export all students to Excel"
+                        className="h-11 shrink-0 gap-2 sm:h-10"
                     >
-                        <SelectTrigger
-                            id={instanceId + '-page-size'}
-                            className="h-11 min-h-[44px] w-[88px] rounded-lg bg-background"
-                        >
-                            <SelectValue placeholder="Rows" />
-                        </SelectTrigger>
-                        <SelectContent position="popper" align="end">
-                            {[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([value, label]) => (
-                                <SelectItem key={value} value={value}>
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        <Download aria-hidden="true" className="h-4 w-4" />
+                        Export
+                    </Button>
                 </div>
             </div>
 
@@ -433,7 +404,7 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                         ))}
                     </ul>
 
-                    {totalPages === 1 ? (
+                    {!bigClass ? (
                         // Everyone fits: no page controls. A search still says how many matched.
                         hasSearch && (
                             <p className="border-t px-4 py-3 text-sm tabular-nums text-muted-foreground">
@@ -442,6 +413,7 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                             </p>
                         )
                     ) : (
+                        // A big class: how many show at once, and the pages.
                         <div className="flex flex-col items-center justify-between gap-3 border-t px-4 py-3 lg:flex-row">
                             <p className="text-center text-sm tabular-nums text-muted-foreground lg:text-left">
                                 Showing <span className="font-medium text-foreground">{startIndex + 1}–{endIndex}</span>
@@ -449,24 +421,55 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                                 {hasSearch ? ' matches' : ' students'}
                             </p>
 
-                            <nav aria-label="Student pagination" className="flex items-center gap-1.5">
-                                <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="First page" title="First page" disabled={page === 1} onClick={() => setCurrentPage(1)}>
-                                    <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
-                                </Button>
-                                <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Previous page" title="Previous page" disabled={page === 1} onClick={() => setCurrentPage(page - 1)}>
-                                    <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-                                </Button>
-                                <span className="px-2 text-sm tabular-nums text-muted-foreground">
-                                    <span className="font-medium text-foreground">{page}</span> / {totalPages}
-                                    <span className="sr-only"> pages</span>
-                                </span>
-                                <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Next page" title="Next page" disabled={page === totalPages} onClick={() => setCurrentPage(page + 1)}>
-                                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                                </Button>
-                                <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="Last page" title="Last page" disabled={page === totalPages} onClick={() => setCurrentPage(totalPages)}>
-                                    <ChevronsRight aria-hidden="true" className="h-4 w-4" />
-                                </Button>
-                            </nav>
+                            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor={instanceId + '-page-size'} className="text-sm font-normal text-muted-foreground">
+                                        Rows per page
+                                    </Label>
+                                    <Select
+                                        value={String(pageSize)}
+                                        onValueChange={(value) => {
+                                            setItemsPerPage(value === 'all' ? 'all' : Number(value));
+                                            setCurrentPage(1);
+                                        }}
+                                    >
+                                        <SelectTrigger
+                                            id={instanceId + '-page-size'}
+                                            className="h-11 min-h-[44px] w-[88px] rounded-lg bg-background"
+                                        >
+                                            <SelectValue placeholder="Rows" />
+                                        </SelectTrigger>
+                                        <SelectContent position="popper" align="end">
+                                            {[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([value, label]) => (
+                                                <SelectItem key={value} value={value}>
+                                                    {label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                {totalPages > 1 && (
+                                    <nav aria-label="Student pagination" className="flex items-center gap-1.5">
+                                        <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="First page" title="First page" disabled={page === 1} onClick={() => setCurrentPage(1)}>
+                                            <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
+                                        </Button>
+                                        <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Previous page" title="Previous page" disabled={page === 1} onClick={() => setCurrentPage(page - 1)}>
+                                            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                                        </Button>
+                                        <span className="px-2 text-sm tabular-nums text-muted-foreground">
+                                            <span className="font-medium text-foreground">{page}</span> / {totalPages}
+                                            <span className="sr-only"> pages</span>
+                                        </span>
+                                        <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Next page" title="Next page" disabled={page === totalPages} onClick={() => setCurrentPage(page + 1)}>
+                                            <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                                        </Button>
+                                        <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="Last page" title="Last page" disabled={page === totalPages} onClick={() => setCurrentPage(totalPages)}>
+                                            <ChevronsRight aria-hidden="true" className="h-4 w-4" />
+                                        </Button>
+                                    </nav>
+                                )}
+                            </div>
                         </div>
                     )}
                 </>
