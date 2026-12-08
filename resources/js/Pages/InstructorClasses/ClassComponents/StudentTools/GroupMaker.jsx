@@ -43,8 +43,9 @@ import { Label } from '@/Components/ui/label'
 import { Switch } from '@/Components/ui/switch'
 import { cn } from '@/Lib/Utils'
 
-import { byName, dealPlan, groupsText, makeGroups, studentKey, studentName } from './groups'
-import { FullScreen, WhoToInclude, copyToClipboard, errorText, groupsApi, groupsKey, prefersReducedMotion, useClassGroups } from './shared'
+import { byName, dealPlan, groupSizes, groupsText, makeGroups, studentKey, studentName } from './groups'
+import { FullScreen, SoundButton, WhoToInclude, copyToClipboard, errorText, groupsApi, groupsKey, prefersReducedMotion, useClassGroups } from './shared'
+import { sounds } from './sounds'
 
 const UNGROUPED = 'ungrouped'
 
@@ -74,11 +75,11 @@ function useReveal() {
     return [reveal, choose]
 }
 
-/** A row of buttons where one is picked, like "Split by". */
-function Choice({ id, label, value, onChange, options }) {
+/** A row of buttons where one is picked, like "Reveal". */
+function Choice({ id, label, value, onChange, options, hideLabel = false }) {
     return (
         <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground" id={id}>{label}</span>
+            <span className={hideLabel ? 'sr-only' : 'text-xs text-muted-foreground'} id={id}>{label}</span>
             <div role="radiogroup" aria-labelledby={id} className="inline-flex w-fit rounded-lg border bg-background p-0.5">
                 {options.map(([key, text]) => (
                     <button
@@ -103,6 +104,49 @@ function Choice({ id, label, value, onChange, options }) {
 // A name on its way from the deck to its slot. Same text as a row, so the
 // name doesn't jump when it lands.
 const GHOST = 'pointer-events-none absolute whitespace-nowrap rounded-lg border border-primary/40 bg-card px-2.5 py-1 text-sm text-foreground shadow-lg'
+
+// The blank cards under the deck's top card, back to front: how far each
+// sits behind it, in px up and to the right. Tinted backs, so they show
+// against the bar when the deck is shuffled.
+const DECK = [6, 5, 4, 3, 2, 1]
+const CARD_BACK = 'linear-gradient(hsl(var(--primary) / 0.14), hsl(var(--primary) / 0.14))'
+
+/**
+ * Shuffles the deck's cards (a riffle) in the time given: they fan out to
+ * both sides from under the top card, slip back in from alternate sides,
+ * back cards first, and the deck squares up at the end.
+ */
+function shuffleDeck(deck, duration) {
+    deck?.querySelectorAll('[data-depth]').forEach((card) => {
+        const depth = Number(card.dataset.depth)
+        const rest = `translate(${depth}px, ${-depth}px)`
+
+        if (depth === 0) {
+            // The top card lifts a little while the rest are out.
+            const lifted = 'translate(0, -2px) scale(1.03)'
+            card.animate?.([
+                { offset: 0, transform: rest, easing: 'ease-out' },
+                { offset: 0.15, transform: lifted },
+                { offset: 0.72, transform: lifted, easing: 'ease-in' },
+                { offset: 0.85, transform: rest },
+                { offset: 1, transform: rest },
+            ], { duration })
+            return
+        }
+
+        // Up and out to the side, tilted, so the fan shows above the top card.
+        const side = depth % 2 ? -1 : 1
+        const out = `translate(${side * (5 + depth * 1.2)}px, ${-3 - depth}px) rotate(${side * (5 + depth * 1.3)}deg)`
+        const back = 0.3 + (DECK.length - depth) * 0.08
+        card.animate?.([
+            { offset: 0, transform: rest, easing: 'ease-out' },
+            { offset: 0.15, transform: out },
+            { offset: back, transform: out, easing: 'ease-in' },
+            { offset: back + 0.07, transform: rest },
+            { offset: 1, transform: rest },
+        ], { duration })
+    })
+}
 
 const blankDraft = () => ({ id: null, name: '', visible: false, groups: [] })
 
@@ -225,6 +269,16 @@ function Generator({ students, absences, onMake, replacing, dealing }) {
     const leaveOut = skipAbsent && absences.available ? absences.away : new Set()
     const pool = students.filter((student) => !leaveOut.has(studentKey(student)))
 
+    // What the button will make, so "per group" needs no guessing: 34
+    // students at 4 per group make 9 groups of 3–4.
+    const who = `${pool.length} student${pool.length === 1 ? '' : 's'}`
+    let preview = who
+    if (pool.length && Number(value) >= 1) {
+        const { count, smallest, largest } = groupSizes(pool.length, mode, value)
+        const sizes = smallest === largest ? smallest : `${smallest}–${largest}`
+        preview = `${who} into ${count} group${count === 1 ? '' : 's'} of ${sizes}`
+    }
+
     function make() {
         const groups = makeGroups(pool, { mode, value })
         onMake(groups.map((members, index) => ({
@@ -239,19 +293,10 @@ function Generator({ students, absences, onMake, replacing, dealing }) {
                 {replacing ? 'Shuffle into new groups' : 'Make groups'}
             </h3>
 
-            <div className="flex flex-wrap items-end gap-3">
-                <Choice
-                    id="group-mode-label"
-                    label="Split by"
-                    value={mode}
-                    onChange={setMode}
-                    options={[['count', 'Number of groups'], ['size', 'Students per group']]}
-                />
-
-                <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="group-value" className="text-xs text-muted-foreground">
-                        {mode === 'count' ? 'Groups' : 'About this many each'}
-                    </Label>
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+                {/* Reads as a sentence: "Make 4 groups" or "Make 4 per group". */}
+                <div className="flex items-center gap-2">
+                    <span className="text-sm" aria-hidden="true">Make</span>
                     <Input
                         id="group-value"
                         type="number"
@@ -260,7 +305,16 @@ function Generator({ students, absences, onMake, replacing, dealing }) {
                         max={Math.max(1, pool.length)}
                         value={value}
                         onChange={(event) => setValue(event.target.value)}
-                        className="h-9 w-24"
+                        aria-label={mode === 'count' ? 'Number of groups' : 'Students per group'}
+                        className="h-9 w-16 text-center tabular-nums"
+                    />
+                    <Choice
+                        id="group-mode-label"
+                        label="Split by"
+                        hideLabel
+                        value={mode}
+                        onChange={setMode}
+                        options={[['count', 'groups'], ['size', 'per group']]}
                     />
                 </div>
 
@@ -272,14 +326,19 @@ function Generator({ students, absences, onMake, replacing, dealing }) {
             <div className="flex flex-wrap items-center gap-3">
                 <Button
                     type="button"
-                    onClick={() => (replacing ? setConfirm(true) : make())}
+                    onClick={() => {
+                        // From the click, so the browser lets the reveal make sound.
+                        sounds.wake()
+                        if (replacing) setConfirm(true)
+                        else make()
+                    }}
                     disabled={dealing || !pool.length || !(Number(value) >= 1)}
                 >
                     <Shuffle aria-hidden="true" className="size-4" />
                     {replacing ? 'Shuffle again' : 'Make groups'}
                 </Button>
-                <span className="text-xs text-muted-foreground">
-                    {pool.length} student{pool.length === 1 ? '' : 's'}
+                <span className="text-sm text-muted-foreground">
+                    {preview}
                     {pool.length < students.length && ' · the rest go under Not in a group'}
                 </span>
             </div>
@@ -304,7 +363,14 @@ function Generator({ students, absences, onMake, replacing, dealing }) {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => { shuffleOnClose.current = true }}>Shuffle</AlertDialogAction>
+                        <AlertDialogAction
+                            onClick={() => {
+                                sounds.wake()
+                                shuffleOnClose.current = true
+                            }}
+                        >
+                            Shuffle
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
@@ -374,6 +440,7 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
         if (reveal === 'instant' || prefersReducedMotion() || plan.steps.length < 2) {
             setDeal(null)
             say('Groups are ready.')
+            sounds.win()
             return
         }
 
@@ -388,6 +455,7 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
         refocus.current = Boolean(barRef.current?.contains(document.activeElement))
         setDeal(null)
         say('Groups are ready.')
+        sounds.win()
     }
 
     useEffect(() => {
@@ -398,8 +466,9 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
     }, [dealing])
 
     // Play the reveal: each name flies from the deck into its own slot, and
-    // its group glows as it lands. Group by group lights up one group at a time and
-    // fills it before the next. Show all, leaving or a new shuffle stops it.
+    // its group glows as it lands. Group by group lights up one group at a
+    // time, shuffles the deck, and fills that group before the next. Show
+    // all, leaving or a new shuffle stops it.
     useEffect(() => {
         if (!deal) return undefined
 
@@ -413,6 +482,14 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
         let landed = 0
         let stopped = false
         let timer = null
+        // Sound: each name lands with a note a step higher than the last in
+        // its run (the whole deal for Quick, the group in the spotlight for
+        // Group by group), and a drum roll builds while the deck is shuffled
+        // for a group. The fanfare is for the last name (finishDeal).
+        let run = 0
+        let runLength = plan.steps.length
+        let roll = null
+        let plucked = -Infinity
         const cardOf = (index) => gridRef.current?.querySelector(`[data-group="${index}"]`)
 
         // Names fly in the page's own coordinates, not the screen's, so a
@@ -429,7 +506,7 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
 
         function land(key, card, sync = false) {
             if (stopped) return
-            const show = () => setDeal((now) => now && { ...now, shown: new Set(now.shown).add(key) })
+            const show =() => setDeal((now) => now && { ...now, shown: new Set(now.shown).add(key) })
             if (sync) flushSync(show)
             else show()
             card?.animate?.(
@@ -437,13 +514,33 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
                 { duration: 450, easing: 'ease-out' },
             )
             landed += 1
-            if (landed === plan.steps.length) finishDeal()
+            run += 1
+            if (landed === plan.steps.length) {
+                finishDeal()
+            } else if (performance.now() - plucked > 40) {
+                // Names landing together get one note, not a loud stack of the same one.
+                plucked = performance.now()
+                sounds.place(run - 1, runLength)
+            }
         }
 
         // Light up the next group and scroll it into view. Its slots make it
         // full size already, so it all fits above the bar at the bottom.
-        function spotlight({ group }, spot) {
+        function spotlight({ group, at }, spot) {
             setDeal((now) => now && { ...now, focus: group, spot })
+            const hand = plan.steps.filter((step) => step.group === group)
+            run = 0
+            runLength = hand.length
+            // The deck is shuffled, with a drum roll, until the group's first
+            // name leaves it. Both stop together as that name is dealt. The
+            // last group gets whatever is left, so there's nothing to shuffle.
+            const last = spot === plan.focus.length - 1
+            const untilDealt = hand.length ? hand[0].at - (performance.now() - started) : 0
+            if (!last && untilDealt >= 250) {
+                shuffleDeck(deckRef.current, untilDealt)
+                roll = { from: at, to: hand[0].at, last: -Infinity }
+            }
+
             const card = cardOf(group)
             if (!card) return
 
@@ -506,6 +603,17 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
                 nextFocus += 1
             }
 
+            // A beat about every other tick, louder as the deal nears. It
+            // runs on the same clock as the deal, so it can't outlast the shuffle.
+            if (roll && elapsed < roll.to) {
+                if (elapsed - roll.last >= 50) {
+                    roll.last = elapsed
+                    sounds.roll((elapsed - roll.from) / (roll.to - roll.from))
+                }
+            } else {
+                roll = null
+            }
+
             const before = nextStep
             while (nextStep < plan.steps.length && plan.steps[nextStep].at <= elapsed) launch(plan.steps[nextStep++])
             if (nextStep !== before) {
@@ -513,7 +621,7 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
                 setDeal((now) => now && { ...now, launched })
             }
 
-            if (nextStep === plan.steps.length) clearInterval(timer)
+            if (nextStep === plan.steps.length && !roll) clearInterval(timer)
         }
 
         timer = setInterval(tick, 30)
@@ -646,6 +754,7 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
     // to come are faded.
     const spotlit = dealing && deal.style === 'group'
     const caption = spotlit && deal.focus !== null ? `Group ${deal.spot + 1} of ${deal.plan.focus.length}` : null
+    const left = dealing ? deal.plan.steps.length - deal.launched : 0
 
     return (
         <div className="flex flex-col gap-4">
@@ -769,12 +878,25 @@ function Editor({ classId, className, draft, setDraft, saved, students, absences
             <div ref={barRef} className="sticky bottom-0 -mx-3 flex flex-wrap items-center gap-2 border-t bg-background/95 px-3 py-3 backdrop-blur sm:-mx-5 sm:px-5">
                 {dealing ? (
                     <>
-                        {/* The deck the names fly out of. */}
-                        <div ref={deckRef} aria-hidden="true" className="relative h-9 w-28 shrink-0">
-                            <span className="absolute inset-0 translate-x-1.5 -translate-y-1.5 rounded-lg border bg-card" />
-                            <span className="absolute inset-0 translate-x-[3px] -translate-y-[3px] rounded-lg border bg-card" />
-                            <span className="absolute inset-0 flex items-center justify-center rounded-lg border border-primary/40 bg-card text-xs font-semibold tabular-nums text-primary">
-                                {deal.plan.steps.length - deal.launched} to deal
+                        {/* The deck the names fly out of. Its sides leave room for the cards to fan out when it's shuffled. */}
+                        <div ref={deckRef} aria-hidden="true" className="relative ml-2 mr-3 h-9 w-24 shrink-0 sm:w-28">
+                            {/* One card per name left, up to seven, so the deck thins out as it's dealt. */}
+                            {DECK.filter((depth) => depth < left).map((depth) => (
+                                <span
+                                    key={depth}
+                                    data-depth={depth}
+                                    className="absolute inset-0 rounded-lg border border-primary/40 bg-card"
+                                    style={{ transform: `translate(${depth}px, ${-depth}px)`, backgroundImage: CARD_BACK }}
+                                />
+                            ))}
+                            <span
+                                data-depth={0}
+                                className={cn(
+                                    'absolute inset-0 flex items-center justify-center rounded-lg border text-xs font-semibold tabular-nums',
+                                    left ? 'border-primary/40 bg-card text-primary' : 'border-dashed text-muted-foreground',
+                                )}
+                            >
+                                {left} to deal
                             </span>
                         </div>
                         {caption && (
@@ -899,10 +1021,13 @@ export default function GroupMaker({ open, onClose, classId, className, absences
             title={draft ? (draft.id === null ? 'New groups' : draft.name || 'Groups') : 'Groups'}
             description={draft ? 'Move students with the Move button. Students see nothing until you save and show the set.' : 'Saved groups for this class.'}
             actions={draft && (
-                <Button type="button" variant="ghost" onClick={() => leave(back)}>
-                    <ArrowLeft aria-hidden="true" className="size-4" />
-                    All groups
-                </Button>
+                <>
+                    <Button type="button" variant="ghost" onClick={() => leave(back)}>
+                        <ArrowLeft aria-hidden="true" className="size-4" />
+                        All groups
+                    </Button>
+                    <SoundButton />
+                </>
             )}
         >
             {isLoading ? (

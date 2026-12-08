@@ -70,6 +70,45 @@ function filterStudents(students, searchTerm) {
     );
 }
 
+/** "16 female · 18 male", with anyone not set last. */
+function genderSummary(students) {
+    const counts = new Map();
+    students.forEach((student) => {
+        const gender = student.gender ? student.gender.toLowerCase() : 'not set';
+        counts.set(gender, (counts.get(gender) ?? 0) + 1);
+    });
+
+    return [...counts]
+        .sort(([a], [b]) => (a === 'not set') - (b === 'not set') || a.localeCompare(b))
+        .map(([gender, count]) => count + ' ' + gender)
+        .join(' · ');
+}
+
+// A class is shown whole unless it's bigger than this; then 50 to a page.
+const WHOLE_CLASS_UP_TO = 60;
+
+/** An email or phone number in a table column: one line, cut short with "…" when narrow. */
+function ContactCell({ value, href }) {
+    if (!value) return <span className="text-xs text-muted-foreground">Not provided</span>;
+
+    const Element = href ? 'a' : 'span';
+
+    return (
+        <Element
+            href={href}
+            title={value}
+            className={[
+                'block truncate rounded-sm',
+                href
+                    ? 'text-foreground/80 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                    : 'text-muted-foreground',
+            ].join(' ')}
+        >
+            {value}
+        </Element>
+    );
+}
+
 function getPagination(total, pageSize, requestedPage) {
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(1, requestedPage), totalPages);
@@ -131,7 +170,8 @@ function EmptyState({ hasSearch, onClear }) {
 export default function StudentList({ students = [], isLoading = false, nameClass }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    // null until the instructor picks: the whole class, or 50 a page for a big one.
+    const [itemsPerPage, setItemsPerPage] = useState(null);
     const searchRef = useRef(null);
     const instanceId = useId();
 
@@ -140,10 +180,12 @@ export default function StudentList({ students = [], isLoading = false, nameClas
         () => filterStudents(studentRows, searchTerm),
         [studentRows, searchTerm],
     );
+    const summary = useMemo(() => genderSummary(studentRows), [studentRows]);
 
+    const pageSize = itemsPerPage ?? (studentRows.length > WHOLE_CLASS_UP_TO ? 50 : 'all');
     const { page, totalPages, startIndex, endIndex } = getPagination(
         filteredStudents.length,
-        itemsPerPage,
+        pageSize === 'all' ? Math.max(1, filteredStudents.length) : pageSize,
         currentPage,
     );
     const currentStudents = filteredStudents.slice(startIndex, endIndex);
@@ -222,8 +264,8 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                                 {studentRows.length}
                             </Badge>
                         </div>
-                        <p className="mt-0.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                            {text(nameClass) || 'Class roster and contact details'}
+                        <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">
+                            {summary || 'No students yet'}
                         </p>
                     </div>
                 </div>
@@ -281,9 +323,9 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                         Rows per page
                     </Label>
                     <Select
-                        value={String(itemsPerPage)}
+                        value={String(pageSize)}
                         onValueChange={(value) => {
-                            setItemsPerPage(Number(value));
+                            setItemsPerPage(value === 'all' ? 'all' : Number(value));
                             setCurrentPage(1);
                         }}
                     >
@@ -294,9 +336,9 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                             <SelectValue placeholder="Rows" />
                         </SelectTrigger>
                         <SelectContent position="popper" align="end">
-                            {[10, 25, 50].map((count) => (
-                                <SelectItem key={count} value={String(count)}>
-                                    {count}
+                            {[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([value, label]) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -313,40 +355,42 @@ export default function StudentList({ students = [], isLoading = false, nameClas
             ) : (
                 <>
                     <div className="hidden md:block">
-                        <Table className="w-full min-w-[620px] table-fixed">
+                        {/* One line per student. Every cell lines up on the text's
+                            baseline, so a name that wraps keeps the rest in line. */}
+                        <Table className="w-full min-w-[760px] table-fixed">
                             <caption className="sr-only">
                                 {text(nameClass) ? 'Students in ' + text(nameClass) : 'Student roster'}
                             </caption>
                             <TableHeader>
                                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                                    <TableHead scope="col" className="h-11 w-14 text-center text-xs">No.</TableHead>
-                                    <TableHead scope="col" className="h-11 w-[38%] text-xs">Student</TableHead>
-                                    <TableHead scope="col" className="h-11 text-xs">Contact details</TableHead>
-                                    <TableHead scope="col" className="h-11 w-28 text-xs">Gender</TableHead>
+                                    <TableHead scope="col" className="h-11 w-12 px-3 text-right text-xs">No.</TableHead>
+                                    <TableHead scope="col" className="h-11 px-3 text-xs">Student</TableHead>
+                                    <TableHead scope="col" className="h-11 w-32 px-3 text-xs">ID no.</TableHead>
+                                    <TableHead scope="col" className="h-11 px-3 text-xs">Email</TableHead>
+                                    <TableHead scope="col" className="h-11 w-32 px-3 text-xs">Phone</TableHead>
+                                    <TableHead scope="col" className="h-11 w-20 px-3 text-xs">Gender</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {currentStudents.map((student, index) => (
                                     <TableRow key={student.key} className="transition-colors hover:bg-muted/30">
-                                        <TableCell className="py-4 text-center align-top text-xs tabular-nums text-muted-foreground">
+                                        <TableCell className="px-3 py-2.5 text-right align-baseline tabular-nums text-muted-foreground">
                                             {startIndex + index + 1}
                                         </TableCell>
-                                        <TableCell className="whitespace-normal py-4 align-top">
-                                            <p className="font-medium leading-6 text-foreground [overflow-wrap:anywhere]">
-                                                {student.name}
-                                            </p>
-                                            <p className="mt-1 font-mono text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-                                                ID: {student.id || 'Not provided'}
-                                            </p>
+                                        <TableCell className="whitespace-normal px-3 py-2.5 align-baseline font-medium text-foreground [overflow-wrap:anywhere]">
+                                            {student.name}
                                         </TableCell>
-                                        <TableCell className="whitespace-normal py-3 align-top">
-                                            <ContactDetail icon={Mail} label="Email" value={student.email} href={student.emailHref} />
-                                            <ContactDetail icon={Phone} label="Contact number" value={student.contact} href={student.phoneHref} />
+                                        <TableCell className="truncate px-3 py-2.5 align-baseline font-mono text-xs text-muted-foreground">
+                                            {student.id || 'Not provided'}
                                         </TableCell>
-                                        <TableCell className="whitespace-normal py-4 align-top">
-                                            <Badge variant="secondary" className="max-w-full whitespace-normal rounded-full px-2.5 py-1 text-xs font-normal [overflow-wrap:anywhere]">
-                                                {student.gender || 'Not set'}
-                                            </Badge>
+                                        <TableCell className="px-3 py-2.5 align-baseline">
+                                            <ContactCell value={student.email} href={student.emailHref} />
+                                        </TableCell>
+                                        <TableCell className="px-3 py-2.5 align-baseline tabular-nums">
+                                            <ContactCell value={student.contact} href={student.phoneHref} />
+                                        </TableCell>
+                                        <TableCell className="truncate px-3 py-2.5 align-baseline text-muted-foreground">
+                                            {student.gender || 'Not set'}
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -368,14 +412,15 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                                         <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">
                                             {student.name}
                                         </h3>
-                                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                                            <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                                            <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
                                                 ID: {student.id || 'Not provided'}
                                             </span>
                                             {student.gender && (
-                                                <Badge variant="secondary" className="max-w-full whitespace-normal rounded-full text-xs font-normal [overflow-wrap:anywhere]">
-                                                    {student.gender}
-                                                </Badge>
+                                                <>
+                                                    <span aria-hidden="true">·</span>
+                                                    <span>{student.gender}</span>
+                                                </>
                                             )}
                                         </div>
                                     </div>
@@ -388,32 +433,42 @@ export default function StudentList({ students = [], isLoading = false, nameClas
                         ))}
                     </ul>
 
-                    <div className="flex flex-col items-center justify-between gap-3 border-t px-4 py-3 lg:flex-row">
-                        <p className="text-center text-sm tabular-nums text-muted-foreground lg:text-left">
-                            Showing <span className="font-medium text-foreground">{startIndex + 1}–{endIndex}</span>
-                            {' '}of <span className="font-medium text-foreground">{filteredStudents.length}</span>
-                            {hasSearch ? ' matches' : ' students'}
-                        </p>
+                    {totalPages === 1 ? (
+                        // Everyone fits: no page controls. A search still says how many matched.
+                        hasSearch && (
+                            <p className="border-t px-4 py-3 text-sm tabular-nums text-muted-foreground">
+                                <span className="font-medium text-foreground">{filteredStudents.length}</span>
+                                {' '}of {studentRows.length} students match
+                            </p>
+                        )
+                    ) : (
+                        <div className="flex flex-col items-center justify-between gap-3 border-t px-4 py-3 lg:flex-row">
+                            <p className="text-center text-sm tabular-nums text-muted-foreground lg:text-left">
+                                Showing <span className="font-medium text-foreground">{startIndex + 1}–{endIndex}</span>
+                                {' '}of <span className="font-medium text-foreground">{filteredStudents.length}</span>
+                                {hasSearch ? ' matches' : ' students'}
+                            </p>
 
-                        <nav aria-label="Student pagination" className="flex items-center gap-1.5">
-                            <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="First page" title="First page" disabled={page === 1} onClick={() => setCurrentPage(1)}>
-                                <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
-                            </Button>
-                            <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Previous page" title="Previous page" disabled={page === 1} onClick={() => setCurrentPage(page - 1)}>
-                                <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-                            </Button>
-                            <span className="px-2 text-sm tabular-nums text-muted-foreground">
-                                <span className="font-medium text-foreground">{page}</span> / {totalPages}
-                                <span className="sr-only"> pages</span>
-                            </span>
-                            <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Next page" title="Next page" disabled={page === totalPages} onClick={() => setCurrentPage(page + 1)}>
-                                <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                            </Button>
-                            <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="Last page" title="Last page" disabled={page === totalPages} onClick={() => setCurrentPage(totalPages)}>
-                                <ChevronsRight aria-hidden="true" className="h-4 w-4" />
-                            </Button>
-                        </nav>
-                    </div>
+                            <nav aria-label="Student pagination" className="flex items-center gap-1.5">
+                                <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="First page" title="First page" disabled={page === 1} onClick={() => setCurrentPage(1)}>
+                                    <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
+                                </Button>
+                                <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Previous page" title="Previous page" disabled={page === 1} onClick={() => setCurrentPage(page - 1)}>
+                                    <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                                </Button>
+                                <span className="px-2 text-sm tabular-nums text-muted-foreground">
+                                    <span className="font-medium text-foreground">{page}</span> / {totalPages}
+                                    <span className="sr-only"> pages</span>
+                                </span>
+                                <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Next page" title="Next page" disabled={page === totalPages} onClick={() => setCurrentPage(page + 1)}>
+                                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                                </Button>
+                                <Button type="button" variant="outline" size="icon" className="hidden h-11 w-11 sm:inline-flex" aria-label="Last page" title="Last page" disabled={page === totalPages} onClick={() => setCurrentPage(totalPages)}>
+                                    <ChevronsRight aria-hidden="true" className="h-4 w-4" />
+                                </Button>
+                            </nav>
+                        </div>
+                    )}
                 </>
             )}
         </Card>

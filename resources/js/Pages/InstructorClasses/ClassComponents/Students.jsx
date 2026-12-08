@@ -1,6 +1,5 @@
 import React from 'react';
 import { Mail, Phone, Users } from 'lucide-react';
-import { Badge } from '@/Components/ui/badge';
 import { Card, CardContent } from '@/Components/ui/card';
 import { formatFullName } from '@/Lib/Utils';
 import StudentList from './Students/StudentList';
@@ -71,11 +70,12 @@ function Students({
     const endIndex = startIndex + currentStudents.length;
 
     return (
-        <div className="flex w-full min-w-0 flex-col gap-3">
+        <div className="flex w-full min-w-0 flex-col gap-3 xl:flex-row xl:items-start xl:gap-4">
+            {/* Above the list; a Tools column on its right on wide screens. */}
             {classId && <StudentTools classId={classId} className={nameClass} />}
 
             {/* Desktop table: StudentList owns its existing table behavior. */}
-            <div className="hidden min-w-0 md:block">
+            <div className="hidden min-w-0 md:block xl:flex-1">
                 <StudentList
                     students={students}
                     isLoading={isLoading}
@@ -146,17 +146,15 @@ function Students({
                                                             {formatFullName(student) || 'Unnamed student'}
                                                         </h3>
 
-                                                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                                                            <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                                                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                                                            <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
                                                                 ID: {student.user_id_no || 'Not provided'}
                                                             </span>
                                                             {gender && (
-                                                                <Badge
-                                                                    variant="secondary"
-                                                                    className="max-w-full whitespace-normal rounded-md px-2 py-0.5 text-xs font-normal [overflow-wrap:anywhere]"
-                                                                >
-                                                                    {gender}
-                                                                </Badge>
+                                                                <>
+                                                                    <span aria-hidden="true">·</span>
+                                                                    <span>{gender}</span>
+                                                                </>
                                                             )}
                                                         </div>
                                                     </div>

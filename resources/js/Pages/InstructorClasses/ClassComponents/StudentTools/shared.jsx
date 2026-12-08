@@ -2,10 +2,12 @@ import React from 'react'
 import axios from 'axios'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { Volume2, VolumeX, X } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 import { cn } from '@/Lib/Utils'
+
+import { sounds, useSoundSetting } from './sounds'
 
 const config = { headers: { Accept: 'application/json' }, timeout: 20000 }
 const base = (classId) => `/classes/${encodeURIComponent(classId)}/groups`
@@ -124,10 +126,33 @@ export function FullScreen({ open, onClose, title, description, actions, onEscap
     )
 }
 
+/** Sound on or off, for the picker and the groups alike. */
+export function SoundButton() {
+    const [on, toggle] = useSoundSetting()
+
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={on}
+            title={on ? 'Sound is on' : 'Sound is off'}
+            className={cn(!on && 'text-muted-foreground')}
+            // Turning it on plays a tick, to check the speakers.
+            onClick={() => {
+                if (toggle()) sounds.tick(0.6)
+            }}
+        >
+            {on ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}
+            Sound
+        </Button>
+    )
+}
+
 /**
  * Who the picker or groups draw from: the students here today (Absent and
  * Excused left out; the default) or the whole class. "Here today" needs
- * today's attendance; without it, everyone is included.
+ * today's attendance; without it, everyone is included. The choice only
+ * shows when someone is away; otherwise it's just a note.
  */
 export function WhoToInclude({ id, hereOnly, onChange, absences, students, disabled = false }) {
     const total = students.length
@@ -143,6 +168,12 @@ export function WhoToInclude({ id, hereOnly, onChange, absences, students, disab
         note = `${away} absent or excused left out. Late students are included.`
     } else if (absences.available && !useToday && away > 0) {
         note = `Including the ${away} absent or excused today.`
+    }
+
+    // With nobody away (or no attendance yet) both choices are the same
+    // students, so just say who's in.
+    if (!absences.available || away === 0) {
+        return note ? <p className="text-xs text-muted-foreground">{note}</p> : null
     }
 
     return (

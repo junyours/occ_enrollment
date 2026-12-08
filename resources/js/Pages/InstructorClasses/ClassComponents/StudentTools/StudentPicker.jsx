@@ -5,7 +5,8 @@ import { Button } from '@/Components/ui/button'
 import { cn } from '@/Lib/Utils'
 
 import { byName, drawTimes, pickNext, shuffle, studentKey, studentName } from './groups'
-import { FullScreen, WhoToInclude, prefersReducedMotion } from './shared'
+import { FullScreen, SoundButton, WhoToInclude, prefersReducedMotion } from './shared'
+import { sounds } from './sounds'
 
 // How often the draw updates, and how long the last student left stays lit
 // before the board shows who's left for the next pick.
@@ -136,6 +137,8 @@ export default function StudentPicker({ open, onClose, classId, students, absenc
     function pick(extraSkip = null) {
         if (drawing) return
         stop()
+        // From the click or key press, so the browser lets the draw make sound.
+        sounds.wake()
 
         const skipped = extraSkip === null ? round.skipped : [...round.skipped, extraSkip]
         if (extraSkip !== null) setRound((now) => ({ ...now, skipped }))
@@ -153,6 +156,7 @@ export default function StudentPicker({ open, onClose, classId, students, absenc
 
         const winner = studentKey(chosen)
         const reveal = () => {
+            sounds.win()
             setCurrent(winner)
             setRound((now) => ({ ...now, picked: [...now.picked, winner] }))
         }
@@ -169,6 +173,7 @@ export default function StudentPicker({ open, onClose, classId, students, absenc
 
         setCurrent(null)
         setDraw({ keys: inDraw.map(studentKey), order, out: 0, winner })
+        let heard = 0
 
         timer.current = setInterval(() => {
             const elapsed = performance.now() - started
@@ -176,6 +181,15 @@ export default function StudentPicker({ open, onClose, classId, students, absenc
             while (out < times.length && times[out] <= elapsed) out++
 
             setDraw((now) => (now && now.out !== out ? { ...now, out } : now))
+
+            // A tick as names drop out (a fast rattle at first, slowing down),
+            // a knock once three or fewer are left, and the fanfare for the
+            // last one standing (in reveal). Turning sound off quiets them at once.
+            if (out > heard && out < times.length) {
+                if (inDraw.length - out <= 3) sounds.knock()
+                else sounds.tick(out / times.length)
+            }
+            heard = out
 
             if (out === times.length) {
                 stop()
@@ -263,6 +277,7 @@ export default function StudentPicker({ open, onClose, classId, students, absenc
             onClose={onClose}
             title="Pick a student"
             description="Everyone gets a turn before anyone is picked twice."
+            actions={<SoundButton />}
             onKeyDown={onKeyDown}
             // Start on the stage, not a button, so Space picks.
             onOpenAutoFocus={(event) => {

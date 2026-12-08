@@ -76,6 +76,15 @@ export function groupCount(total, mode, value) {
     return count
 }
 
+/** What a split would make: how many groups, and their smallest and largest size. */
+export function groupSizes(total, mode, value) {
+    const count = groupCount(total, mode, value)
+
+    return count
+        ? { count, smallest: Math.floor(total / count), largest: Math.ceil(total / count) }
+        : { count: 0, smallest: 0, largest: 0 }
+}
+
 /** Split students into groups of near-equal size, names A–Z in each. */
 export function makeGroups(students, { mode = 'count', value = 2 } = {}, random = Math.random) {
     const count = groupCount(students.length, mode, value)
@@ -128,8 +137,9 @@ export function dealPace(count, { longest = 3200, flight = 480 } = {}) {
  * { key, group, at } with at in ms from the start; focus says when each
  * group takes the spotlight.
  *   quick: one name to each group in turn, about three seconds in all.
- *   group: one group at a time. Its card lights up, a beat passes, then its
- *          names arrive one by one; the next group starts after a pause.
+ *   group: one group at a time. Its card lights up while the deck is
+ *          shuffled, then its names arrive one by one; the next group starts
+ *          after a pause. The last group takes what's left, unshuffled.
  *          Many small groups go a little faster, so it stays near half a
  *          minute (longest) where it can.
  * Either way, each group's names arrive in the order given: pass them A to
@@ -140,9 +150,13 @@ export function dealPlan(groups, style = 'quick', { longest = 30000 } = {}) {
         const hands = groups.map((group) => [...(group.members ?? group)])
         const filled = hands.filter((hand) => hand.length)
         const flight = 520
-        const beats = filled.reduce((sum, hand) => sum + 700 + (hand.length - 1) * 380 + 500, 0) - 500
+        // Per group: a second to shuffle the deck, then a name every 380 ms,
+        // and a pause after the last one lands. The last group gets what's
+        // left of the deck, unshuffled, after a shorter beat.
+        const beats = filled.reduce((sum, hand) => sum + 1000 + (hand.length - 1) * 380 + 500, 0) - 500 - (filled.length ? 600 : 0)
         const pace = beats > 0 ? Math.min(1, Math.max(0.5, (longest - filled.length * flight) / beats)) : 1
-        const intro = Math.round(700 * pace)
+        const intro = Math.round(1000 * pace)
+        const lastIntro = Math.round(400 * pace)
         const gap = Math.round(380 * pace)
         const hold = Math.round(500 * pace)
         const steps = []
@@ -153,7 +167,7 @@ export function dealPlan(groups, style = 'quick', { longest = 30000 } = {}) {
             if (!hand.length) return
 
             focus.push({ group: index, at })
-            at += intro
+            at += focus.length === filled.length ? lastIntro : intro
             hand.forEach((key, position) => steps.push({ key, group: index, at: at + position * gap }))
             at += (hand.length - 1) * gap + flight + hold
         })
