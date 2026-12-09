@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Course;
 use Carbon\Carbon;
 use App\Models\SchoolYear;
+use App\Models\Season;
 use App\Models\User;
 use App\Models\UserInformation;
 use Illuminate\Support\Facades\Auth;
@@ -67,6 +68,9 @@ class HandleInertiaRequests extends Middleware
         $user = User::with('information')->find($user->id);
         $userPayload = $this->mapUser($user);
 
+        // The holiday or school season live today for this person, if any.
+        $baseSharedData['season'] = $this->season($user->user_role);
+
         // Base for the rest users and if it's impersonated
         $baseData = [
             ...$baseSharedData,
@@ -109,6 +113,20 @@ class HandleInertiaRequests extends Middleware
                 ...$enrollmentMeta,
             ],
         ];
+    }
+
+    // The live season's look and greeting (Season::sharedFor). A missing
+    // table (before its migration) or any error just means no season.
+    private function season(?string $role): ?array
+    {
+        try {
+            return Season::sharedFor($role);
+        } catch (\Illuminate\Database\QueryException) {
+            return null;
+        } catch (\Throwable $e) {
+            report($e);
+            return null;
+        }
     }
 
     // Function for checking ongoing enrollment

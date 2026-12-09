@@ -31,6 +31,7 @@ const dangerText = 'text-destructive dark:text-red-400'
 import AttendanceMeetingStrip from './AttendancePartials/AttendanceMeetingStrip'
 import AttendanceSummaryCards from './AttendancePartials/AttendanceSummaryCards'
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert'
+import { useNoSeasonBackground } from '@/Components/Season/SeasonArt'
 
 function MeetingCounts({ session }) {
     return <span className="mt-2 grid w-full grid-cols-2 gap-x-3 gap-y-1 text-xs">
@@ -371,6 +372,8 @@ export default function Attendance({ classId, initialPeriod = 'midterm', section
     //     </div>
     // )
 
+    // No season shapes behind the roster: its colours mean present, absent...
+    useNoSeasonBackground()
 
     const [search, setSearch] = useState('')
     const [filter, setFilter] = useState('all')

@@ -28,6 +28,8 @@ import {
     schoolHour,
 } from '@/Pages/InstructorDashboard/dashboardUtils'
 import StudentTodo from './Partials/StudentTodo'
+import SeasonGreeting from '@/Components/Season/SeasonGreeting'
+import { CardSeasonCorner } from '@/Components/Season/SeasonArt'
 
 const ROW_LINK = 'group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
@@ -127,7 +129,7 @@ function MeetingRow({ meeting, isNext }) {
     )
 }
 
-function TodayClasses({ meetings, next, today, className }) {
+function TodayClasses({ meetings, next, today, className, corner }) {
     const nextIndex = meetings.findIndex((meeting) => meeting.state === 'upcoming')
     const ongoing = meetings.some((meeting) => meeting.state === 'ongoing')
     const left = meetings.filter((meeting) => meeting.state === 'upcoming' || meeting.state === 'ongoing').length
@@ -138,6 +140,7 @@ function TodayClasses({ meetings, next, today, className }) {
             title="Today's classes"
             meta={meetings.length > 0 && (left > 0 ? `${plural(left, 'class', 'classes')} left` : 'Done for today')}
             className={className}
+            corner={corner}
         >
             {meetings.length > 0 && (
                 <ul className="divide-y">
@@ -369,14 +372,17 @@ export default function Dashboard({ dashboard }) {
     const today = now.slice(0, 10)
     const semester = semesterLabel(schoolYear)
     const name = firstName ? firstName.trim().split(/\s+/)[0] : ''
+    const displayName = name && `${name.charAt(0).toUpperCase()}${name.slice(1).toLowerCase()}`
     const hasAlerts = absences.length > 0 || (evaluation && evaluation.done < evaluation.total)
 
     return (
         <div className="space-y-6 pb-8">
             <div>
-                <h2 className="text-2xl font-semibold tracking-tight">
-                    {greeting(schoolHour(now))}{name && `, ${name.charAt(0).toUpperCase()}${name.slice(1).toLowerCase()}`}
-                </h2>
+                <SeasonGreeting
+                    className="text-2xl font-semibold tracking-tight"
+                    firstName={displayName}
+                    fallback={`${greeting(schoolHour(now))}${displayName ? `, ${displayName}` : ''}`}
+                />
                 <p className="text-sm text-muted-foreground">
                     {formatDay(today, { weekday: 'long', month: 'long', year: 'numeric' })}
                     {semester && <> · <span className="whitespace-nowrap">{semester}</span></>}
@@ -392,7 +398,7 @@ export default function Dashboard({ dashboard }) {
 
                     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:items-start">
                         <div className="space-y-6">
-                            <TodayClasses meetings={meetings} next={next} today={today} />
+                            <TodayClasses meetings={meetings} next={next} today={today} corner={<CardSeasonCorner />} />
                             <StudentTodo schoolYearId={schoolYear?.id} />
                         </div>
                         <div className="space-y-6">
@@ -406,4 +412,4 @@ export default function Dashboard({ dashboard }) {
     )
 }
 
-Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" children={page} />
+Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" seasonal children={page} />

@@ -9,6 +9,7 @@ import { Skeleton } from '@/Components/ui/skeleton'
 import { cn } from '@/Lib/Utils'
 import { ErrorNotice } from '@/Pages/InstructorClasses/ClassComponents/Classwork/Shared/api'
 import { STATUSES, formatDate } from '@/Pages/InstructorClasses/ClassComponents/AttendancePartials/attendanceUtils'
+import { useNoSeasonBackground } from '@/Components/Season/SeasonArt'
 
 // Number colours for the totals, matching the teacher's summary cards.
 const COUNT_TONE = {
@@ -107,6 +108,8 @@ function Period({ period }) {
  */
 export default function StudentAttendance({ classId }) {
     const { auth } = usePage().props
+    // No season shapes behind the record: its colours mean present, absent...
+    useNoSeasonBackground()
 
     const query = useQuery({
         queryKey: ['attendance', String(auth.user.id), String(classId), 'mine'],

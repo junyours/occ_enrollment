@@ -121,11 +121,11 @@ function NextClass({ item, today }) {
     )
 }
 
-export default function TodayClasses({ meetings, upcoming, today, className }) {
+export default function TodayClasses({ meetings, upcoming, today, className, corner }) {
     const allDone = meetings.length > 0 && meetings.every((meeting) => meeting.state === 'done')
 
     return (
-        <Section id="today" title="Today" meta={meetings.length > 0 && plural(meetings.length, 'class', 'classes')} className={className}>
+        <Section id="today" title="Today" meta={meetings.length > 0 && plural(meetings.length, 'class', 'classes')} className={className} corner={corner}>
             {meetings.length === 0 ? (
                 <p className="px-4 py-6 text-sm text-muted-foreground">No classes today.</p>
             ) : (

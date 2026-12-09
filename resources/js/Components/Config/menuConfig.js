@@ -1,4 +1,5 @@
 import {
+    PartyPopper,
     BookOpen,
     User,
     Presentation,
@@ -167,6 +168,7 @@ export const MENU_CONFIG = {
             items: [
                 { name: "Users", route: "users", icon: UsersIcon },
                 { name: "Maintenance", route: "maintenance-settings", icon: Construction },
+                { name: "Seasons", route: "super-admin.seasons.index", icon: PartyPopper },
                 { name: "Reset Credentials", route: "reset-credentials", icon: KeyRound },
             ],
         },

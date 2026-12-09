@@ -10,6 +10,8 @@ import StudentsToWatch from './Partials/StudentsToWatch'
 import TodayClasses from './Partials/TodayClasses'
 import TodoList from './Partials/TodoList'
 import { formatDay, schoolHour } from './dashboardUtils'
+import SeasonGreeting from '@/Components/Season/SeasonGreeting'
+import { CardSeasonCorner } from '@/Components/Season/SeasonArt'
 
 // Keeps the numbers current while the page stays open: every few minutes,
 // and right away on coming back to the tab after a while.
@@ -93,9 +95,11 @@ export default function Dashboard({ dashboard }) {
     return (
         <div className="space-y-6 pb-8">
             <div>
-                <h2 className="text-2xl font-semibold tracking-tight">
-                    {greeting(schoolHour(now))}{name && `, ${name}`}
-                </h2>
+                <SeasonGreeting
+                    className="text-2xl font-semibold tracking-tight"
+                    firstName={name}
+                    fallback={`${greeting(schoolHour(now))}${name ? `, ${name}` : ''}`}
+                />
                 <p className="text-sm text-muted-foreground">
                     {formatDay(today, { weekday: 'long', month: 'long', year: 'numeric' })}
                     {semester && <> · <span className="whitespace-nowrap">{semester}</span></>}
@@ -118,6 +122,7 @@ export default function Dashboard({ dashboard }) {
                             upcoming={classes.find((item) => item.next)}
                             today={today}
                             className="xl:col-start-1"
+                            corner={<CardSeasonCorner />}
                         />
                         {watch.length > 0 && (
                             <StudentsToWatch
@@ -137,4 +142,4 @@ export default function Dashboard({ dashboard }) {
     )
 }
 
-Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" children={page} />
+Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" seasonal children={page} />

@@ -11,14 +11,19 @@ import NotificationBell from "@/Components/NotificationBell"
 import { NavUser } from "@/Components/nav-user"
 import { PhoneTabBar } from "@/Components/PhoneTabBar"
 import ClassTimerWatcher from "@/Pages/InstructorClasses/ClassComponents/StudentTools/ClassTimerWatcher"
+import { DashboardSeasonBackdrop, DashboardSeasonBand, useSeasonWallpaper } from "@/Components/Season/SeasonArt"
 
 // stickyContent: lets `position: sticky` inside the page stick to the window while scrolling.
 // overflow-auto on <main> makes it the sticky container (and it never scrolls itself), so
 // pages that opt in get overflow-x-clip instead; their wide tables keep their own scroll.
-export default function AuthenticatedLayout({ children, title, headerContent, fullWidth = false, stickyContent = false }) {
+// seasonal: the dashboards, where the live season's band, scene and dashboard background show
+// (other pages get the other-pages background).
+export default function AuthenticatedLayout({ children, title, headerContent, fullWidth = false, stickyContent = false, seasonal = false }) {
     const { impersonating } = usePage().props.auth
     const [loading, setLoading] = useState(false)
     const { auth } = usePage().props
+    // The season's shapes behind the page (its own background image: nothing to stack under it).
+    const wallpaper = useSeasonWallpaper(seasonal)
 
     const stopImpersonate = async () => {
         setLoading(true)
@@ -84,8 +89,14 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                 </header>
 
                 {/* pb: room for the phone tab bar, where there is one (--bottom-bar). */}
-                <main className={`flex-1 p-4 pb-[calc(1rem+var(--bottom-bar,0px))] ${stickyContent ? "overflow-x-clip" : "overflow-auto"}`}>
-                    <div className={fullWidth ? "mx-auto w-full" : "container mx-auto max-w-7xl"}>
+                <main
+                    className={`flex-1 p-4 pb-[calc(1rem+var(--bottom-bar,0px))] ${stickyContent ? "overflow-x-clip" : "overflow-auto"} ${seasonal ? "relative" : ""} ${wallpaper ? "print:!bg-none" : ""}`}
+                    style={wallpaper}
+                >
+                    {seasonal && <DashboardSeasonBackdrop />}
+                    {seasonal && <DashboardSeasonBand />}
+                    {/* relative when seasonal: the page paints over the background. */}
+                    <div className={`${fullWidth ? "mx-auto w-full" : "container mx-auto max-w-7xl"} ${seasonal ? "relative" : ""}`}>
                         <Head title={title} />
 
                         <AttendanceSyncProvider userId={auth.user.id}>

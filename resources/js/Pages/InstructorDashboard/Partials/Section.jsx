@@ -1,16 +1,25 @@
 import { useState } from 'react'
 import { cn } from '@/Lib/Utils'
 
-// A dashboard panel: a heading row, then its rows.
-export default function Section({ id, title, meta, className, children }) {
-    return (
-        <section aria-labelledby={`${id}-heading`} className={cn('overflow-hidden rounded-xl border bg-card text-card-foreground', className)}>
+// A dashboard panel: a heading row, then its rows. corner: something on its
+// top-right corner (the season's picture), outside the panel so it isn't clipped.
+export default function Section({ id, title, meta, className, corner, children }) {
+    const section = (
+        <section aria-labelledby={`${id}-heading`} className={cn('overflow-hidden rounded-xl border bg-card text-card-foreground', !corner && className)}>
             <div className="flex items-baseline justify-between gap-3 border-b px-4 py-3">
                 <h2 id={`${id}-heading`} className="text-sm font-semibold">{title}</h2>
                 {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
             </div>
             {children}
         </section>
+    )
+    if (!corner) return section
+
+    return (
+        <div className={cn('relative', className)}>
+            {section}
+            {corner}
+        </div>
     )
 }
 

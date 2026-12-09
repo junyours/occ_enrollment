@@ -5,6 +5,8 @@ import { LogOut, Moon, Settings } from "lucide-react";
 
 import { cn, formatFullNameFML } from "@/Lib/Utils";
 import { useTheme } from "@/Components/theme-provider";
+import { useSeason } from "@/Components/Season/season";
+import { avatarRingStyle } from "@/Components/Season/SeasonDecor";
 import { Avatar, AvatarFallback } from "@/Components/ui/avatar";
 import { Button } from "@/Components/ui/button";
 import {
@@ -76,6 +78,9 @@ export function NavUser() {
     const user = auth?.user;
     const [menuOpen, setMenuOpen] = useState(false);
     const navigating = useRef(false);
+    // A live season can ring the avatar in its colours.
+    const season = useSeason();
+    const ring = season?.decorations?.avatar ? avatarRingStyle(season.decorations) : undefined;
 
     const handleMenuOpenChange = (nextOpen) => {
         if (nextOpen) navigating.current = false;
@@ -110,7 +115,8 @@ export function NavUser() {
                     size="icon"
                     aria-label={`Account menu for ${displayName}`}
                     title={displayName}
-                    className="size-9 shrink-0 rounded-full p-0 text-sm"
+                    className={cn("size-9 shrink-0 rounded-full p-0 text-sm", ring && "p-[2px] [&>span]:size-full [&>span]:ring-2 [&>span]:ring-background")}
+                    style={ring}
                 >
                     {avatar("size-8")}
                 </Button>

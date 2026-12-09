@@ -5,8 +5,13 @@ import {
 } from "@/Components/ui/sidebar";
 import AppLogo from "./AppLogo";
 import { Link } from "@inertiajs/react";
+import { useSeason } from "@/Components/Season/season";
+import { SeasonLogoBadge } from "@/Components/Season/SeasonDecor";
 
 export function TeamSwitcher() {
+    // A live season's badge on the logo's corner.
+    const season = useSeason();
+
     return (
         <SidebarMenu>
             <SidebarMenuItem>
@@ -16,8 +21,9 @@ export function TeamSwitcher() {
                     className="w-full gap-2 transition-colors duration-200 group-data-[collapsible=icon]:rounded-none group-data-[collapsible=icon]:hover:bg-transparent"
                 >
                     <Link href="/" aria-label="SIS - OCC home">
-                        <div className="flex aspect-square size-8 shrink-0 items-center justify-center text-primary-foreground">
+                        <div className="relative flex aspect-square size-8 shrink-0 items-center justify-center text-primary-foreground">
                             <AppLogo className="h-8 w-8" />
+                            {season && <SeasonLogoBadge decorations={season.decorations} />}
                         </div>
 
                         <div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">

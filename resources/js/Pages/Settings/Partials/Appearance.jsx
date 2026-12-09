@@ -1,9 +1,11 @@
 import React, { useId } from 'react';
-import { Check, Moon, Palette, Sun } from 'lucide-react';
+import { Check, Moon, Palette, PartyPopper, Sun } from 'lucide-react';
 
 import { cn } from '@/Lib/Utils';
 import { COLOR_THEMES, DARK_ACCENTS, DARK_LOOK, THEME_LOOKS, useTheme } from '@/Components/theme-provider';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Switch } from '@/Components/ui/switch';
+import { useSeasonalTouches } from '@/Components/Season/season';
 
 // A small drawing of a page in a theme: its background, a header line, a
 // button in its colour and two lines of text.
@@ -68,6 +70,7 @@ const lookOf = (color, dark) => (dark
  */
 export default function Appearance() {
     const { dark, setDark, color, setColor } = useTheme();
+    const [touches, setTouches] = useSeasonalTouches();
     const id = useId();
 
     return (
@@ -133,6 +136,24 @@ export default function Appearance() {
                         ))}
                     </div>
                 </fieldset>
+
+                <div className="flex items-start justify-between gap-4 border-t pt-6">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <PartyPopper aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <div className="min-w-0 space-y-1">
+                            <label htmlFor={`${id}-touches`} className="text-sm font-semibold">Seasonal touches</label>
+                            <p id={`${id}-touches-hint`} className="text-xs leading-relaxed text-muted-foreground">
+                                Holiday greetings and decorations, like at Christmas, and their snow or confetti.
+                            </p>
+                        </div>
+                    </div>
+                    <Switch
+                        id={`${id}-touches`}
+                        checked={touches}
+                        onCheckedChange={setTouches}
+                        aria-describedby={`${id}-touches-hint`}
+                    />
+                </div>
             </CardContent>
         </Card>
     );
