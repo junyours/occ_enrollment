@@ -8,13 +8,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { convertToAMPM, formatFullName } from '@/Lib/Utils';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { AlertCircle, AlertTriangle, BookOpen, FileDown, MoveRightIcon, Trash, UserMinus } from 'lucide-react';
 import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner';
 import useLogSearch from '../../useLogSearch';
+import DownloadTerms from '../../DownloadTerms';
 
 const TableHeadTemplate = ({ children }) => {
     return (
@@ -62,6 +63,8 @@ const SkeletonLoading = () => {
 
 export default function Index({ component, section }) {
     const [downloading, setDownloading] = useState(false);
+    const [termsOpen, setTermsOpen] = useState(false);
+    const userRole = usePage().props.auth.user.user_role;
 
     const { selectedSchoolYearEntry } = useSchoolYearStore();
 
@@ -199,7 +202,7 @@ export default function Index({ component, section }) {
     const handlePrevPage = () => setCurrentPage(p => Math.max(p - 1, 1));
     const handleNextPage = () => setCurrentPage(p => Math.min(p + 1, totalPages));
 
-    const handleDownloadExcel = async () => {
+    const handleDownloadExcel = async (agreedToTerms = false) => {
         setDownloading(true);
 
         try {
@@ -208,7 +211,8 @@ export default function Index({ component, section }) {
                     component,
                     section
                 }), {
-                schoolYearId: selectedSchoolYearEntry.id
+                schoolYearId: selectedSchoolYearEntry.id,
+                agreedToTerms
             }, {
                 responseType: 'blob',
             }
@@ -240,6 +244,7 @@ export default function Index({ component, section }) {
             // Clean up the DOM and URL object
             link.parentNode.removeChild(link);
             window.URL.revokeObjectURL(url);
+            setTermsOpen(false);
 
         } catch (error) {
             console.error("Error downloading file:", error);
@@ -278,7 +283,7 @@ export default function Index({ component, section }) {
                         </div>
 
                         <Button
-                            onClick={handleDownloadExcel}
+                            onClick={() => userRole === 'nstp_director' ? setTermsOpen(true) : handleDownloadExcel()}
                             disabled={downloading}
                             className="bg-green-600 hover:bg-green-500"
                             variant=""
@@ -286,6 +291,14 @@ export default function Index({ component, section }) {
                             <FileDown />
                             Excel
                         </Button>
+                        <DownloadTerms
+                            open={termsOpen}
+                            onOpenChange={setTermsOpen}
+                            list={`the students of section ${component.toUpperCase()}-${section}`}
+                            includes="names, birthdates, addresses, phone numbers, emails and final grades"
+                            downloading={downloading}
+                            onAgree={() => handleDownloadExcel(true)}
+                        />
                     </div>
                 </CardHeader>
                 <CardContent>

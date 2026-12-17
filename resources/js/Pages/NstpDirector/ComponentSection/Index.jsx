@@ -25,6 +25,7 @@ import {
     ContextMenuTrigger,
 } from "@/Components/ui/context-menu";
 import NstpEnrollment from './NstpEnrollment';
+import DownloadTerms from '../DownloadTerms';
 
 const TableHeadTemplate = ({ children }) => {
     return (
@@ -73,6 +74,7 @@ export default function Index({ component }) {
     const userRole = usePage().props.auth.user.user_role;
 
     const [downloading, setDownloading] = useState(false);
+    const [termsOpen, setTermsOpen] = useState(false);
 
     const submitSectionInfo = async () => {
         if (!editingSectionMaxStudnet.section) return toast.error('Fill in the section name.');
@@ -207,7 +209,7 @@ export default function Index({ component }) {
     }
 
 
-    const handleDownloadExcel = async () => {
+    const handleDownloadExcel = async (agreedToTerms = false) => {
         setDownloading(true);
 
         try {
@@ -215,7 +217,8 @@ export default function Index({ component }) {
                 route('nstp-director.component.component.student-list.download-students', {
                     component,
                 }), {
-                schoolYearId: selectedSchoolYearEntry.id
+                schoolYearId: selectedSchoolYearEntry.id,
+                agreedToTerms
             }, {
                 responseType: 'blob',
             }
@@ -247,6 +250,7 @@ export default function Index({ component }) {
             // Clean up the DOM and URL object
             link.parentNode.removeChild(link);
             window.URL.revokeObjectURL(url);
+            setTermsOpen(false);
 
         } catch (error) {
             console.error("Error downloading file:", error);
@@ -265,7 +269,7 @@ export default function Index({ component }) {
                     <CardTitle className="text-2xl">{component.toUpperCase()} Sections</CardTitle>
 
                     <Button
-                        onClick={handleDownloadExcel}
+                        onClick={() => userRole === 'nstp_director' ? setTermsOpen(true) : handleDownloadExcel()}
                         disabled={downloading}
                         className="bg-green-600 hover:bg-green-500"
                         variant=""
@@ -273,6 +277,14 @@ export default function Index({ component }) {
                         <FileDown />
                         Excel
                     </Button>
+                    <DownloadTerms
+                        open={termsOpen}
+                        onOpenChange={setTermsOpen}
+                        list={`the ${component.toUpperCase()} students`}
+                        includes="names, birthdates, addresses, phone numbers, emails and final grades"
+                        downloading={downloading}
+                        onAgree={() => handleDownloadExcel(true)}
+                    />
                 </CardHeader>
                 <CardContent>
                     {!selectedSchoolYearEntry?.id ? (

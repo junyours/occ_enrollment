@@ -263,6 +263,8 @@ class ComponentController extends Controller
     /** The All Students list as an Excel file: the whole school year, not just the page or search on screen. */
     public function downloadAllStudents(Request $request)
     {
+        $this->requireAgreement($request);
+
         $validated = $request->validate(['schoolYearId' => ['required', 'integer']]);
 
         $schoolYear = SchoolYear::with('semester')->findOrFail($validated['schoolYearId']);
@@ -295,6 +297,7 @@ class ComponentController extends Controller
             $row++;
         }
 
+        $this->addNotice($spreadsheet);
         $this->logDownload('the list of all students', $schoolYear->id, $row - 2);
 
         $writer = new Xlsx($spreadsheet);
@@ -309,12 +312,53 @@ class ComponentController extends Controller
         ]);
     }
 
+    /** The director agrees to the terms before each download of a student list (DownloadTerms.jsx). Evaluators aren't asked. */
+    private function requireAgreement(Request $request): void
+    {
+        if ($request->user()->user_role === 'nstp_director') {
+            $request->validate(['agreedToTerms' => ['accepted']], [
+                'agreedToTerms.accepted' => 'Agree to the terms before downloading the list.',
+            ]);
+        }
+    }
+
+    /** The terms are gone after the click, so the director's files keep the main rules on a second sheet, with whose copy it is. */
+    private function addNotice(Spreadsheet $spreadsheet): void
+    {
+        if (auth()->user()->user_role !== 'nstp_director') {
+            return;
+        }
+
+        // A super admin using the director's account downloads their own copy.
+        $person = User::find(session('impersonator_id')) ?? auth()->user();
+
+        $sheet = $spreadsheet->createSheet()->setTitle('Confidential');
+        $sheet->getTabColor()->setRGB('DC2626');
+        $sheet->getColumnDimension('A')->setWidth(80);
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16);
+
+        $lines = [
+            'Confidential',
+            "Downloaded by {$person->activityLogIdentity()['name']} on " . now()->format('M j, Y') . '.',
+            "Don't share this file or upload it to an AI tool.",
+            "If you got it by mistake, delete it and tell Opol Community College's data protection officer.",
+        ];
+        foreach ($lines as $index => $line) {
+            $sheet->setCellValueExplicit('A' . ($index + 1), $line, DataType::TYPE_STRING);
+        }
+
+        // Styling a sheet makes it the open one: the file still opens on the list.
+        $spreadsheet->setActiveSheetIndex(0);
+    }
+
     private function logDownload(string $what, int|string|null $schoolYearId, int $students): void
     {
         $schoolYear = $this->activity->schoolYear($schoolYearId);
+        $agreed = auth()->user()->user_role === 'nstp_director';
+
         $this->activity->record('nstp_students.downloaded', auth()->user(),
-            "downloaded {$what} for {$schoolYear['label']}",
-            ['school_year' => $schoolYear, 'students' => $students]);
+            "downloaded {$what} for {$schoolYear['label']}" . ($agreed ? ', after agreeing to the terms' : ''),
+            ['school_year' => $schoolYear, 'students' => $students] + ($agreed ? ['agreed_to_terms' => true] : []));
     }
 
     private function allStudentsQuery(int $schoolYearId, string $search = '')
@@ -472,6 +516,8 @@ class ComponentController extends Controller
 
     public function downloadSectionStudents($component, $section, Request $request)
     {
+        $this->requireAgreement($request);
+
         $schoolYear = SchoolYear::where('id', '=', $request->schoolYearId)->with('semester')->first();
 
         // Get component ID
@@ -591,6 +637,7 @@ class ComponentController extends Controller
         }
 
         // Prepare File for Download
+        $this->addNotice($spreadsheet);
         $this->logDownload('the students of section ' . strtoupper($component) . "-{$section}", $schoolYear->id, $students->count());
 
         $filename = $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->semester->semester_name . '_Semester'  . '_' . strtoupper($component) . "_{$section}_Students.xlsx";
@@ -606,6 +653,8 @@ class ComponentController extends Controller
 
     public function downloadStudents($component, Request $request)
     {
+        $this->requireAgreement($request);
+
         $schoolYear = SchoolYear::where('id', '=', $request->schoolYearId)->with('semester')->first();
 
         // Get component ID
@@ -725,6 +774,7 @@ class ComponentController extends Controller
         }
 
         // Prepare File for Download
+        $this->addNotice($spreadsheet);
         $this->logDownload('the ' . strtoupper($component) . ' students', $schoolYear->id, $students->count());
 
         $filename = $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->semester->semester_name . '_Semester' . '_' . strtoupper($component) . "_Students.xlsx";
@@ -1350,6 +1400,8 @@ class ComponentController extends Controller
 
     public function downloadEnrolledStudent(Request $request)
     {
+        $this->requireAgreement($request);
+
         $schoolYear = SchoolYear::where('id', '=', $request->schoolYearId)
             ->with('Semester')
             ->first();
@@ -1423,6 +1475,7 @@ class ComponentController extends Controller
         }
 
         // 5. Stream the response to the browser
+        $this->addNotice($spreadsheet);
         $this->logDownload('the students enrolled in NSTP', $schoolYear->id, $students->count());
 
         $writer = new Xlsx($spreadsheet);
@@ -1439,6 +1492,8 @@ class ComponentController extends Controller
 
     public function downloadNotEnrolledStudent(Request $request)
     {
+        $this->requireAgreement($request);
+
         $schoolYear = SchoolYear::where('id', '=', $request->schoolYearId)
             ->with('Semester')
             ->first();
@@ -1509,6 +1564,7 @@ class ComponentController extends Controller
         }
 
         // 5. Stream the response to the browser
+        $this->addNotice($spreadsheet);
         $this->logDownload('the students not yet enrolled in NSTP', $schoolYear->id, $students->count());
 
         $writer = new Xlsx($spreadsheet);
