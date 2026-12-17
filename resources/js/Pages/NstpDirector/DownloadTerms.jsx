@@ -67,10 +67,10 @@ function Terms({ list, includes, downloading, onAgree }) {
                                 <strong>Keep it off shared computers</strong>, and delete it when you’re done. You can
                                 always download it again.
                             </li>
-                            <li>
+                            {/* <li>
                                 <strong>Tell the data protection officer right away</strong> if the file is lost or seen
                                 by someone else.
-                            </li>
+                            </li> */}
                         </ul>
                         <p>
                             These rules also cover copies, screenshots and printouts. Breaking them can lead to
