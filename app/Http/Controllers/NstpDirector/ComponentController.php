@@ -33,9 +33,11 @@ use Illuminate\Validation\ValidationException;
 use App\Mail\NstpFacultyCredentialsMail;
 use Illuminate\Support\Facades\Log;
 use App\Services\FinalRating;
+use App\Services\NstpActivityLog;
 
 class ComponentController extends Controller
 {
+    public function __construct(private NstpActivityLog $activity) {}
 
     public function viewDashboard()
     {
@@ -227,6 +229,162 @@ class ComponentController extends Controller
             ->withQueryString();
     }
 
+    public function viewAllStudents()
+    {
+        return Inertia::render('NstpDirector/AllStudents/Index');
+    }
+
+    /** Every student enrolled in the school year, whether or not they take NSTP. */
+    public function getAllStudents(Request $request)
+    {
+        $validated = $request->validate([
+            'schoolYearId' => ['required', 'integer'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        return $this->allStudentsQuery((int) $validated['schoolYearId'], trim($validated['search'] ?? ''))
+            ->paginate(10)
+            ->through(function ($student) {
+                $student->middle_name = $this->realMiddleName($student->middle_name);
+
+                return $student;
+            });
+    }
+
+    /** Some records hold "-", "N/A" or the word "NULL" for no middle name: those count as none. */
+    private function realMiddleName(?string $middleName): ?string
+    {
+        $middleName = trim((string) $middleName);
+        $placeholder = !preg_match('/\p{L}/u', $middleName) || in_array(strtolower($middleName), ['null', 'n/a'], true);
+
+        return $placeholder ? null : $middleName;
+    }
+
+    /** The All Students list as an Excel file: the whole school year, not just the page or search on screen. */
+    public function downloadAllStudents(Request $request)
+    {
+        $validated = $request->validate(['schoolYearId' => ['required', 'integer']]);
+
+        $schoolYear = SchoolYear::with('semester')->findOrFail($validated['schoolYearId']);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $sheet->fromArray(['Student ID', 'Last Name', 'First Name', 'Middle Name', 'Course', 'Date Enrolled'], null, 'A1');
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+
+        foreach (['A' => 20, 'B' => 25, 'C' => 25, 'D' => 25, 'E' => 20, 'F' => 20] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+
+        $row = 2;
+        foreach ($this->allStudentsQuery($schoolYear->id)->get() as $student) {
+            $cells = [
+                'A' => $student->user_id_no,
+                'B' => $student->last_name,
+                'C' => $student->first_name,
+                'D' => $this->realMiddleName($student->middle_name),
+                'E' => "{$student->course}-{$student->year_level_id}{$student->course_section}",
+                'F' => $student->date_enrolled ? date('M j, Y', strtotime($student->date_enrolled)) : '',
+            ];
+
+            // As text, so Excel doesn't turn an ID number into a date or a number.
+            foreach ($cells as $column => $value) {
+                $sheet->setCellValueExplicit($column . $row, (string) $value, DataType::TYPE_STRING);
+            }
+            $row++;
+        }
+
+        $this->logDownload('the list of all students', $schoolYear->id, $row - 2);
+
+        $writer = new Xlsx($spreadsheet);
+        $fileName = "All Students_{$schoolYear->start_year}-{$schoolYear->end_year}_{$schoolYear->semester->semester_name}_Semester.xlsx";
+
+        return new StreamedResponse(function () use ($writer) {
+            $writer->save('php://output');
+        }, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    private function logDownload(string $what, int|string|null $schoolYearId, int $students): void
+    {
+        $schoolYear = $this->activity->schoolYear($schoolYearId);
+        $this->activity->record('nstp_students.downloaded', auth()->user(),
+            "downloaded {$what} for {$schoolYear['label']}",
+            ['school_year' => $schoolYear, 'students' => $students]);
+    }
+
+    private function allStudentsQuery(int $schoolYearId, string $search = '')
+    {
+        return EnrolledStudent::join('year_section', 'year_section.id', '=', 'enrolled_students.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
+            ->join('users', 'users.id', '=', 'enrolled_students.student_id')
+            ->join('user_information', 'user_information.user_id', '=', 'users.id')
+            ->where('year_section.school_year_id', $schoolYearId)
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('users.user_id_no', 'like', "%{$search}%")
+                        ->orWhere('user_information.first_name', 'like', "%{$search}%")
+                        ->orWhere('user_information.last_name', 'like', "%{$search}%")
+                        ->orWhereRaw("CONCAT(user_information.first_name, ' ', user_information.last_name) LIKE ?", ["%{$search}%"])
+                        ->orWhereRaw("CONCAT(user_information.last_name, ', ', user_information.first_name) LIKE ?", ["%{$search}%"]);
+                });
+            })
+            ->select(
+                'enrolled_students.id',
+                'users.user_id_no',
+                'user_information.first_name',
+                'user_information.middle_name',
+                'user_information.last_name',
+                'course_name_abbreviation as course',
+                'year_section.section as course_section',
+                'year_level_id',
+                'enrolled_students.date_enrolled',
+            )
+            ->orderBy('user_information.last_name')
+            ->orderBy('user_information.first_name')
+            ->orderBy('enrolled_students.id');
+    }
+
+    public function getStudentSchedule(int $enrolledStudentId)
+    {
+        $student = EnrolledStudent::findOrFail($enrolledStudentId)->Student;
+
+        if ($student) {
+            $this->activity->record('nstp_students.schedule_viewed', $student,
+                "viewed the schedule of {$this->activity->person($student)}", ['enrolled_student_id' => $enrolledStudentId]);
+        }
+
+        return response()->json($this->studentClasses($enrolledStudentId));
+    }
+
+    /** A search the director made in a list that is filtered in the browser. */
+    public function logSearch(Request $request)
+    {
+        $validated = $request->validate([
+            'list' => ['required', Rule::in(['dashboard-sections', 'section-students', 'submitted-grades'])],
+            'component' => ['required_if:list,section-students', 'string', 'max:50'],
+            'section' => ['required_if:list,section-students', 'string', 'max:50'],
+            'search' => ['required', 'string', 'max:255'],
+            'total' => ['required', 'integer', 'min:0'],
+            'shown' => ['present', 'array', 'max:10'],
+            'shown.*' => ['string', 'max:255'],
+        ]);
+
+        [$list, $things] = match ($validated['list']) {
+            'dashboard-sections' => ['the sections on the dashboard', 'sections'],
+            'section-students' => ['the students of section ' . strtoupper($validated['component']) . "-{$validated['section']}", 'people'],
+            'submitted-grades' => ['the faculty in submitted grades', 'people'],
+        };
+
+        $this->activity->search($list, $validated['search'], (int) $validated['total'], $validated['shown'], $things);
+
+        return response()->noContent();
+    }
+
     public function viewSections($component)
     {
         return Inertia::render('NstpDirector/ComponentSection/Index', [
@@ -276,6 +434,10 @@ class ComponentController extends Controller
             'start_time' => 'TBA',
             'end_time' => 'TBA',
         ]);
+
+        $properties = $this->activity->sectionProperties($nstpSection);
+        $this->activity->record('nstp_sections.created', $nstpSection,
+            "added section {$properties['section']} for {$properties['school_year']['label']}", $properties);
     }
 
     public function viewSectionStudents($component, $section)
@@ -429,6 +591,8 @@ class ComponentController extends Controller
         }
 
         // Prepare File for Download
+        $this->logDownload('the students of section ' . strtoupper($component) . "-{$section}", $schoolYear->id, $students->count());
+
         $filename = $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->semester->semester_name . '_Semester'  . '_' . strtoupper($component) . "_{$section}_Students.xlsx";
         $tempPath = tempnam(sys_get_temp_dir(), 'students_');
 
@@ -561,6 +725,8 @@ class ComponentController extends Controller
         }
 
         // Prepare File for Download
+        $this->logDownload('the ' . strtoupper($component) . ' students', $schoolYear->id, $students->count());
+
         $filename = $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->semester->semester_name . '_Semester' . '_' . strtoupper($component) . "_Students.xlsx";
         $tempPath = tempnam(sys_get_temp_dir(), 'students_');
 
@@ -582,11 +748,16 @@ class ComponentController extends Controller
         $section = NstpSection::find($request->id);
 
         if ($section) {
+            $properties = $this->activity->sectionProperties($section) + ['students' => $section->students()->count()];
+
             // Delete related schedules first
             NstpSectionSchedule::where('nstp_section_id', $section->id)->delete();
 
             // Delete the section
             $section->delete();
+
+            $this->activity->record('nstp_sections.deleted', $section,
+                "deleted section {$properties['section']} of {$properties['school_year']['label']}", $properties);
         }
     }
 
@@ -596,7 +767,14 @@ class ComponentController extends Controller
             'id' => 'required|integer',
         ]);
 
-        StudentSubjectNstpSchedule::where('id', $request->id)->delete();
+        $placement = StudentSubjectNstpSchedule::find($request->id);
+        [$student, $section] = $this->activity->placement($placement);
+
+        if ($placement?->delete()) {
+            $this->activity->record('nstp_students.removed', $student ?? $placement,
+                "removed {$this->activity->person($student)} from section {$this->activity->section($section)}",
+                $section ? $this->activity->sectionProperties($section) : []);
+        }
     }
 
     public function moveStudent(Request $request)
@@ -606,18 +784,42 @@ class ComponentController extends Controller
             'nstpSectionSchedId' => 'required|integer',
         ]);
 
-        StudentSubjectNstpSchedule::where('id', $request->studentSubejctNstpSchedId)->update([
-            'nstp_section_schedule_id' => $request->nstpSectionSchedId
-        ]);
+        $placement = StudentSubjectNstpSchedule::find($request->studentSubejctNstpSchedId);
+        if (!$placement) {
+            return;
+        }
+
+        [$student, $from] = $this->activity->placement($placement);
+        $placement->update(['nstp_section_schedule_id' => $request->nstpSectionSchedId]);
+
+        if ($placement->wasChanged('nstp_section_schedule_id')) {
+            [, $to] = $this->activity->placement($placement);
+            $this->activity->record('nstp_students.moved', $student ?? $placement,
+                "moved {$this->activity->person($student)} from section {$this->activity->section($from)} to {$this->activity->section($to)}",
+                [
+                    'from' => $from ? $this->activity->sectionProperties($from) : null,
+                    'to' => $to ? $this->activity->sectionProperties($to) : null,
+                ]);
+        }
     }
 
     public function changeSectionInfo(Request $request)
     {
-        NstpSection::findOrFail($request->nstpSectionId)
-            ->update([
-                'max_students' => $request->maxStudent,
-                'section' => $request->section
-            ]);
+        $section = NstpSection::findOrFail($request->nstpSectionId);
+        $before = $section->only('section', 'max_students');
+        $label = $this->activity->section($section);
+
+        $section->update([
+            'max_students' => $request->maxStudent,
+            'section' => $request->section
+        ]);
+
+        $changes = $this->activity->changes($before, $section->only('section', 'max_students'));
+        if ($changes) {
+            $this->activity->record('nstp_sections.updated', $section,
+                "changed section {$label}: {$this->activity->describe($changes)}",
+                $this->activity->sectionProperties($section) + ['changes' => $changes]);
+        }
     }
 
     public function getAllRooms()
@@ -662,6 +864,8 @@ class ComponentController extends Controller
             return response()->json(['message' => 'Class not found'], 404);
         }
 
+        $before = $this->activity->schedule($class);
+
         // Update the record
         $class->update([
             'day' => $request->day,
@@ -670,6 +874,14 @@ class ComponentController extends Controller
             'room_id' => $request->room_id,
             'faculty_id' => $request->faculty_id,
         ]);
+
+        $changes = $this->activity->changes($before, $this->activity->schedule($class));
+        $section = $class->NstpSection;
+        if ($changes) {
+            $this->activity->record('nstp_sections.schedule_updated', $section ?? $class,
+                "changed the schedule of section {$this->activity->section($section)}: {$this->activity->describe($changes)}",
+                ($section ? $this->activity->sectionProperties($section) : []) + ['changes' => $changes]);
+        }
     }
 
     public function getRoomSchedules(Request $request)
@@ -1022,7 +1234,25 @@ class ComponentController extends Controller
             ], 403);
         }
 
-        $classes = YearSectionSubjects::where('enrolled_students_id', $enrolledStudent->id)
+        $classes = $this->studentClasses($enrolledStudent->id);
+
+        $hasNstp = collect($classes)->contains('type', 'nstp');
+
+        if (!$hasNstp) {
+            return response()->json(['message' => $studentInfo->first_name . ' ' . $studentInfo->middle_name . ' ' . $studentInfo->last_name . ' has no NSTP subject.'], 400);
+        }
+
+        return response()->json([
+            'message' => 'success',
+            'studentInfo' => $studentInfo,
+            'classes' => $classes
+        ]);
+    }
+
+    /** The student's classes and their schedules. NSTP uses the schedule of the student's NSTP section, once they have one. */
+    private function studentClasses(int $enrolledStudentId)
+    {
+        return YearSectionSubjects::where('enrolled_students_id', $enrolledStudentId)
             ->join('student_subjects', 'year_section_subjects.id', '=', 'student_subjects.year_section_subjects_id')
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
             ->leftJoin('rooms', 'rooms.id', '=', 'year_section_subjects.room_id')
@@ -1041,6 +1271,7 @@ class ComponentController extends Controller
                         nstp_schedule.id as nstp_student_schedule_id,
                         enrolled_students_id,
                         student_subjects.id as student_subject_id,
+                        student_subjects.dropped,
                         year_section_subjects.id,
                         descriptive_title,
                         subjects.type,
@@ -1102,26 +1333,19 @@ class ComponentController extends Controller
                 )->leftJoin('rooms', 'rooms.id', '=', 'subject_secondary_schedule.room_id');
             }])
             ->get();
-
-        $hasNstp = collect($classes)->contains('type', 'nstp');
-
-        if (!$hasNstp) {
-            return response()->json(['message' => $studentInfo->first_name . ' ' . $studentInfo->middle_name . ' ' . $studentInfo->last_name . ' has no NSTP subject.'], 400);
-        }
-
-        return response()->json([
-            'message' => 'success',
-            'studentInfo' => $studentInfo,
-            'classes' => $classes
-        ]);
     }
 
     public function enrollStudent(Request $request)
     {
-        StudentSubjectNstpSchedule::create([
+        $placement = StudentSubjectNstpSchedule::create([
             'nstp_section_schedule_id' => $request->nstpSectionScheduleId,
             'student_subject_id' => $request->studentNstpSubjectId,
         ]);
+
+        [$student, $section] = $this->activity->placement($placement);
+        $this->activity->record('nstp_students.enrolled', $student ?? $placement,
+            "enrolled {$this->activity->person($student)} in section {$this->activity->section($section)}",
+            $section ? $this->activity->sectionProperties($section) : []);
     }
 
     public function downloadEnrolledStudent(Request $request)
@@ -1199,6 +1423,8 @@ class ComponentController extends Controller
         }
 
         // 5. Stream the response to the browser
+        $this->logDownload('the students enrolled in NSTP', $schoolYear->id, $students->count());
+
         $writer = new Xlsx($spreadsheet);
         $fileName = 'NSTP - Enrolled Students_' . $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->Semester->semester_name . '_Semester-' . now() . '.xlsx';
 
@@ -1283,6 +1509,8 @@ class ComponentController extends Controller
         }
 
         // 5. Stream the response to the browser
+        $this->logDownload('the students not yet enrolled in NSTP', $schoolYear->id, $students->count());
+
         $writer = new Xlsx($spreadsheet);
         $fileName = 'NSTP - Not Enrolled Students_' . $schoolYear->start_year . '-' . $schoolYear->end_year . '_' . $schoolYear->Semester->semester_name . '_Semester-' . now() . '.xlsx';
 
@@ -1377,7 +1605,11 @@ class ComponentController extends Controller
     {
         $this->authorizeNstpFacultyManagement($request);
 
-        return response()->json(['faculty' => $this->nstpFacultyDetails($id)])
+        $faculty = $this->nstpFacultyDetails($id);
+        $user = User::find($id);
+        $this->activity->record('nstp_faculty.viewed', $user, "opened the faculty record of {$this->activity->person($user)}");
+
+        return response()->json(['faculty' => $faculty])
             ->header('Cache-Control', 'no-store');
     }
 
@@ -1455,6 +1687,9 @@ class ComponentController extends Controller
 
         // Send only after the account, profile, and address have committed.
         $faculty = $this->nstpFacultyDetails($userId);
+        $user = User::find($userId);
+        $this->activity->record('nstp_faculty.created', $user, "added NSTP faculty {$this->activity->person($user)}",
+            ['email' => $validated['email_address']]);
         $emailSent = false;
 
         try {
@@ -1493,6 +1728,7 @@ class ComponentController extends Controller
     {
         $this->authorizeNstpFacultyManagement($request);
         $identity = $request->validate(['id' => ['required', 'integer', 'min:1']]);
+        $before = (array) $this->nstpFacultyDetails((int) $identity['id']);
 
         try {
             $userId = DB::transaction(function () use ($request, $identity) {
@@ -1537,9 +1773,23 @@ class ComponentController extends Controller
             $this->rethrowNstpFacultyDatabaseError($exception);
         }
 
+        $faculty = $this->nstpFacultyDetails($userId);
+        $changes = $this->activity->changes($before, (array) $faculty);
+        if ($changes) {
+            $user = User::find($userId);
+            $fields = str_replace('_', ' ', implode(', ', array_keys($changes)));
+            $this->activity->record('nstp_faculty.updated', $user,
+                "changed the record of NSTP faculty {$this->activity->person($user)}: {$fields}",
+                [
+                    // Personal details, such as the address and birthday, are named but not copied into the log.
+                    'changed_fields' => array_keys($changes),
+                    'changes' => array_intersect_key($changes, array_flip(['first_name', 'middle_name', 'last_name', 'email'])),
+                ]);
+        }
+
         return response()->json([
             'success' => 'NSTP faculty updated successfully.',
-            'faculty' => $this->nstpFacultyDetails($userId),
+            'faculty' => $faculty,
         ]);
     }
 
@@ -1560,6 +1810,10 @@ class ComponentController extends Controller
             ]);
         }, 3);
 
+        $user = User::find($validated['id']);
+        $this->activity->record('nstp_faculty.password_changed', $user,
+            "changed the password of NSTP faculty {$this->activity->person($user)}");
+
         return response()->json(['success' => 'Password changed successfully.']);
     }
 
@@ -1578,6 +1832,10 @@ class ComponentController extends Controller
                 'updated_at' => now(),
             ]);
         }, 3);
+
+        $user = User::find($validated['id']);
+        $status = $validated['value'] ? 'activated' : 'deactivated';
+        $this->activity->record("nstp_faculty.{$status}", $user, "{$status} NSTP faculty {$this->activity->person($user)}");
 
         return response()->json([
             'success' => 'Faculty status updated.',
@@ -1820,6 +2078,10 @@ class ComponentController extends Controller
             'email_address' => $validated['email']
         ]);
 
+        $this->activity->record('nstp_evaluators.created', $user,
+            "added NSTP evaluator {$this->activity->person($user)}",
+            ['user_role' => $validated['user_role'], 'email' => $validated['email']]);
+
         Mail::to($validated['email'])->send(new EvaluatorCredentialsMail($userIdNo, $password, $validated));
 
         return response()->json([
@@ -1850,6 +2112,9 @@ class ComponentController extends Controller
         }
 
         $user = User::findOrFail($evaluatorId);
+        $fields = ['first_name', 'last_name', 'email', 'user_role'];
+        $before = $user->only('email', 'user_role')
+            + (UserInformation::where('user_id', $evaluatorId)->first()?->only('first_name', 'last_name') ?? []);
         $user->update([
             'user_role' => $validated['user_role'],
             'email' => $validated['email'],
@@ -1860,6 +2125,13 @@ class ComponentController extends Controller
             'last_name' => $validated['last_name'],
             'email_address' => $validated['email'],
         ]);
+
+        $changes = $this->activity->changes($before, array_intersect_key($validated, array_flip($fields)));
+        if ($changes) {
+            $this->activity->record('nstp_evaluators.updated', $user,
+                "changed NSTP evaluator {$this->activity->person($user)}: {$this->activity->describe($changes)}",
+                ['changes' => $changes]);
+        }
     }
 
     private function generateRandomPassword()
@@ -1891,6 +2163,9 @@ class ComponentController extends Controller
         $user->active = !$user->active;
         $user->save();
 
+        $status = $user->active ? 'activated' : 'deactivated';
+        $this->activity->record("nstp_evaluators.{$status}", $user, "{$status} the account of {$this->activity->person($user)}");
+
         return response()->json(['message' => 'Success']);
     }
 
@@ -1905,10 +2180,17 @@ class ComponentController extends Controller
             return response()->json(['message' => 'Serial number already exists'], 422);
         }
 
-        User::where('id', '=', $request->id)
-            ->update([
-                'serial_number' => $request->serialNumber,
-            ]);
+        $student = User::find($request->id);
+        $before = ['serial_number' => $student?->serial_number];
+        $student?->update(['serial_number' => $request->serialNumber]);
+
+        $changes = $this->activity->changes($before, ['serial_number' => $student?->serial_number]);
+        if ($changes) {
+            $this->activity->record('serial_numbers.updated', $student,
+                "changed the serial number of {$this->activity->person($student)} from "
+                    . ($before['serial_number'] ?: 'none') . ' to ' . ($student->serial_number ?: 'none'),
+                ['changes' => $changes]);
+        }
 
         return response()->json(['message' => 'User ID number updated successfully']);
     }
@@ -1921,6 +2203,7 @@ class ComponentController extends Controller
 
         $students = $request->input('students', []);
         $errors = [];
+        $changed = [];
 
         // 1. Gather all identifiers for fast batch querying
         $studentIds = collect($students)->pluck('Student ID')->filter()->toArray();
@@ -2009,8 +2292,13 @@ class ComponentController extends Controller
                 }
 
                 // 5. Stage user update
+                $oldSerial = $user->serial_number;
                 $user->serial_number = $serialNum;
                 $user->save();
+
+                if ((string) $oldSerial !== (string) $serialNum) {
+                    $changed[] = ['student' => $user->user_id_no, 'from' => $oldSerial, 'to' => $serialNum];
+                }
             }
 
             // 6. Abort transaction if ANY errors exist
@@ -2023,6 +2311,9 @@ class ComponentController extends Controller
             }
 
             // 7. Success
+            $this->activity->record('serial_numbers.uploaded', $request->user(),
+                'uploaded serial numbers for ' . count($students) . ' students, changing ' . count($changed),
+                ['rows' => count($students), 'changes' => $changed]);
             DB::commit();
             return response()->json(['message' => 'Successfully uploaded serial numbers.']);
         } catch (\Exception $e) {
@@ -2058,6 +2349,9 @@ class ComponentController extends Controller
             $evaluator->update([
                 'password' => Hash::make($request->password),
             ]);
+
+            $this->activity->record('nstp_evaluators.password_changed', $evaluator,
+                "changed the password of {$this->activity->person($evaluator)}");
 
             return response()->json([
                 'success' => 'Password changed successfully',

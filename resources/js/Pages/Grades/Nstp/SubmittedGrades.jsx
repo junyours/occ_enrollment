@@ -10,6 +10,7 @@ import React, { useState } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import { formatName } from '@/Lib/InfoUtils';
 import { Button } from '@/Components/ui/button';
+import useLogSearch from '@/Pages/NstpDirector/useLogSearch';
 
 export default function SubmittedGrades() {
     const { selectedSchoolYearEntry } = useSchoolYearStore();
@@ -36,6 +37,12 @@ export default function SubmittedGrades() {
             faculty.name?.toLowerCase().includes(term)
         );
     });
+
+    useLogSearch(
+        { list: 'submitted-grades' },
+        search,
+        filteredFacultyList.map(faculty => `${faculty.first_name} ${faculty.last_name} (${faculty.user_id_no})`)
+    );
 
     return (
         <div className="space-y-4">

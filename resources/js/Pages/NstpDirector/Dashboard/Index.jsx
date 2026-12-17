@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import axios from 'axios'
+import useLogSearch from '../useLogSearch'
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card'
 import { Badge } from '@/Components/ui/badge'
@@ -74,6 +75,12 @@ export default function Index() {
 
         return { sections: filteredSections, gender: filteredGender };
     }, [data, selectedComponent, searchTerm]);
+
+    useLogSearch(
+        { list: 'dashboard-sections' },
+        searchTerm,
+        filteredStats.sections.map(s => `${s.component_name.toUpperCase()}-${s.section}`)
+    );
 
 
     if (isLoading || !data) return <DashboardSkeleton />;

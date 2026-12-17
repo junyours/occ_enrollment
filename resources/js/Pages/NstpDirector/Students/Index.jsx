@@ -1,4 +1,4 @@
-import { Button } from '@/Components/ui/button'
+import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card'
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
@@ -14,14 +14,10 @@ import { DownloadButton } from './DownloadButton'
 import { Skeleton } from '@/Components/ui/skeleton'
 import SearchBar from '@/Components/ui/SearchBar'
 import PaginationPages from '@/Components/ui/PaginationPages'
-import StudentCor from './StudentCor'
 
 export default function Index({ tab, search }) {
 
     const { selectedSchoolYearEntry } = useSchoolYearStore();
-
-    const [selectedStudentId, setSelectedStudentId] = useState(null);
-    const [open, setOpen] = useState(false);
 
     const getDashboardData = async () => {
         const res = await axios.post('', {
@@ -167,9 +163,6 @@ export default function Index({ tab, search }) {
                                                     <TableCell className="text-right">
                                                         {formatDate(student.enrolled_date)}
                                                     </TableCell>
-                                                    <TableCell className="text-right">
-                                                        <Button onClick={() =>{ setSelectedStudentId(student.enrlled_student_id); setOpen(true)}}>COR</Button>
-                                                    </TableCell>
                                                 </TableRow>
                                             ));
                                         })()}
@@ -214,9 +207,6 @@ export default function Index({ tab, search }) {
                                                         {student.course_section}
                                                     </TableCell>
                                                     <TableCell className="text-right">{student.contact_number ?? "-"}</TableCell>
-                                                    <TableCell className="text-right">
-                                                        <Button onClick={() => { setSelectedStudentId(student.enrlled_student_id); setOpen(true) }}>COR</Button>
-                                                    </TableCell>
                                                 </TableRow>
                                             ));
                                         })()}
@@ -231,7 +221,6 @@ export default function Index({ tab, search }) {
                     <PaginationPages data={data} />
                 </CardFooter>
             </Card>
-            <StudentCor open={open} setOpen={setOpen} id={selectedStudentId} />
         </div>
 
     )

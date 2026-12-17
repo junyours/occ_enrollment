@@ -14,6 +14,7 @@ import axios from 'axios';
 import { AlertCircle, AlertTriangle, BookOpen, FileDown, MoveRightIcon, Trash, UserMinus } from 'lucide-react';
 import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner';
+import useLogSearch from '../../useLogSearch';
 
 const TableHeadTemplate = ({ children }) => {
     return (
@@ -184,6 +185,12 @@ export default function Index({ component, section }) {
             return fullName.includes(term) || idNo.includes(term) || sectionName.includes(term);
         });
     }, [data, search]);
+
+    useLogSearch(
+        { list: 'section-students', component, section },
+        search,
+        filteredData.map(student => `${student.first_name} ${student.last_name} (${student.user_id_no})`)
+    );
 
     // Pagination
     const totalPages = Math.ceil(filteredData.length / ITEMS_PER_PAGE);

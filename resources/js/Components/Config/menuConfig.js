@@ -331,6 +331,7 @@ export const MENU_CONFIG = {
             items: [
                 { name: "Dashboard", route: "nstp-director.dashboard", icon: Presentation },
                 { name: "Students", route: "nstp-director.students", icon: Users },
+                { name: "All Students", route: "nstp-director.all-students", icon: PiStudent },
             ],
         },
         {

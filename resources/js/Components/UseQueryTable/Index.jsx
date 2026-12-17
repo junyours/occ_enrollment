@@ -15,7 +15,9 @@ export default function UseQueryTable({
     columns,
     limit = 10,
     searchPlaceholder = "Search...",
-    tableName = ''
+    tableName = '',
+    // Buttons shown beside the search box.
+    actions = null
 }) {
     const [searchInput, setSearchInput] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
@@ -85,18 +87,21 @@ export default function UseQueryTable({
 
     return (
         <div className="w-full space-y-4">
-            <div className="flex items-center justify-between w-full">
+            <div className={`flex items-center justify-between w-full ${actions ? 'flex-wrap gap-3' : ''}`}>
                 <div>
                     {tableName && <h2 className="text-xl font-semibold">{tableName}</h2>}
                 </div>
-                <div className="max-w-sm w-96">
-                    <SearchBar
-                        placeholder={searchPlaceholder}
-                        value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                        onSearch={handleSearch}
-                        onClear={handleClear}
-                    />
+                <div className={actions ? 'flex min-w-0 flex-wrap items-center gap-2' : 'contents'}>
+                    {actions}
+                    <div className="max-w-sm w-96">
+                        <SearchBar
+                            placeholder={searchPlaceholder}
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            onSearch={handleSearch}
+                            onClear={handleClear}
+                        />
+                    </div>
                 </div>
             </div>
 

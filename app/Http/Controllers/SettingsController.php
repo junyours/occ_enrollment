@@ -9,6 +9,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use App\Models\User;
+use App\Services\OwnActivity;
 
 class SettingsController extends Controller
 {
@@ -37,6 +38,12 @@ class SettingsController extends Controller
         return Inertia::render('Settings/Index', [
             'user' => $user
         ]);
+    }
+
+    public function activity(Request $request, OwnActivity $activity)
+    {
+        return response()->json($activity->list($request->user(), $request->boolean('security')))
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function updatePassword(Request $request)

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Head } from '@inertiajs/react';
-import { ChevronRight, KeyRound, Mail, Palette, UserCircle } from 'lucide-react';
+import { ChevronRight, History, KeyRound, Mail, Palette, UserCircle } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import ProfileInformation from './Partials/ProfileInformation';
 import ChangePassword from './Partials/ChangePassword';
 import ChangeEmail from './Partials/ChangeEmail';
 import Appearance from './Partials/Appearance';
+import Activity from './Partials/Activity';
 
 const tabs = [
     {
@@ -37,6 +38,13 @@ const tabs = [
         description: 'Dark mode & colour theme',
         icon: Palette,
     },
+    {
+        value: 'activity',
+        label: 'Activity',
+        title: 'Activity',
+        description: 'Your sign-ins & changes',
+        icon: History,
+    },
 ];
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -57,6 +65,8 @@ export default function Index({ user = {} }) {
         setActiveTab(value);
         // Replaced, not added: Back still leaves Settings. Inertia's state is kept.
         window.history.replaceState(window.history.state, '', `#${value}`);
+        // The tabs stay in view while scrolling, so start the next one from its top.
+        window.scrollTo({ top: 0 });
     };
 
     // A link or typed address with another #tab.
@@ -92,7 +102,7 @@ export default function Index({ user = {} }) {
     };
 
     return (
-        <div className="mx-auto w-full max-w-6xl space-y-6 py-6 sm:py-10">
+        <div className="mx-auto w-full max-w-6xl space-y-6 pb-6 sm:pb-10 lg:pt-10">
             {/* <Head title="Profile Settings" /> */}
 
             {/* <header className="space-y-1 border-b pb-6">
@@ -108,11 +118,12 @@ export default function Index({ user = {} }) {
                 orientation={desktop ? 'vertical' : 'horizontal'}
                 className="flex w-full min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:gap-8"
             >
-                {/* Nav: segmented control on mobile, sticky card on desktop */}
-                <aside className="w-full shrink-0 lg:sticky lg:top-6 lg:w-72">
+                {/* Nav: segmented control on mobile, card on desktop. Sticks where it starts, so it
+                    never moves: right under the app's top bar (h-14), or on desktop in line with the card (pt-10 + main's p-4). */}
+                <aside className="sticky top-14 z-30 -mx-4 -mb-2 -mt-4 shrink-0 bg-background/95 px-4 py-2 backdrop-blur-sm lg:top-28 lg:z-auto lg:m-0 lg:w-72 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
                     <TabsList
                         aria-label="Settings"
-                        className="grid h-auto w-full grid-cols-4 gap-1 rounded-xl bg-muted/50 p-1 lg:grid-cols-1 lg:gap-1.5 lg:rounded-2xl lg:border lg:bg-card lg:p-2"
+                        className="grid h-auto w-full grid-cols-5 gap-1 rounded-xl bg-muted/50 p-1 lg:grid-cols-1 lg:gap-1.5 lg:rounded-2xl lg:border lg:bg-card lg:p-2"
                     >
                         {tabs.map(({ value, label, title, description, icon: Icon }) => (
                             <TabsTrigger
@@ -160,10 +171,13 @@ export default function Index({ user = {} }) {
                     <TabsContent value="appearance" className="m-0 animate-in fade-in-0 duration-200">
                         <Appearance />
                     </TabsContent>
+                    <TabsContent value="activity" className="m-0 animate-in fade-in-0 duration-200">
+                        <Activity onChangePassword={() => openTab('password')} />
+                    </TabsContent>
                 </div>
             </Tabs>
         </div>
     );
 }
 
-Index.layout = (page) => <AuthenticatedLayout children={page} title="Settings" />
+Index.layout = (page) => <AuthenticatedLayout children={page} title="Settings" stickyContent />

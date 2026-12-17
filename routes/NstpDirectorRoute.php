@@ -25,6 +25,15 @@ Route::middleware(['auth', 'maintenance', 'role:nstp_director,cwts_evaluator,rot
 });
 
 Route::middleware(['auth', 'maintenance', 'role:nstp_director'])->group(function () {
+    // Every student enrolled in the school year, not only those taking NSTP.
+    Route::get('/nstp-director/all-students', [ComponentController::class, 'viewAllStudents'])->name('nstp-director.all-students');
+    Route::post('/nstp-director/all-students', [ComponentController::class, 'getAllStudents'])->name('nstp-director.all-students');
+    Route::post('/nstp-director/all-students/download', [ComponentController::class, 'downloadAllStudents'])->name('nstp-director.all-students.download');
+    Route::get('/nstp-director/all-students/{enrolledStudentId}/schedule', [ComponentController::class, 'getStudentSchedule'])
+        ->whereNumber('enrolledStudentId')->name('nstp-director.all-students.schedule');
+
+    // Searches of lists that are filtered in the browser (useLogSearch.js).
+    Route::post('/nstp-director/log-search', [ComponentController::class, 'logSearch'])->name('nstp-director.log-search');
 
     Route::post('/nstp-director/add-section/{schoolYearId}', [ComponentController::class, 'addSection'])->name('nstp-director.add-section');
     Route::post('/nstp-director/section/{component}/{section}/remove-student', [ComponentController::class, 'removeStudent'])->name('nstp-director.component.sections.student-list.remove-student');

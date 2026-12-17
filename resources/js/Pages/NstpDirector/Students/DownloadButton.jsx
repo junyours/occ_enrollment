@@ -14,8 +14,10 @@ import {
 } from "@/Components/ui/alert-dialog";
 import { Button } from "@/Components/ui/button";
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore';
+import { toast } from 'sonner';
 
-export function DownloadButton({ selectedTab }) {
+/** Downloads the selected school year's list: the tab's, or the one at `downloadRoute` when given. */
+export function DownloadButton({ selectedTab, downloadRoute }) {
     const { selectedSchoolYearEntry } = useSchoolYearStore();
 
     const [isDownloading, setIsDownloading] = useState(false);
@@ -24,9 +26,9 @@ export function DownloadButton({ selectedTab }) {
     const handleDownload = async () => {
         setIsDownloading(true);
 
-        const routeName = selectedTab === 'enrolled'
+        const routeName = downloadRoute ?? (selectedTab === 'enrolled'
             ? 'nstp-director.enrolled-students.download'
-            : 'nstp-director.not-enrolled-students.download';
+            : 'nstp-director.not-enrolled-students.download');
 
         try {
             const response = await axios.post(route(routeName),
@@ -62,6 +64,7 @@ export function DownloadButton({ selectedTab }) {
             setOpen(false);
         } catch (error) {
             console.error("Download failed", error);
+            toast.error('Couldn’t download the list. Please try again.');
         } finally {
             setIsDownloading(false);
         }
@@ -82,7 +85,7 @@ export function DownloadButton({ selectedTab }) {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Confirm Download</AlertDialogTitle>
                     <AlertDialogDescription>
-                        You are about to generate an Excel report for the school year <strong>{selectedSchoolYearEntry.name}</strong>.
+                        You are about to generate an Excel report for the school year <strong>{selectedSchoolYearEntry.start_year}–{selectedSchoolYearEntry.end_year}, {selectedSchoolYearEntry.semester?.semester_name} Semester</strong>.
                         This may take a few moments depending on the number of students.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
