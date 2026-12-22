@@ -56,6 +56,8 @@ trait UsesAppDatabase
             $table->string('first_name')->nullable();
             $table->string('middle_name')->nullable();
             $table->string('last_name')->nullable();
+            // Older accounts' email; the class list falls back to it.
+            $table->string('email_address')->nullable();
             $table->timestamps();
         });
         (require database_path('migrations/2019_12_14_000001_create_personal_access_tokens_table.php'))->up();
@@ -182,6 +184,44 @@ trait UsesAppDatabase
             $table->boolean('published')->default(false);
             $table->timestamp('scheduled_at')->nullable();
             $table->timestamp('posted_at')->nullable();
+            $table->timestamp('edited_at')->nullable();
+            $table->timestamp('pinned_at')->nullable();
+            $table->boolean('comments_enabled')->default(true);
+            $table->timestamps();
+        });
+        Schema::create('class_announcement_comments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('announcement_id');
+            $table->foreignId('parent_id')->nullable();
+            $table->foreignId('user_id')->nullable();
+            $table->foreignId('reply_to_user_id')->nullable();
+            $table->text('body')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('classwork_files', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('announcement_id')->nullable();
+            $table->string('name');
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size')->default(0);
+            $table->timestamps();
+        });
+        Schema::create('attendance_sessions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_subject_id');
+            $table->date('attendance_date');
+            $table->unsignedInteger('session_number')->default(1);
+            $table->string('period')->default('midterm');
+            $table->string('status')->default('open');
+            $table->timestamp('locked_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('attendance_records', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('attendance_session_id');
+            $table->foreignId('student_subject_id');
+            $table->string('status')->nullable();
+            $table->time('time_in')->nullable();
             $table->timestamps();
         });
         Schema::create('notifications', function (Blueprint $table) {
@@ -189,6 +229,7 @@ trait UsesAppDatabase
             $table->string('type');
             $table->string('notifiable_type');
             $table->unsignedBigInteger('notifiable_id');
+            $table->string('category', 30)->default('system');
             $table->nullableMorphs('subject');
             $table->json('data');
             $table->timestamp('read_at')->nullable();

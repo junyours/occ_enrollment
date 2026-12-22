@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\ClassworkController;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\StudentAttendanceController;
+use App\Models\User;
 use App\Services\ClassAnnouncements;
+use Carbon\CarbonImmutable;
 use App\Services\OAuth\ClassDirectory;
 use App\Support\ClassSchedule;
 use Illuminate\Http\JsonResponse;
@@ -13,13 +17,15 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * The SIS mobile app's class list (its Classes tab): GET /api/v1/classes.
+ * The SIS mobile app's classes: the Classes tab (GET /api/v1/classes) and
+ * each class's page (/api/v1/classes/{classId}/…).
  *
  * A student gets the classes they take this semester, a teacher the classes
  * they teach. The list comes from ClassDirectory, so a class has the same ID
  * here ("cls_…", or "nstp_…" for an NSTP class) as in "Continue with SIS-OCC".
  * Dropped subjects are left out, and so is an NSTP subject that has no NSTP
- * schedule yet.
+ * schedule yet. A class page answers only for a class on the person's list,
+ * and reuses the website's own code for what it shows.
  */
 class ClassController extends Controller
 {
@@ -49,21 +55,303 @@ class ClassController extends Controller
         return response()->json([
             'term' => $this->currentTerm(),
             'section' => $isStudent ? $this->sectionOf((int) $user->id) : null,
-            'classes' => $classes->map(fn (array $class) => [
-                'id' => $class['id'],
-                'kind' => $class['kind'],
-                'subject_code' => $class['subject_code'],
-                // NSTP components are stored in lowercase ("cwts"); the website shows them in capitals.
-                'title' => $class['kind'] === 'nstp' ? mb_strtoupper($class['title']) : $class['title'],
-                'section' => $class['kind'] === 'nstp' ? mb_strtoupper($class['section']) : $class['section'],
-                'teacher' => $class['teacher']['name'] ?? null,
-                'meetings' => array_map(fn (array $meeting) => self::meeting($meeting), $class['schedule']),
-                // Teachers only.
-                'student_count' => $isStudent ? null : ($class['student_count'] ?? 0),
-                // Students only; NSTP classes have no announcements.
-                'new_announcements' => $isStudent ? ($newAnnouncements[$class['id']] ?? 0) : null,
-            ])->all(),
+            'classes' => $classes->map(fn (array $class) => self::item($class, $isStudent, $newAnnouncements))->all(),
         ]);
+    }
+
+    /**
+     * GET /api/v1/classes/{classId}: one class from the list, for the top of
+     * its page. A class that isn't the person's this semester is a 404.
+     */
+    public function show(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId): JsonResponse
+    {
+        [$class] = $this->find($request, $directory, $classId);
+        $isStudent = $class['role'] === 'student';
+        $newAnnouncements = $isStudent
+            ? $this->newAnnouncements((int) $request->user()->id, collect([$class]), $announcements)
+            : [];
+
+        return response()->json(['class' => self::item($class, $isStudent, $newAnnouncements)]);
+    }
+
+    /**
+     * GET /api/v1/classes/{classId}/posts: the class's announcements, newest
+     * first (pinned ones and, for the teacher, unposted ones at the top), 20
+     * at a time; pass next_cursor back as ?before= for more. The website's
+     * own list (ClassworkController::announcements), with the rich text as
+     * plain text and names put together.
+     */
+    public function posts(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+        $data = app(ClassworkController::class)->announcements($request, $announcements, $id)->getData(true);
+
+        return response()->json([
+            'items' => array_map(fn (array $post) => self::post($post), $data['items']),
+            'next_cursor' => $data['next_cursor'],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * GET /api/v1/classes/{classId}/posts/{postId}: one announcement with its
+     * comments (oldest first, replies under them; the website's own list),
+     * and for the teacher, who has seen it and who hasn't (by last name).
+     */
+    public function showPost(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId, int $postId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+        $teacher = $request->attributes->get('app_role') === 'instructor';
+        $userId = (int) $request->user()->id;
+
+        $row = DB::table('class_announcements')->where('year_section_subject_id', $id)->where('id', $postId)->first();
+        // Students see posted ones only; drafts and scheduled posts are the teacher's.
+        abort_unless($row && ($row->published || $teacher), 404, 'This post is no longer here.');
+
+        $comments = $row->published
+            ? app(ClassworkController::class)->announcementComments($request, $id, $postId)->getData(true)
+            : ['items' => [], 'can_comment' => false];
+
+        $author = $row->author_id ? DB::table('user_information')->where('user_id', $row->author_id)->first() : null;
+        $iso = fn (?string $value, string $zone = 'UTC') => $value ? CarbonImmutable::parse($value, $zone)->toIso8601String() : null;
+
+        // In the website list's own shape, so it comes out like the posts list.
+        $post = self::post([
+            'id' => (int) $row->id,
+            'body' => $row->body,
+            'author' => $author ? ['first_name' => $author->first_name, 'middle_name' => $author->middle_name, 'last_name' => $author->last_name] : null,
+            'published' => (bool) $row->published,
+            'posted_at' => $iso($row->posted_at),
+            'scheduled_at' => $iso($row->scheduled_at),
+            'edited_at' => $iso($row->edited_at),
+            'pinned' => $row->pinned_at !== null,
+            'comments_count' => DB::table('class_announcement_comments')->where('announcement_id', $postId)->count(),
+            'files' => DB::table('classwork_files')->where('announcement_id', $postId)->orderBy('id')
+                ->get(['id', 'name', 'size'])
+                ->map(fn ($file) => ['id' => (int) $file->id, 'name' => $file->name, 'size' => (int) $file->size])
+                ->all(),
+            'seen' => $teacher && $row->published ? ($announcements->seenCounts([$postId])[$postId] ?? ['seen' => 0, 'total' => 0]) : null,
+            'unread' => ! $teacher && in_array($postId, $announcements->unreadPostIds($userId, $id), true),
+        ]);
+
+        return response()->json([
+            'post' => $post,
+            'comments' => array_map(fn (array $comment) => self::comment($comment), $comments['items']),
+            'can_comment' => (bool) $comments['can_comment'],
+            'seen_by' => $teacher && $row->published ? $this->seenBy($postId) : null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * POST /api/v1/classes/{classId}/posts/{postId}/comments: a comment, or
+     * with parent_id a reply (with mention, it starts "@Name" of who it
+     * answers). The website's own rules: students only while comments are
+     * on, replies two levels deep, and the people concerned are notified.
+     */
+    public function storeComment(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId, int $postId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+
+        return app(ClassworkController::class)->storeAnnouncementComment($request, $announcements, $id, $postId);
+    }
+
+    /**
+     * DELETE /api/v1/classes/{classId}/posts/{postId}/comments/{commentId}:
+     * one's own comment, or for the teacher any; its replies go with it.
+     */
+    public function destroyComment(Request $request, ClassDirectory $directory, string $classId, int $postId, int $commentId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+
+        return app(ClassworkController::class)->destroyAnnouncementComment($request, $id, $postId, $commentId);
+    }
+
+    /** One post from the website's list, for the app. */
+    private static function post(array $post): array
+    {
+        return [
+            'id' => $post['id'],
+            'text' => self::plainText($post['body']),
+            'author' => $post['author']
+                ? ClassDirectory::fullName($post['author']['first_name'], $post['author']['middle_name'], $post['author']['last_name'])
+                : null,
+            'posted_at' => $post['posted_at'],
+            // Teachers: a draft or a scheduled post isn't out yet.
+            'published' => $post['published'],
+            'scheduled_at' => $post['scheduled_at'],
+            'edited' => $post['edited_at'] !== null,
+            'pinned' => $post['pinned'],
+            'comments_count' => $post['comments_count'],
+            'files' => array_map(fn (array $file) => [
+                'id' => $file['id'],
+                'name' => $file['name'],
+                'size' => $file['size'],
+            ], $post['files']),
+            // Teachers: how many of the students told about it have seen it.
+            'seen' => $post['seen'],
+            // Students: not seen yet.
+            'new' => $post['unread'],
+        ];
+    }
+
+    /** One comment from the website's list, with its replies, for the app. */
+    private static function comment(array $comment): array
+    {
+        $name = fn (?array $person) => $person
+            ? ClassDirectory::fullName($person['first_name'], $person['middle_name'], $person['last_name'])
+            : null;
+
+        return [
+            'id' => $comment['id'],
+            'text' => (string) $comment['body'],
+            'author' => $name($comment['author']),
+            'by_teacher' => $comment['is_teacher'],
+            'mine' => $comment['mine'],
+            // One's own; the teacher, any.
+            'can_delete' => $comment['can_delete'],
+            'created_at' => $comment['created_at'],
+            // A reply answering someone: "@Name".
+            'reply_to' => $name($comment['reply_to']),
+            'replies' => array_map(fn (array $reply) => self::comment($reply), $comment['replies']),
+        ];
+    }
+
+    /**
+     * The students told about a post, those who've seen it and those who
+     * haven't, by last name. Like ClassAnnouncements::seenBy, with the name
+     * in parts so the app can show "Last, First M.".
+     */
+    private function seenBy(int $postId): array
+    {
+        $rows = DB::table('notifications as n')
+            ->leftJoin('user_information as info', 'info.user_id', '=', 'n.notifiable_id')
+            ->where('n.subject_type', ClassAnnouncements::SUBJECT)
+            ->where('n.subject_id', $postId)
+            ->where('n.type', 'announcement.posted')
+            ->where('n.notifiable_type', (new User)->getMorphClass())
+            ->orderBy('info.last_name')
+            ->orderBy('info.first_name')
+            ->get(['n.read_at', 'info.first_name', 'info.middle_name', 'info.last_name']);
+
+        $person = fn ($row) => [
+            'first_name' => $row->first_name,
+            'middle_name' => $row->middle_name,
+            'last_name' => $row->last_name,
+        ];
+
+        return [
+            'seen' => $rows->whereNotNull('read_at')->map($person)->values()->all(),
+            'not_seen' => $rows->whereNull('read_at')->map($person)->values()->all(),
+        ];
+    }
+
+    /** POST /api/v1/classes/{classId}/posts/read: the student has seen the class's posts. */
+    public function readPosts(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+
+        return app(ClassworkController::class)->readAnnouncements($request, $announcements, $id);
+    }
+
+    /**
+     * GET /api/v1/classes/{classId}/attendance: a student's own attendance in
+     * the class, by grading period with totals (StudentAttendanceController,
+     * as on the website).
+     */
+    public function attendance(Request $request, ClassDirectory $directory, string $classId): JsonResponse
+    {
+        abort_unless($request->attributes->get('app_role') === 'student', 404, 'This is a student’s own attendance.');
+        $id = $this->regularClassId($request, $directory, $classId);
+
+        return app(StudentAttendanceController::class)->show($request, $id);
+    }
+
+    /**
+     * GET /api/v1/classes/{classId}/students: a teacher's class list, by last
+     * name, dropped students left out (ClassDirectory::rosterFor, the same
+     * list "Continue with SIS-OCC" gives).
+     */
+    public function students(Request $request, ClassDirectory $directory, string $classId): JsonResponse
+    {
+        abort_unless($request->attributes->get('app_role') === 'instructor', 404, 'Only the class’s teacher sees its list of students.');
+        $roster = $directory->rosterFor($request->user(), $classId, false);
+        abort_unless($roster, 404, "This class isn't on your list this semester.");
+
+        return response()->json([
+            'students' => array_map(fn (array $student) => [
+                'id' => $student['sub'],
+                'id_number' => $student['user_id_no'],
+                'name' => $student['name'],
+                'first_name' => $student['given_name'],
+                'middle_name' => $student['middle_name'],
+                'last_name' => $student['family_name'],
+            ], $roster['students']),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * The person's class with this ID this semester, on the side they signed
+     * in as, or a 404.
+     *
+     * @return array{0: array<string, mixed>}
+     */
+    private function find(Request $request, ClassDirectory $directory, string $classId): array
+    {
+        $role = $request->attributes->get('app_role') === 'student' ? 'student' : 'teacher';
+        $class = collect($directory->classesOf($request->user()) ?? [])
+            ->first(fn (array $class) => $class['id'] === $classId && $class['role'] === $role);
+
+        abort_unless($class, 404, "This class isn't on your list this semester.");
+
+        return [$class];
+    }
+
+    /**
+     * The year_section_subjects id behind a regular class of the person's.
+     * NSTP classes have no posts or attendance in the app (a 404).
+     */
+    private function regularClassId(Request $request, ClassDirectory $directory, string $classId): int
+    {
+        [$class] = $this->find($request, $directory, $classId);
+        abort_unless($class['kind'] === 'class', 404, 'NSTP classes have no posts or attendance here.');
+
+        return (int) DB::table('year_section_subjects')->where('public_id', $classId)->value('id');
+    }
+
+    /** One class as the list and the class page show it. */
+    private static function item(array $class, bool $isStudent, array $newAnnouncements): array
+    {
+        return [
+            'id' => $class['id'],
+            'kind' => $class['kind'],
+            'subject_code' => $class['subject_code'],
+            // NSTP components are stored in lowercase ("cwts"); the website shows them in capitals.
+            'title' => $class['kind'] === 'nstp' ? mb_strtoupper($class['title']) : $class['title'],
+            'section' => $class['kind'] === 'nstp' ? mb_strtoupper($class['section']) : $class['section'],
+            'teacher' => $class['teacher']['name'] ?? null,
+            'meetings' => array_map(fn (array $meeting) => self::meeting($meeting), $class['schedule']),
+            // Teachers only.
+            'student_count' => $isStudent ? null : ($class['student_count'] ?? 0),
+            // Students only; NSTP classes have no announcements.
+            'new_announcements' => $isStudent ? ($newAnnouncements[$class['id']] ?? 0) : null,
+        ];
+    }
+
+    /**
+     * Rich text (the cleaned HTML posts are saved as) as plain text the app
+     * can show: paragraphs and line breaks kept, list items bulleted.
+     */
+    private static function plainText(?string $html): string
+    {
+        $text = preg_replace(
+            ['/<li[^>]*>/i', '/<\/(p|li|ul|ol)>|<br\s*\/?>/i'],
+            ['• ', "\n"],
+            (string) $html,
+        );
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace("\u{00A0}", ' ', $text);
+        $text = preg_replace(["/[ \t]+\n/", "/\n{3,}/"], ["\n", "\n\n"], $text);
+
+        return trim($text);
     }
 
     /** The semester marked current, or null when none is. */

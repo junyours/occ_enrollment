@@ -162,6 +162,244 @@ class ClassesTest extends TestCase
             ->assertJsonPath('code', 'PASSWORD_CHANGE_REQUIRED');
     }
 
+    public function test_a_student_opens_one_of_their_classes(): void
+    {
+        $id = $this->idOf('IT 201');
+
+        $this->as($this->juan)->getJson("/api/v1/classes/{$id}")
+            ->assertOk()
+            ->assertJsonPath('class.id', $id)
+            ->assertJsonPath('class.title', 'Data Structures')
+            ->assertJsonPath('class.teacher', 'Ana Lopez')
+            ->assertJsonPath('class.new_announcements', 1);
+    }
+
+    public function test_a_class_that_is_not_yours_is_not_found(): void
+    {
+        $webDevelopment = DB::table('year_section_subjects')->where('subject_id', 2)->value('public_id');
+        $ethics = $this->idOf('GE 8');
+
+        // Juan dropped Web Development; Pedro never took Ethics; nobody has this ID.
+        $this->as($this->juan)->getJson("/api/v1/classes/{$webDevelopment}")->assertNotFound();
+        $this->as($this->pedro)->getJson("/api/v1/classes/{$ethics}")->assertNotFound();
+        $this->as($this->juan)->getJson('/api/v1/classes/cls_00000000000000000000000000/posts')->assertNotFound();
+    }
+
+    public function test_a_student_reads_the_posts_and_they_stop_being_new(): void
+    {
+        $id = $this->idOf('IT 201');
+
+        $this->as($this->juan)->getJson("/api/v1/classes/{$id}/posts")
+            ->assertOk()
+            ->assertJsonCount(2, 'items')
+            // Newest first: Juan has seen the second post, not the first.
+            ->assertJsonPath('items.0.text', 'Quiz on Monday.')
+            ->assertJsonPath('items.0.author', 'Ana Lopez')
+            ->assertJsonPath('items.0.new', false)
+            ->assertJsonPath('items.1.new', true)
+            ->assertJsonPath('items.0.seen', null)
+            ->assertJsonPath('next_cursor', null);
+
+        $this->as($this->juan)->postJson("/api/v1/classes/{$id}/posts/read")->assertOk();
+
+        $this->as($this->juan)->getJson("/api/v1/classes/{$id}")->assertJsonPath('class.new_announcements', 0);
+    }
+
+    public function test_post_text_keeps_paragraphs_and_lists(): void
+    {
+        DB::table('class_announcements')->insert([
+            'year_section_subject_id' => DB::table('year_section_subjects')->where('subject_id', 1)->value('id'),
+            'author_id' => $this->ana->id, 'published' => true, 'posted_at' => '2026-10-26 01:00:00',
+            'body' => '<p>Bring these &amp; be on time:</p><ul><li>Laptop</li><li>ID</li></ul><p>See you!</p>',
+        ]);
+
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201').'/posts')
+            ->assertJsonPath('items.0.text', "Bring these & be on time:\n• Laptop\n• ID\n\nSee you!");
+    }
+
+    public function test_a_teacher_sees_how_many_students_saw_each_post(): void
+    {
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana).'/posts')
+            ->assertOk()
+            ->assertJsonPath('items.0.seen', ['seen' => 1, 'total' => 2])
+            ->assertJsonPath('items.1.seen', ['seen' => 0, 'total' => 2])
+            ->assertJsonPath('items.0.new', false);
+    }
+
+    public function test_a_student_sees_their_own_attendance(): void
+    {
+        $class = DB::table('year_section_subjects')->where('subject_id', 1)->where('year_section_id', 1)->value('id');
+        $juans = DB::table('student_subjects')->where('year_section_subjects_id', $class)->orderBy('id')->value('id');
+        foreach ([['2026-10-19', 'present'], ['2026-10-22', 'late'], ['2026-10-23', 'absent']] as $i => [$date, $status]) {
+            $session = DB::table('attendance_sessions')->insertGetId([
+                'year_section_subject_id' => $class, 'attendance_date' => $date, 'session_number' => 1, 'period' => 'midterm', 'status' => 'closed',
+            ]);
+            DB::table('attendance_records')->insert(['attendance_session_id' => $session, 'student_subject_id' => $juans, 'status' => $status]);
+        }
+
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201').'/attendance')
+            ->assertOk()
+            ->assertJsonPath('periods.0.period', 'midterm')
+            ->assertJsonPath('periods.0.totals.present', 1)
+            ->assertJsonPath('periods.0.totals.late', 1)
+            ->assertJsonPath('periods.0.totals.absent', 1)
+            ->assertJsonPath('periods.0.totals.rate', 67)
+            ->assertJsonPath('periods.0.meetings.0.date', '2026-10-23');
+    }
+
+    public function test_a_teacher_gets_the_students_in_their_class(): void
+    {
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana).'/students')
+            ->assertOk()
+            // By last name; Pedro's dropped 3B class isn't this one.
+            ->assertJsonPath('students', [
+                ['id' => (string) $this->pedro->id, 'id_number' => '2023-00124', 'name' => 'Pedro Cruz', 'first_name' => 'Pedro', 'middle_name' => null, 'last_name' => 'Cruz'],
+                ['id' => (string) $this->juan->id, 'id_number' => '2023-00123', 'name' => 'Juan Dela Cruz', 'first_name' => 'Juan', 'middle_name' => null, 'last_name' => 'Dela Cruz'],
+            ]);
+    }
+
+    public function test_a_student_opens_a_post_with_its_comments_and_replies(): void
+    {
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+        $comment = DB::table('class_announcement_comments')->insertGetId([
+            'announcement_id' => $postId, 'user_id' => $this->pedro->id, 'body' => 'Is it open notes?', 'created_at' => '2026-10-25 01:00:00',
+        ]);
+        DB::table('class_announcement_comments')->insert([
+            'announcement_id' => $postId, 'parent_id' => $comment, 'user_id' => $this->ana->id, 'reply_to_user_id' => $this->pedro->id,
+            'body' => 'No, closed notes.', 'created_at' => '2026-10-25 02:00:00',
+        ]);
+
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}")
+            ->assertOk()
+            ->assertJsonPath('post.id', $postId)
+            ->assertJsonPath('post.text', 'Quiz on Monday.')
+            ->assertJsonPath('post.comments_count', 2)
+            ->assertJsonPath('post.new', true)
+            ->assertJsonPath('comments.0.text', 'Is it open notes?')
+            ->assertJsonPath('comments.0.author', 'Pedro Cruz')
+            ->assertJsonPath('comments.0.mine', false)
+            ->assertJsonPath('comments.0.replies.0.text', 'No, closed notes.')
+            ->assertJsonPath('comments.0.replies.0.by_teacher', true)
+            ->assertJsonPath('comments.0.replies.0.reply_to', 'Pedro Cruz')
+            ->assertJsonPath('can_comment', true)
+            ->assertJsonPath('seen_by', null);
+    }
+
+    public function test_a_teacher_sees_who_has_seen_a_post_by_last_name(): void
+    {
+        $second = DB::table('class_announcements')->orderByDesc('id')->value('id');
+
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana)."/posts/{$second}")
+            ->assertOk()
+            ->assertJsonPath('post.seen', ['seen' => 1, 'total' => 2])
+            ->assertJsonPath('seen_by.seen', [['first_name' => 'Juan', 'middle_name' => null, 'last_name' => 'Dela Cruz']])
+            ->assertJsonPath('seen_by.not_seen', [['first_name' => 'Pedro', 'middle_name' => null, 'last_name' => 'Cruz']]);
+    }
+
+    public function test_a_student_comments_and_replies_to_a_post(): void
+    {
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+        $url = '/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}";
+
+        $comment = $this->as($this->pedro)->postJson("{$url}/comments", ['body' => '  Is it open notes?  '])
+            ->assertCreated()
+            ->json('id');
+        $this->as($this->juan)->postJson("{$url}/comments", ['body' => 'Yes, one page.', 'parent_id' => $comment, 'mention' => true])
+            ->assertCreated()
+            ->assertJsonPath('parent_id', $comment);
+
+        $this->as($this->juan)->getJson($url)
+            ->assertJsonPath('post.comments_count', 2)
+            ->assertJsonPath('comments.0.text', 'Is it open notes?')
+            ->assertJsonPath('comments.0.mine', false)
+            ->assertJsonPath('comments.0.can_delete', false)
+            ->assertJsonPath('comments.0.replies.0.text', 'Yes, one page.')
+            ->assertJsonPath('comments.0.replies.0.reply_to', 'Pedro Cruz')
+            ->assertJsonPath('comments.0.replies.0.mine', true)
+            ->assertJsonPath('comments.0.replies.0.can_delete', true);
+    }
+
+    public function test_an_empty_comment_is_refused(): void
+    {
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+
+        $this->as($this->juan)->postJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}/comments", ['body' => '   '])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('body');
+    }
+
+    public function test_students_cannot_comment_when_comments_are_off_but_the_teacher_can(): void
+    {
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+        DB::table('class_announcements')->where('id', $postId)->update(['comments_enabled' => false]);
+
+        $this->as($this->juan)->postJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}/comments", ['body' => 'Hello'])
+            ->assertForbidden();
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}")
+            ->assertJsonPath('can_comment', false);
+        $this->as($this->ana)->postJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana)."/posts/{$postId}/comments", ['body' => 'Reminder: bring IDs.'])
+            ->assertCreated();
+    }
+
+    public function test_students_delete_only_their_own_comments_and_the_teacher_any(): void
+    {
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+        $add = fn (User $user, string $body) => DB::table('class_announcement_comments')->insertGetId([
+            'announcement_id' => $postId, 'user_id' => $user->id, 'body' => $body, 'created_at' => '2026-10-25 01:00:00',
+        ]);
+        [$juans, $pedros] = [$add($this->juan, 'Mine'), $add($this->pedro, 'Not Juan\'s')];
+        $url = fn (User $as, int $comment) => '/api/v1/classes/'.$this->idOf('IT 201', $as)."/posts/{$postId}/comments/{$comment}";
+
+        $this->as($this->juan)->deleteJson($url($this->juan, $pedros))->assertForbidden();
+        $this->as($this->juan)->deleteJson($url($this->juan, $juans))->assertOk();
+        $this->as($this->ana)->deleteJson($url($this->ana, $pedros))->assertOk();
+
+        $this->assertSame(0, DB::table('class_announcement_comments')->count());
+    }
+
+    public function test_students_cannot_open_a_post_that_is_not_out_yet(): void
+    {
+        $draft = DB::table('class_announcements')->insertGetId([
+            'year_section_subject_id' => DB::table('year_section_subjects')->where('subject_id', 1)->value('id'),
+            'author_id' => $this->ana->id, 'body' => '<p>Draft</p>', 'published' => false,
+        ]);
+
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$draft}")->assertNotFound();
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana)."/posts/{$draft}")
+            ->assertOk()
+            ->assertJsonPath('post.published', false)
+            ->assertJsonPath('comments', [])
+            ->assertJsonPath('seen_by', null);
+    }
+
+    public function test_attendance_is_for_students_and_the_class_list_for_teachers(): void
+    {
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana).'/attendance')->assertNotFound();
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201').'/students')->assertNotFound();
+        // NSTP classes have no posts in the app.
+        $nstp = collect($this->classes($this->juan)->json('classes'))->firstWhere('kind', 'nstp')['id'];
+        $this->as($this->juan)->getJson("/api/v1/classes/{$nstp}/posts")->assertNotFound();
+    }
+
+    /** A request signed in as this person. */
+    private function as(User $user): self
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withToken($user->createToken('sis-app')->plainTextToken);
+    }
+
+    /**
+     * The ID of one of the person's classes (Juan's by default) by subject code.
+     * It signs in as that person to read their list, so for a request as someone
+     * else, get the ID first: `$this->as($other)->getJson(...idOf(...))` runs as() first.
+     */
+    private function idOf(string $subjectCode, ?User $user = null): string
+    {
+        return collect($this->classes($user ?? $this->juan)->json('classes'))
+            ->firstWhere('subject_code', $subjectCode)['id'];
+    }
+
     private function classes(User $user): TestResponse
     {
         $this->app['auth']->forgetGuards();

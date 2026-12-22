@@ -85,6 +85,23 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // away, and keeps out those the SIS's maintenance mode blocks.
             Route::middleware(EnsureAppRole::class)->group(function () {
                 Route::get('/classes', [AppClassController::class, 'index'])->name('classes.index');
+
+                // One class's page; the class must be on the person's list this semester.
+                Route::prefix('/classes/{classId}')
+                    ->where(['classId' => '(cls|nstp)_[0-9a-z]{26}'])
+                    ->name('classes.')
+                    ->group(function () {
+                        Route::get('/', [AppClassController::class, 'show'])->name('show');
+                        Route::get('/posts', [AppClassController::class, 'posts'])->name('posts');
+                        Route::post('/posts/read', [AppClassController::class, 'readPosts'])->name('posts.read');
+                        Route::get('/posts/{postId}', [AppClassController::class, 'showPost'])->whereNumber('postId')->name('posts.show');
+                        Route::post('/posts/{postId}/comments', [AppClassController::class, 'storeComment'])
+                            ->whereNumber('postId')->middleware('throttle:30,1')->name('posts.comments.store');
+                        Route::delete('/posts/{postId}/comments/{commentId}', [AppClassController::class, 'destroyComment'])
+                            ->whereNumber(['postId', 'commentId'])->name('posts.comments.destroy');
+                        Route::get('/attendance', [AppClassController::class, 'attendance'])->name('attendance');
+                        Route::get('/students', [AppClassController::class, 'students'])->name('students');
+                    });
             });
         });
     });
