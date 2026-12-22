@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
+use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
 use App\Http\Middleware\EnsureAppRole;
 use App\Http\Middleware\EnsureSupportedAppBuild;
 use App\Http\Controllers\Mobile\AuthController;
@@ -73,6 +74,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware(EnsureSupportedAppBuild::class)->group(function () {
         Route::post('/auth/login', [AppAuthController::class, 'login'])
             ->middleware(['guest', 'throttle:mobile-login'])->name('auth.login');
+
+        // "Forgot password?": the website's steps and limits, with a ticket instead of a session.
+        Route::middleware('guest')->prefix('/auth/forgot-password')->name('auth.forgot-password.')->group(function () {
+            Route::post('/find', [AppPasswordResetController::class, 'find'])
+                ->middleware('throttle:10,1,app-password-lookup:')->name('find');
+            Route::post('/code', [AppPasswordResetController::class, 'send'])
+                ->middleware('throttle:10,1,app-password-send:')->name('code');
+            Route::post('/verify', [AppPasswordResetController::class, 'verify'])
+                ->middleware('throttle:10,1,app-password-verify:')->name('verify');
+            Route::post('/reset', [AppPasswordResetController::class, 'reset'])
+                ->middleware('throttle:10,1,app-password-reset:')->name('reset');
+        });
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('/auth/me', [AppAuthController::class, 'me'])->name('auth.me');
