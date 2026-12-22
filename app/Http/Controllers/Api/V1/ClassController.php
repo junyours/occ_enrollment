@@ -10,6 +10,7 @@ use App\Services\ClassAnnouncements;
 use Carbon\CarbonImmutable;
 use App\Services\OAuth\ClassDirectory;
 use App\Support\ClassSchedule;
+use App\Support\PersonName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -51,11 +52,12 @@ class ClassController extends Controller
         $classes = collect($classes)->where('role', $isStudent ? 'student' : 'teacher')->values();
 
         $newAnnouncements = $isStudent ? $this->newAnnouncements((int) $user->id, $classes, $announcements) : [];
+        $teachers = self::teacherNames($classes);
 
         return response()->json([
             'term' => $this->currentTerm(),
             'section' => $isStudent ? $this->sectionOf((int) $user->id) : null,
-            'classes' => $classes->map(fn (array $class) => self::item($class, $isStudent, $newAnnouncements))->all(),
+            'classes' => $classes->map(fn (array $class) => self::item($class, $isStudent, $newAnnouncements, $teachers))->all(),
         ]);
     }
 
@@ -71,7 +73,7 @@ class ClassController extends Controller
             ? $this->newAnnouncements((int) $request->user()->id, collect([$class]), $announcements)
             : [];
 
-        return response()->json(['class' => self::item($class, $isStudent, $newAnnouncements)]);
+        return response()->json(['class' => self::item($class, $isStudent, $newAnnouncements, self::teacherNames(collect([$class])))]);
     }
 
     /**
@@ -172,7 +174,7 @@ class ClassController extends Controller
             'id' => $post['id'],
             'text' => self::plainText($post['body']),
             'author' => $post['author']
-                ? ClassDirectory::fullName($post['author']['first_name'], $post['author']['middle_name'], $post['author']['last_name'])
+                ? PersonName::display($post['author']['first_name'], $post['author']['middle_name'], $post['author']['last_name'])
                 : null,
             'posted_at' => $post['posted_at'],
             // Teachers: a draft or a scheduled post isn't out yet.
@@ -197,7 +199,7 @@ class ClassController extends Controller
     private static function comment(array $comment): array
     {
         $name = fn (?array $person) => $person
-            ? ClassDirectory::fullName($person['first_name'], $person['middle_name'], $person['last_name'])
+            ? PersonName::display($person['first_name'], $person['middle_name'], $person['last_name'])
             : null;
 
         return [
@@ -232,10 +234,11 @@ class ClassController extends Controller
             ->orderBy('info.first_name')
             ->get(['n.read_at', 'info.first_name', 'info.middle_name', 'info.last_name']);
 
+        // Capitalized (the app shows them "Cruz, Ana E.").
         $person = fn ($row) => [
-            'first_name' => $row->first_name,
-            'middle_name' => $row->middle_name,
-            'last_name' => $row->last_name,
+            'first_name' => PersonName::part($row->first_name),
+            'middle_name' => PersonName::part($row->middle_name),
+            'last_name' => PersonName::part($row->last_name),
         ];
 
         return [
@@ -280,10 +283,10 @@ class ClassController extends Controller
             'students' => array_map(fn (array $student) => [
                 'id' => $student['sub'],
                 'id_number' => $student['user_id_no'],
-                'name' => $student['name'],
-                'first_name' => $student['given_name'],
-                'middle_name' => $student['middle_name'],
-                'last_name' => $student['family_name'],
+                'name' => PersonName::display($student['given_name'], $student['middle_name'], $student['family_name']) ?? $student['name'],
+                'first_name' => PersonName::part($student['given_name']),
+                'middle_name' => PersonName::part($student['middle_name']),
+                'last_name' => PersonName::part($student['family_name']),
             ], $roster['students']),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -318,7 +321,19 @@ class ClassController extends Controller
     }
 
     /** One class as the list and the class page show it. */
-    private static function item(array $class, bool $isStudent, array $newAnnouncements): array
+    /**
+     * Each class's teacher's name as the app shows it ("Maria E. Santos"),
+     * by teacher id, in one query.
+     *
+     * @return array<int, string>
+     */
+    private static function teacherNames(Collection $classes): array
+    {
+        return PersonName::forUsers($classes->pluck('teacher.sub')->all());
+    }
+
+    /** @param array<int, string> $teachers  names by teacher id (teacherNames) */
+    private static function item(array $class, bool $isStudent, array $newAnnouncements, array $teachers = []): array
     {
         return [
             'id' => $class['id'],
@@ -327,7 +342,7 @@ class ClassController extends Controller
             // NSTP components are stored in lowercase ("cwts"); the website shows them in capitals.
             'title' => $class['kind'] === 'nstp' ? mb_strtoupper($class['title']) : $class['title'],
             'section' => $class['kind'] === 'nstp' ? mb_strtoupper($class['section']) : $class['section'],
-            'teacher' => $class['teacher']['name'] ?? null,
+            'teacher' => isset($class['teacher']) ? ($teachers[(int) $class['teacher']['sub']] ?? $class['teacher']['name']) : null,
             'meetings' => array_map(fn (array $meeting) => self::meeting($meeting), $class['schedule']),
             // Teachers only.
             'student_count' => $isStudent ? null : ($class['student_count'] ?? 0),

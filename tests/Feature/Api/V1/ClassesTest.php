@@ -258,6 +258,48 @@ class ClassesTest extends TestCase
             ]);
     }
 
+    public function test_names_typed_in_capitals_come_out_capitalized_with_a_middle_initial(): void
+    {
+        DB::table('user_information')->where('user_id', $this->ana->id)
+            ->update(['first_name' => 'ANA', 'middle_name' => 'TORRES', 'last_name' => 'LOPEZ']);
+        DB::table('user_information')->where('user_id', $this->juan->id)
+            ->update(['first_name' => 'juan', 'middle_name' => 'diaz', 'last_name' => 'DELA CRUZ']);
+
+        // The teacher in the student's class list.
+        $dataStructures = collect($this->classes($this->juan)->json('classes'))->firstWhere('subject_code', 'IT 201');
+        $this->assertSame('Ana T. Lopez', $dataStructures['teacher']);
+
+        // The teacher's list of students: the name, and its parts for "Dela Cruz, Juan D.".
+        $this->as($this->ana)->getJson('/api/v1/classes/'.$this->idOf('IT 201', $this->ana).'/students')
+            ->assertOk()
+            ->assertJsonPath('students.1.name', 'Juan D. Dela Cruz')
+            ->assertJsonPath('students.1.first_name', 'Juan')
+            ->assertJsonPath('students.1.middle_name', 'Diaz')
+            ->assertJsonPath('students.1.last_name', 'Dela Cruz');
+
+        // A comment's author and the person a reply answers.
+        $postId = DB::table('class_announcements')->orderBy('id')->value('id');
+        $comment = DB::table('class_announcement_comments')->insertGetId([
+            'announcement_id' => $postId, 'user_id' => $this->juan->id, 'body' => 'Open notes?', 'created_at' => '2026-10-25 01:00:00',
+        ]);
+        DB::table('class_announcement_comments')->insert([
+            'announcement_id' => $postId, 'parent_id' => $comment, 'user_id' => $this->ana->id, 'reply_to_user_id' => $this->juan->id,
+            'body' => 'No.', 'created_at' => '2026-10-25 02:00:00',
+        ]);
+        $this->as($this->juan)->getJson('/api/v1/classes/'.$this->idOf('IT 201')."/posts/{$postId}")
+            ->assertOk()
+            ->assertJsonPath('comments.0.author', 'Juan D. Dela Cruz')
+            ->assertJsonPath('comments.0.replies.0.author', 'Ana T. Lopez')
+            ->assertJsonPath('comments.0.replies.0.reply_to', 'Juan D. Dela Cruz');
+
+        // The signed-in person's own name parts.
+        $this->as($this->juan)->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.first_name', 'Juan')
+            ->assertJsonPath('user.middle_name', 'Diaz')
+            ->assertJsonPath('user.last_name', 'Dela Cruz');
+    }
+
     public function test_a_student_opens_a_post_with_its_comments_and_replies(): void
     {
         $postId = DB::table('class_announcements')->orderBy('id')->value('id');

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AccountPasswordChange;
 use App\Services\AppAccount;
 use App\Support\AppMaintenance;
+use App\Support\PersonName;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -148,9 +149,10 @@ class AuthController extends Controller
             'user_id_no' => $user->user_id_no,
             'role' => self::roleOf($user),
             'user_role' => $user->user_role,
-            'first_name' => $information?->first_name,
-            'middle_name' => $information?->middle_name,
-            'last_name' => $information?->last_name,
+            // Capitalized, however they were typed in ("DELA CRUZ" → "Dela Cruz").
+            'first_name' => PersonName::part($information?->first_name),
+            'middle_name' => PersonName::part($information?->middle_name),
+            'last_name' => PersonName::part($information?->last_name),
             'email' => $user->email,
         ];
     }
