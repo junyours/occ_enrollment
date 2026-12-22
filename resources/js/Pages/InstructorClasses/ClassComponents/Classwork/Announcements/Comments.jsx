@@ -12,6 +12,9 @@ import { ErrorNotice, formatDateTime, useClassworkMutation, useClassworkQuery } 
 import { initials, personName, whenPosted } from './format'
 
 const MAX_LENGTH = 1000
+// Threads are two replies deep (ClassworkController::REPLY_DEPTH): a reply to
+// the deepest one would land under its parent instead, so those have no Reply.
+const DEEPEST = 2
 
 function authorName(comment) {
     return comment.author ? personName(comment.author) : 'Former member'
@@ -276,7 +279,7 @@ function Elbow({ line, last, height = 24 }) {
  * avatar, YouTube style. A comment's replies fold away behind "N replies";
  * a reply's behind "View reply". Clicking the line folds them too.
  */
-function Thread({ comment, top = false, rootId, state }) {
+function Thread({ comment, top = false, depth = 0, rootId, state }) {
     const { canComment, replyingId, startReply, replyForm, isOpen, setThreadOpen, onDelete, removingId, removing } = state
     const replies = comment.replies ?? []
     const total = countReplies(comment)
@@ -315,7 +318,7 @@ function Thread({ comment, top = false, rootId, state }) {
                 <CommentRow
                     comment={comment}
                     top={top}
-                    canReply={canComment}
+                    canReply={canComment && depth < DEEPEST}
                     replying={replyingId === comment.id}
                     onReply={(target) => startReply(target, rootId)}
                     replyForm={replyingId === comment.id ? replyForm : null}
@@ -359,7 +362,7 @@ function Thread({ comment, top = false, rootId, state }) {
                     {replies.map((reply, index) => (
                         <li key={reply.id} className="relative pl-6 pt-3">
                             <Elbow line={line} last={!top && index === replies.length - 1} />
-                            <Thread comment={reply} rootId={rootId} state={state} />
+                            <Thread comment={reply} depth={depth + 1} rootId={rootId} state={state} />
                         </li>
                     ))}
                     {top && (
