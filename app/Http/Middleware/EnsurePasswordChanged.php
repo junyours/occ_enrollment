@@ -15,7 +15,7 @@ class EnsurePasswordChanged
             return $next($request);
         }
 
-        if ($request->routeIs('password.required', 'password.required.update', 'logout', 'stop-impersonate')
+        if ($request->routeIs('password.required', 'password.required.update', 'logout', 'stop-impersonate', 'api.v1.auth.password', 'api.v1.auth.logout')
             || $request->is('api/mobile/change-password', 'api/mobile/logout')) {
             return $next($request);
         }

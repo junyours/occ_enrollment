@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AppConfigController;
+use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
+use App\Http\Controllers\Api\V1\ClassController as AppClassController;
+use App\Http\Middleware\EnsureAppRole;
+use App\Http\Middleware\EnsureSupportedAppBuild;
 use App\Http\Controllers\Mobile\AuthController;
 use App\Http\Controllers\Mobile\ClassController;
 use App\Http\Controllers\CsgAttendance\CsgAttendanceController;
@@ -56,4 +61,31 @@ Route::middleware(['auth:api', 'throttle:120,1'])
 Route::middleware('guest')->group(function () {
     Route::post('/mobile/login', [AuthController::class, 'login'])->middleware('throttle:mobile-login');
     Route::post('/csg-attendance/login', [CsgAttendanceController::class, 'csgAttendanceLogin'])->middleware('throttle:csg-login');
+});
+
+// The SIS mobile app (sis-mobile-app). Versioned, so copies already installed on
+// phones keep working when the API changes.
+Route::prefix('v1')->name('api.v1.')->group(function () {
+    // Read when the app opens, before sign-in: update and maintenance status, links.
+    Route::get('/app/config', AppConfigController::class)->middleware('throttle:60,1')->name('app.config');
+
+    // Builds older than config/mobile_app.php's minimum are asked to update instead.
+    Route::middleware(EnsureSupportedAppBuild::class)->group(function () {
+        Route::post('/auth/login', [AppAuthController::class, 'login'])
+            ->middleware(['guest', 'throttle:mobile-login'])->name('auth.login');
+
+        Route::middleware('auth:sanctum')->group(function () {
+            Route::get('/auth/me', [AppAuthController::class, 'me'])->name('auth.me');
+            // EnsurePasswordChanged lets these two through for accounts that must change their password.
+            Route::post('/auth/password', [AppAuthController::class, 'updateRequiredPassword'])
+                ->middleware('throttle:10,1,app-required-password:')->name('auth.password');
+            Route::post('/auth/logout', [AppAuthController::class, 'logout'])->name('auth.logout');
+
+            // Students' and teachers' own data. EnsureAppRole turns any other account
+            // away, and keeps out those the SIS's maintenance mode blocks.
+            Route::middleware(EnsureAppRole::class)->group(function () {
+                Route::get('/classes', [AppClassController::class, 'index'])->name('classes.index');
+            });
+        });
+    });
 });
