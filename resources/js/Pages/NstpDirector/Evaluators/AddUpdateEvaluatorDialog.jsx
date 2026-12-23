@@ -5,10 +5,10 @@ import { CFloatingInput } from "@/Components/ui/CFloatingInput";
 import { Field, FieldGroup } from "@/Components/ui/field";
 import { useForm } from "@inertiajs/react";
 import { isValidEmail } from "@/Lib/Utils";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import axios from "axios";
-import CredentialsCard from "../NstpFaculties/CredentialsCard";
+import CredentialsCard from "./CredentialsCard";
 import { Plus, Lock, Eye, EyeOff } from "lucide-react";
 
 function AddUpdateEvaluatorDialog({
@@ -26,15 +26,14 @@ function AddUpdateEvaluatorDialog({
     const [passwordEvaluator, setPasswordEvaluator] = useState(null);
     const [showPassword, setShowPassword] = useState(false);
     const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
-    console.log(selectedEvaluator);
-    
+
+    // This opens with the evaluator already picked, or none when adding one.
     const { data, setData, errors, setError, clearErrors, reset } = useForm({
-        id: null,
-        user_role: null,
-        user_id_no: null,
-        first_name: null,
-        last_name: null,
-        email: null,
+        id: selectedEvaluator?.id ?? null,
+        user_role: selectedEvaluator?.user_role ?? '',
+        first_name: selectedEvaluator?.first_name ?? '',
+        last_name: selectedEvaluator?.last_name ?? '',
+        email: selectedEvaluator?.email ?? '',
     });
 
     const {
@@ -50,15 +49,6 @@ function AddUpdateEvaluatorDialog({
         password_confirmation: null,
     });
 
-    useEffect(() => {
-        setData('id', selectedEvaluator?.id || null);
-        setData('user_role', selectedEvaluator?.user_role || null);
-        setData('user_id_no', selectedEvaluator?.user_id_no || null);
-        setData('first_name', selectedEvaluator?.first_name || '');
-        setData('last_name', selectedEvaluator?.last_name || '');
-        setData('email', selectedEvaluator?.email || '');
-    }, [selectedEvaluator?.id]);
-
     const handleClose = () => {
         if (submitting) return;
         setOpen(false);
@@ -72,7 +62,6 @@ function AddUpdateEvaluatorDialog({
     const handlePasswordDialogOpen = (evaluator) => {
         setPasswordEvaluator(evaluator);
         setPasswordData('evaluator_id', evaluator.id);
-        setOpen(false);
         setShowPasswordDialog(true);
     };
 
@@ -84,6 +73,7 @@ function AddUpdateEvaluatorDialog({
         clearPasswordErrors();
         setShowPassword(false);
         setShowPasswordConfirm(false);
+        handleClose();
     };
 
     const handleOnchange = (e) => {
@@ -140,6 +130,8 @@ function AddUpdateEvaluatorDialog({
                 if (response.data.credentials) {
                     setCredentials(response.data.credentials);
                     setAddingSuccess(true);
+                } else {
+                    handleClose();
                 }
             }
         } catch (error) {
@@ -155,7 +147,6 @@ function AddUpdateEvaluatorDialog({
 
     const submitPassword = async (e) => {
         e.preventDefault();
-        console.log('submitPassword called', passwordData);
         setPasswordSubmitting(true);
         clearPasswordErrors();
 
@@ -174,26 +165,17 @@ function AddUpdateEvaluatorDialog({
         }
 
         try {
-            console.log('Making API call with:', {
-                evaluator_id: passwordData.evaluator_id,
-                password: passwordData.password,
-                password_confirmation: passwordData.password_confirmation,
-            });
-
             const response = await axios.post(route('nstp-director.change-evaluator-password'), {
                 evaluator_id: passwordData.evaluator_id,
                 password: passwordData.password,
                 password_confirmation: passwordData.password_confirmation,
             });
 
-            console.log('API response:', response.data);
-
             if (response.data.success) {
                 toast.success(response.data.success);
                 handlePasswordDialogClose();
             }
         } catch (error) {
-            console.error('API error:', error);
             if (error.response?.data?.errors) {
                 setPasswordError(error.response.data.errors);
             } else {
@@ -211,10 +193,11 @@ function AddUpdateEvaluatorDialog({
 
     return (
         <>
-            {/* Main Add/Edit Dialog */}
-            <AlertDialog open={open} onOpenChange={handleClose}>
-                <form onSubmit={submit}>
-                    <AlertDialogContent className='w-96'>
+            {/* Main Add/Edit Dialog. The page removes this whole component when `open` is off, so it
+                only hides while the password one is up. */}
+            <AlertDialog open={open && !showPasswordDialog} onOpenChange={handleClose}>
+                <AlertDialogContent className='w-96'>
+                    <form onSubmit={submit} className='space-y-4'>
                         <AlertDialogHeader>
                             <AlertDialogTitle className='text-2xl text-center'>
                                 {addingSuccess
@@ -317,8 +300,8 @@ function AddUpdateEvaluatorDialog({
                                 </>
                             )}
                         </AlertDialogFooter>
-                    </AlertDialogContent>
-                </form>
+                    </form>
+                </AlertDialogContent>
             </AlertDialog>
 
             {/* Change Password Dialog */}

@@ -6,7 +6,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Circle, Edit, Plus } from 'lucide-react';
 import React, { useEffect, useState } from 'react'
-import AddUpdateEvaluatorDialog from '../NstpFaculties/AddUpdateFacultyDialog';
+import AddUpdateEvaluatorDialog from './AddUpdateEvaluatorDialog';
 import { formatFullName } from '@/Lib/Utils';
 import SearchBar from '@/Components/ui/SearchBar';
 import axios from 'axios';
@@ -111,10 +111,11 @@ export default function Index({ search }) {
                                         }
                                     </>
                                 ) : isError ? (
-                                    <Alert variant="destructive">
-                                        <AlertTitle>Error</AlertTitle>
-                                        <AlertDescription>Failed to fetch evaluators. Please try again.</AlertDescription>
-                                    </Alert>
+                                    <TableRow>
+                                        <TableCell colSpan={5} className='text-center text-destructive'>
+                                            The evaluators could not be loaded. Please try again.
+                                        </TableCell>
+                                    </TableRow>
                                 ) : !evaluators || evaluators.length === 0 ? (
                                     <TableRow >
                                         <TableCell colSpan={5} className='text-center'>No Evaluators</TableCell>

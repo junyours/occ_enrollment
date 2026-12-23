@@ -2179,7 +2179,7 @@ class ComponentController extends Controller
         $emailExists = User::where('email', $validated['email'])->whereNot('id', '=', $evaluatorId)->first();
 
         if ($emailExists) {
-            return back()->withErrors(['email' => 'Email already exists.']);
+            throw ValidationException::withMessages(['email' => 'Email already exists.']);
         }
 
         $fields = ['first_name', 'last_name', 'email', 'user_role'];
@@ -2202,6 +2202,8 @@ class ComponentController extends Controller
                 "changed NSTP evaluator {$this->activity->person($user)}: {$this->activity->describe($changes)}",
                 ['changes' => $changes]);
         }
+
+        return response()->json(['success' => 'Evaluator updated successfully!']);
     }
 
     private function generateRandomPassword()

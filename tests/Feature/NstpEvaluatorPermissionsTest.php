@@ -147,7 +147,8 @@ class NstpEvaluatorPermissionsTest extends TestCase
         foreach (['cwts_evaluator', 'rotc_evaluator', 'lts_evaluator'] as $number => $role) {
             $person = $this->user($role);
 
-            $this->updateDetails($person->id, ['email' => "edited{$number}@example.test"])->assertSuccessful();
+            $this->updateDetails($person->id, ['email' => "edited{$number}@example.test"])
+                ->assertOk()->assertJsonPath('success', 'Evaluator updated successfully!');
             $this->assertSame('rotc_evaluator', $person->fresh()->user_role);
             $this->assertSame("edited{$number}@example.test", $person->fresh()->email);
             $this->assertDatabaseHas('user_information', ['user_id' => $person->id, 'first_name' => 'Edited']);
@@ -160,6 +161,19 @@ class NstpEvaluatorPermissionsTest extends TestCase
             $this->toggle($person->id)->assertOk();
             $this->assertTrue((bool) $person->fresh()->active);
         }
+    }
+
+    public function test_an_email_that_someone_else_uses_is_refused(): void
+    {
+        $this->actingAs($this->director);
+
+        $this->updateDetails($this->evaluator->id, ['email' => $this->director->email])
+            ->assertJsonValidationErrors(['email' => 'Email already exists.']);
+        $this->assertUntouched($this->evaluator);
+
+        // Their own email is not "someone else's".
+        $this->updateDetails($this->evaluator->id, ['email' => $this->evaluator->email])->assertOk();
+        $this->assertSame('rotc_evaluator', $this->evaluator->fresh()->user_role);
     }
 
     public function test_nobody_elses_account_can_be_changed(): void
