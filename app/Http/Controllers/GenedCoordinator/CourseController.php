@@ -132,7 +132,9 @@ class CourseController extends Controller
 
         $classes = YearSectionSubjects::where('year_section_id', $yearSection->id)
             ->with([
-                'Instructor.InstructorInfo',
+                // Only the name: the whole record holds birthday, address, contact number and more.
+                'Instructor:id',
+                'Instructor.InstructorInfo:user_id,first_name,middle_name,last_name',
                 'Room',
                 'Subject',
                 'SecondarySchedule.Room'

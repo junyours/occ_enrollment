@@ -576,13 +576,16 @@ class EnrollmentCourseSectionController extends Controller
 
         $studentInfo = EnrolledStudent::where('year_section_id', '=', $yearSectionId)
             ->with(
-                'Evaluator.EvaluatorInformation',
+                // Only the names of the evaluator and instructors: the whole record holds birthday, address, contact number and more.
+                'Evaluator:id',
+                'Evaluator.EvaluatorInformation:user_id,first_name,middle_name,last_name',
                 'StudentType',
                 'YearSection.Course',
                 'YearSection.YearLevel',
                 'YearSection.SchoolYear.Semester',
                 'StudentSubject.YearSectionSubjects.Subject',
-                'StudentSubject.YearSectionSubjects.Instructor.InstructorInformation',
+                'StudentSubject.YearSectionSubjects.Instructor:id',
+                'StudentSubject.YearSectionSubjects.Instructor.InstructorInformation:user_id,first_name,middle_name,last_name',
                 'StudentSubject.YearSectionSubjects.Room',
                 'StudentSubject.YearSectionSubjects.SubjectSecondarySchedule.Room',
                 'Student.StudentInformation'
@@ -597,13 +600,16 @@ class EnrollmentCourseSectionController extends Controller
     {
         $studentInfo = EnrolledStudent::where('enrolled_students.id', '=', $enrolledStudentId)
             ->with(
-                'Evaluator.EvaluatorInformation',
+                // Only the names of the evaluator and instructors: the whole record holds birthday, address, contact number and more.
+                'Evaluator:id',
+                'Evaluator.EvaluatorInformation:user_id,first_name,middle_name,last_name',
                 'StudentType',
                 'YearSection.Course',
                 'YearSection.YearLevel',
                 'YearSection.SchoolYear.Semester',
                 'StudentSubject.YearSectionSubjects.Subject',
-                'StudentSubject.YearSectionSubjects.Instructor.InstructorInformation',
+                'StudentSubject.YearSectionSubjects.Instructor:id',
+                'StudentSubject.YearSectionSubjects.Instructor.InstructorInformation:user_id,first_name,middle_name,last_name',
                 'StudentSubject.YearSectionSubjects.Room',
                 'StudentSubject.YearSectionSubjects.SubjectSecondarySchedule.Room',
                 'Student.StudentInformation'

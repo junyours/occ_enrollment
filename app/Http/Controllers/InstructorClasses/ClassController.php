@@ -1540,7 +1540,9 @@ class ClassController extends Controller
         $sections = NstpSection::where('nstp_component_id', $componentId)
             ->where('school_year_id', $request->schoolYearId)
             ->with([
-                'schedule.instructor.InstructorInfo',
+                // Only the name: the whole record holds birthday, address, contact number and more.
+                'schedule.instructor:id',
+                'schedule.instructor.InstructorInfo:user_id,first_name,middle_name,last_name',
                 'schedule.room',
             ])
             ->withCount('students')
