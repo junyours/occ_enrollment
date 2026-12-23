@@ -35,15 +35,27 @@ export default function Index({ users, filters }) {
         { value: 'contact_number', label: 'Contact Number' },
     ];
 
-    const handleSearch = () => {
+    const handleSearch = (changed = {}) => {
         router.get(route('mis-users'), {
             search: search,
             searchField: searchField,
             role: roleFilter,
+            ...changed,
         }, {
             preserveState: true,
             replace: true,
         });
+    };
+
+    const handleRoleChange = (role) => {
+        setRoleFilter(role);
+        handleSearch({ role });
+    };
+
+    const handleSearchFieldChange = (field) => {
+        setSearchField(field);
+        // With nothing typed, the field alone changes nothing in the list.
+        if (search) handleSearch({ searchField: field });
     };
 
     const handleClearSearch = () => {
@@ -54,15 +66,6 @@ export default function Index({ users, filters }) {
             preserveState: true,
             replace: true,
         });
-    };
-
-    const handlePageChange = (url) => {
-        if (url) {
-            router.get(url, {}, {
-                preserveState: true,
-                replace: true,
-            });
-        }
     };
 
     return (
@@ -83,7 +86,7 @@ export default function Index({ users, filters }) {
                     <div className='flex gap-4 w-full'>
                         <div className="flex-1">
                             <label className="text-sm font-medium mb-2 block">Role Filter</label>
-                            <Select value={roleFilter} onValueChange={setRoleFilter}>
+                            <Select value={roleFilter} onValueChange={handleRoleChange}>
                                 <SelectTrigger className="w-full">
                                     <SelectValue />
                                 </SelectTrigger>
@@ -91,7 +94,7 @@ export default function Index({ users, filters }) {
                                     <SelectItem value="all">
                                         All roles
                                     </SelectItem>
-                                    {userRoles().map((role) => (
+                                    {userRoles({ exclude: ['super_admin', 'mis'] }).map((role) => (
                                         <SelectItem key={role.value} value={role.value}>
                                             {role.label}
                                         </SelectItem>
@@ -102,7 +105,7 @@ export default function Index({ users, filters }) {
 
                         <div className="flex-1">
                             <label className="text-sm font-medium mb-2 block">Search Field</label>
-                            <Select value={searchField} onValueChange={setSearchField}>
+                            <Select value={searchField} onValueChange={handleSearchFieldChange}>
                                 <SelectTrigger className="w-full">
                                     <SelectValue />
                                 </SelectTrigger>
@@ -122,7 +125,7 @@ export default function Index({ users, filters }) {
                             placeholder={`Search by ${searchableFields.find(f => f.value === searchField)?.label.toLowerCase()}...`}
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            onSearch={() => handleSearch()}
                             onClear={handleClearSearch}
                         />
                     </div>

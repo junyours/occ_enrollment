@@ -12,13 +12,23 @@ import { AlertCircle, Edit2, Save, X, User, Shield, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import UserRoleBadge from '@/Components/ui/UserRoleBadge';
 
+// The tab each field sits on, so a refused save can open the one with the problem.
+const TAB_FIELDS = {
+    details: ['user_id_no'],
+    personal: ['first_name', 'middle_name', 'last_name', 'gender', 'birthday', 'civil_status'],
+    contact: ['email', 'contact_number', 'present_address', 'zip_code'],
+};
+
+function FieldError({ message }) {
+    return message ? <p className="text-xs text-destructive">{message}</p> : null;
+}
+
 export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
     const [isEditing, setIsEditing] = useState(false);
     const [activeTab, setActiveTab] = useState('details');
 
-    const { data, setData, put, processing, errors, reset } = useForm({
+    const { data, setData, put, processing, errors, reset, clearErrors, transform } = useForm({
         user_id_no: '',
-        user_role: '',
         first_name: '',
         last_name: '',
         middle_name: '',
@@ -35,7 +45,6 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
         if (!user) return;
         setData({
             user_id_no: user.user_id_no ?? '',
-            user_role: user.user_role ?? '',
             first_name: user.first_name ?? '',
             last_name: user.last_name ?? '',
             middle_name: user.middle_name ?? '',
@@ -53,23 +62,37 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
         if (selectedUser) {
             mapUserData(selectedUser);
             setIsEditing(false);
-            setActiveTab('details');
         }
     }, [selectedUser, mapUserData]);
 
+    useEffect(() => {
+        setActiveTab('details');
+    }, [selectedUser?.id]);
+
     const handleSubmit = (e) => {
         e.preventDefault();
+        // Send the email only when it was edited here, so a list that has been open for a while
+        // cannot undo a change the person made to it themselves.
+        transform(({ email, ...rest }) => email === (selectedUser.email ?? '') ? rest : { ...rest, email });
         put(route('mis-users.update', selectedUser.id), {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
                 toast.success("User details updated successfully.");
-                setIsEditing(false);
+                // Keep showing what was saved, also when the person no longer matches the search.
+                setSelectedUser(page.props.users.data.find(user => user.id === selectedUser.id)
+                    ?? { ...selectedUser, ...data });
+            },
+            onError: (refused) => {
+                toast.error("The changes were not saved. Please check the form.");
+                const tab = Object.keys(TAB_FIELDS).find(name => TAB_FIELDS[name].some(field => refused[field]));
+                if (tab) setActiveTab(tab);
             },
         });
     };
 
     const handleCancel = () => {
         mapUserData(selectedUser);
+        clearErrors();
         setIsEditing(false);
     };
 
@@ -77,6 +100,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
         setSelectedUser(null);
         setIsEditing(false);
         reset();
+        clearErrors();
     };
 
     const hasPersonalInfo = selectedUser?.first_name || selectedUser?.last_name;
@@ -86,7 +110,11 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
 
     return (
         <Dialog open={!!selectedUser} onOpenChange={handleClose}>
-            <DialogContent className="sm:max-w-[700px] max-h-[90vh] h-[28rem] overflow-y-auto flex flex-col p-0 gap-2">
+            {/* While editing, a click beside the form must not throw away the changes. */}
+            <DialogContent
+                className="sm:max-w-[700px] max-h-[90vh] h-[28rem] overflow-y-auto flex flex-col p-0 gap-2"
+                onInteractOutside={(e) => isEditing && e.preventDefault()}
+            >
                 {/* STICKY HEADER */}
                 <DialogHeader className="sticky top-0 bg-background/95 backdrop-blur z-20 p-6 border-b">
                     <div className="flex items-start justify-between">
@@ -148,13 +176,13 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             onChange={e => setData('user_id_no', e.target.value)}
                                             className={errors.user_id_no ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
-                                        {errors.user_id_no && <p className="text-xs text-destructive">{errors.user_id_no}</p>}
+                                        <FieldError message={errors.user_id_no} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label>User Role</Label>
                                         {/* ROLE IS NOW ALWAYS READ-ONLY */}
                                         <div className="h-10 flex items-center">
-                                            <UserRoleBadge role={data.user_role} />
+                                            <UserRoleBadge role={selectedUser.user_role} />
                                         </div>
                                     </div>
                                 </div>
@@ -169,8 +197,9 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.first_name}
                                             onChange={e => setData('first_name', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.first_name ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.first_name} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Middle Name</Label>
@@ -178,8 +207,9 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.middle_name}
                                             onChange={e => setData('middle_name', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.middle_name ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.middle_name} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Last Name</Label>
@@ -187,8 +217,9 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.last_name}
                                             onChange={e => setData('last_name', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.last_name ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.last_name} />
                                     </div>
                                 </div>
 
@@ -208,6 +239,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                                 <SelectItem value="Female">Female</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                        <FieldError message={errors.gender} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label id="mis-user-birthday-label" htmlFor="mis-user-birthday">Birthday</Label>
@@ -221,6 +253,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             startMonth={new Date(1940, 0)}
                                             className="disabled:opacity-80 disabled:bg-muted/50"
                                         />
+                                        <FieldError message={errors.birthday} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Civil Status</Label>
@@ -239,6 +272,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                                 <SelectItem value="divorced">Divorced</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                        <FieldError message={errors.civil_status} />
                                     </div>
                                 </div>
                             </TabsContent>
@@ -247,14 +281,20 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                             <TabsContent value="contact" className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-1">
                                     <div className="space-y-2">
-                                        <Label>Email Address</Label>
+                                        <Label>Login Email</Label>
                                         <Input
                                             type="email"
                                             disabled={!isEditing}
                                             value={data.email}
                                             onChange={e => setData('email', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.email ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.email} />
+                                        {selectedUser.profile_email && selectedUser.profile_email !== selectedUser.email && (
+                                            <p className="text-xs text-muted-foreground">
+                                                Their profile lists {selectedUser.profile_email}. Changing the email here updates both.
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Contact Number</Label>
@@ -263,9 +303,10 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.contact_number}
                                             onChange={e => setData('contact_number', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
-                                            placeholder="+1 (555) 000-0000"
+                                            className={errors.contact_number ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
+                                            placeholder="09XX XXX XXXX"
                                         />
+                                        <FieldError message={errors.contact_number} />
                                     </div>
                                 </div>
 
@@ -276,8 +317,9 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.present_address}
                                             onChange={e => setData('present_address', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.present_address ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.present_address} />
                                     </div>
                                     <div className="space-y-2 md:col-span-1">
                                         <Label>Zip Code</Label>
@@ -285,8 +327,9 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                             disabled={!isEditing}
                                             value={data.zip_code}
                                             onChange={e => setData('zip_code', e.target.value)}
-                                            className="disabled:opacity-80 disabled:bg-muted/50"
+                                            className={errors.zip_code ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
                                         />
+                                        <FieldError message={errors.zip_code} />
                                     </div>
                                 </div>
                             </TabsContent>

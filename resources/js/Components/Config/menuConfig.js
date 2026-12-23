@@ -194,12 +194,6 @@ export const MENU_CONFIG = {
                 { name: "Connected apps", route: "mis.oauth-apps.index", icon: KeyRound },
             ],
         },
-        {
-            label: "Others",
-            items: [
-                { name: "Recycle Bin", route: "recycle-bin", icon: Presentation },
-            ],
-        },
     ],
     president: [
         {

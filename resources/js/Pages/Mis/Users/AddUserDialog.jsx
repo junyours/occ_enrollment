@@ -22,7 +22,7 @@ import { userRoles } from '@/Lib/Utils';
 import { toast } from 'sonner';
 
 export default function AddUserDialog({ open, onOpenChange }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         user_id_no: '',
         password: '',
         password_confirmation: '',
@@ -43,12 +43,14 @@ export default function AddUserDialog({ open, onOpenChange }) {
 
     const handleClose = () => {
         reset();
+        clearErrors();
         onOpenChange(false);
     };
 
     return (
         <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="max-w-md">
+            {/* A click beside the form must not throw away what was typed. */}
+            <DialogContent className="max-w-md" onInteractOutside={(e) => e.preventDefault()}>
                 <DialogHeader>
                     <DialogTitle>Add New User</DialogTitle>
                     <DialogDescription>
@@ -102,7 +104,7 @@ export default function AddUserDialog({ open, onOpenChange }) {
                         <Input
                             id="password"
                             type="password"
-                            placeholder="Enter password"
+                            placeholder="At least 8 characters"
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             className={errors.password ? 'border-red-500' : ''}

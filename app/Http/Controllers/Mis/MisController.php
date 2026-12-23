@@ -6,13 +6,30 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserInformation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class MisController extends Controller
 {
+    /** Accounts the MIS users page never lists or changes. */
+    private const HIDDEN_ROLES = ['super_admin', 'mis'];
+
+    /** Roles that MIS can give a new account: the ones the Add User form offers. */
+    private const NEW_ACCOUNT_ROLES = [
+        'academic_dean', 'announcement_admin', 'billing', 'cashier', 'evaluator', 'faculty',
+        'gened_coordinator', 'guidance', 'librarian', 'nstp_director', 'ojt_coordinator', 'president',
+        'program_head', 'registrar', 'research_coordinator', 'student', 'vpaa',
+    ];
+
+    private const PROFILE_FIELDS = [
+        'first_name', 'last_name', 'middle_name', 'gender', 'birthday',
+        'civil_status', 'contact_number', 'present_address', 'zip_code',
+    ];
+
     public  function misFacultyList()
     {
         return Inertia::render('Mis/Faculties');
@@ -42,7 +59,9 @@ class MisController extends Controller
                 'user_information.birthday',
                 'user_information.civil_status',
                 'user_information.contact_number',
-                'user_information.email_address as email',
+                // The email they sign in with and get password codes at; the profile keeps its own copy.
+                'users.email',
+                'user_information.email_address as profile_email',
                 'user_information.present_address',
                 'user_information.zip_code'
             )
@@ -59,7 +78,7 @@ class MisController extends Controller
                             ->orWhere('user_information.first_name', 'like', '%' . $search . '%')
                             ->orWhere('user_information.last_name', 'like', '%' . $search . '%')
                             ->orWhere('user_information.middle_name', 'like', '%' . $search . '%')
-                            ->orWhere('user_information.email_address', 'like', '%' . $search . '%')
+                            ->orWhere('users.email', 'like', '%' . $search . '%')
                             ->orWhere('users.user_role', 'like', '%' . $search . '%')
                             ->orWhere('user_information.contact_number', 'like', '%' . $search . '%');
                     });
@@ -69,7 +88,7 @@ class MisController extends Controller
                         'user_id_no' => 'users.user_id_no',
                         'first_name' => 'user_information.first_name',
                         'last_name' => 'user_information.last_name',
-                        'email' => 'user_information.email_address',
+                        'email' => 'users.email',
                         'user_role' => 'users.user_role',
                         'contact_number' => 'user_information.contact_number',
                     ];
@@ -98,7 +117,7 @@ class MisController extends Controller
                             END")
             ->orderByRaw('COALESCE(user_information.last_name, users.user_id_no)')
             ->orderBy('users.created_at', 'desc')
-            ->whereNotIn('users.user_role', ['super_admin', 'mis'])
+            ->whereNotIn('users.user_role', self::HIDDEN_ROLES)
             ->paginate(10);
 
         $users->appends($request->query());
@@ -112,15 +131,16 @@ class MisController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'user_id_no' => ['required', 'unique:users,user_id_no'],
-            'user_role' => ['required', 'in:faculty,student,program_head,evaluator,registrar,president,guidance,vpaa,librarian,ojt_coordinator,research_coordinator,gened_coordinator,nstp_director,billing,cashier,academic_dean'],
-            'password' => ['required', 'confirmed'],
+            'user_id_no' => ['required', 'string', 'max:255', 'unique:users,user_id_no'],
+            'user_role' => ['required', Rule::in(self::NEW_ACCOUNT_ROLES)],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
         ], [
             'user_id_no.required' => 'User ID number is required.',
             'user_id_no.unique' => 'This user ID number already exists.',
             'user_role.required' => 'User role is required.',
             'user_role.in' => 'Invalid user role selected.',
             'password.required' => 'Password is required.',
+            'password.min' => 'Password must be at least 8 characters.',
             'password.confirmed' => 'Password confirmation does not match.',
         ]);
 
@@ -130,68 +150,68 @@ class MisController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
-        return redirect()->route('mis-users')->with('success', 'User created successfully.');
+        return redirect()->back(fallback: route('mis-users'))->with('success', 'User created successfully.');
     }
 
     public function update(Request $request, $id)
     {
+        // Accounts the list hides cannot be changed by calling this address directly either.
+        $user = User::with('information')->whereNotIn('user_role', self::HIDDEN_ROLES)->find($id);
+        abort_unless($user, 404, 'User not found.');
 
-        $user = User::with('information')->findOrFail($id);
+        // A profile cannot be stored without a name. An account that has no profile yet can still
+        // get its ID number or email fixed.
+        $savesProfile = $user->information
+            || collect(self::PROFILE_FIELDS)->contains(fn ($field) => $request->filled($field));
 
-        // Does user_information already exist?
-        $hasInfo = $user->information !== null;
-
+        // The role is not read here: this page only shows it.
         $validated = $request->validate([
-            'user_id_no' => ['required', 'unique:users,user_id_no,' . $id],
-            'user_role' => [
-                'required',
-                'in:faculty,student,program_head,evaluator,registrar,mis,president,announcement_admin,guidance,vpaa,nstp_director,gened_coordinator,librarian,ojt_coordinator,research_coordinator,billing,cashier'
-            ],
-
-            // Conditionally required ONLY if info already exists
-            'first_name' => [Rule::requiredIf($hasInfo), 'nullable', 'string', 'max:255'],
-            'last_name'  => [Rule::requiredIf($hasInfo), 'nullable', 'string', 'max:255'],
+            'user_id_no' => ['required', 'string', 'max:255', Rule::unique('users', 'user_id_no')->ignore($user->id)],
+            'first_name' => [Rule::requiredIf($savesProfile), 'nullable', 'string', 'max:255'],
+            'last_name' => [Rule::requiredIf($savesProfile), 'nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'gender'     => [Rule::requiredIf($hasInfo), 'nullable', 'in:Male,Female'],
-            'birthday'   => ['nullable', 'date'],
+            'gender' => ['nullable', 'in:Male,Female'],
+            'birthday' => ['nullable', 'date'],
             'civil_status' => ['nullable', 'string', 'max:50'],
-            'contact_number' => [Rule::requiredIf($hasInfo), 'nullable', 'string', 'max:20'],
+            'contact_number' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
-            'present_address' => ['nullable', 'string', 'max:500'],
+            'present_address' => ['nullable', 'string', 'max:255'],
             'zip_code' => ['nullable', 'string', 'max:10'],
+        ], [
+            'user_id_no.required' => 'User ID number is required.',
+            'user_id_no.unique' => 'This user ID number already exists.',
+            'first_name.required' => 'First name is required.',
+            'last_name.required' => 'Last name is required.',
         ]);
 
-        // Update users table
-        $user->update([
-            'user_id_no' => strtoupper($validated['user_id_no']),
-            'user_role'  => $validated['user_role'],
-            'email'      => $validated['email'] ?? null,
-        ]);
+        $account = ['user_id_no' => strtoupper($validated['user_id_no'])];
+        $profile = Arr::only($validated, self::PROFILE_FIELDS);
 
-        // Prepare user_information payload
-        $infoPayload = collect([
-            'first_name' => $validated['first_name'] ?? null,
-            'last_name' => $validated['last_name'] ?? null,
-            'middle_name' => $validated['middle_name'] ?? null,
-            'gender' => $validated['gender'] ?? null,
-            'birthday' => $validated['birthday'] ?? null,
-            'civil_status' => $validated['civil_status'] ?? null,
-            'contact_number' => $validated['contact_number'] ?? null,
-            'email_address' => $validated['email'] ?? null,
-            'present_address' => $validated['present_address'] ?? null,
-            'zip_code' => $validated['zip_code'] ?? null,
-        ])->filter(fn($value) => !is_null($value));
+        // The login email and the profile email can differ, because people who change their own
+        // email only change the login one. Leave both alone unless this save changes the email.
+        $emailChanged = array_key_exists('email', $validated) && $validated['email'] !== $user->email;
 
-        // Only touch user_information if something meaningful was submitted
-        if ($infoPayload->isNotEmpty()) {
-            UserInformation::updateOrCreate(
-                ['user_id' => $user->id],
-                $infoPayload->toArray()
-            );
+        if ($emailChanged) {
+            if ($validated['email'] !== null
+                && User::where('email', $validated['email'])->whereKeyNot($user->id)->exists()) {
+                throw ValidationException::withMessages(['email' => 'Another account already uses this email.']);
+            }
+
+            $account['email'] = $validated['email'];
+            $profile['email_address'] = $validated['email'];
         }
 
+        DB::transaction(function () use ($user, $account, $profile, $savesProfile) {
+            $user->update($account);
+
+            if ($savesProfile) {
+                UserInformation::updateOrCreate(['user_id' => $user->id], $profile);
+            }
+        });
+
+        // Back to the same page of the list, with the same search.
         return redirect()
-            ->route('mis-users')
+            ->back(fallback: route('mis-users'))
             ->with('success', 'User updated successfully.');
     }
 }
