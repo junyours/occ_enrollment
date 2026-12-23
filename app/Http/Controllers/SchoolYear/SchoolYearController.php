@@ -15,6 +15,7 @@ use App\Models\UserInformation;
 use App\Models\YearLevel;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
+use App\Services\OwnDepartment;
 use App\Services\StudentCityCounts;
 use Carbon\Carbon;
 use DateTime;
@@ -240,8 +241,16 @@ class SchoolYearController extends Controller
         );
     }
 
-    public function viewCourse($schoolyear, $semester)
+    public function viewCourse($schoolyear, $semester, $hashedCourseId, OwnDepartment $ownDepartment)
     {
+        $course = DB::table('course')
+            ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
+            ->first();
+
+        if ($course) {
+            $ownDepartment->guardDepartment($course->department_id);
+        }
+
         $schoolYear = $this->schoolYear($schoolyear, $semester);
 
         return Inertia::render(
@@ -254,13 +263,15 @@ class SchoolYearController extends Controller
         );
     }
 
-    public function viewClass($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request)
+    public function viewClass($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $schoolYear = $this->schoolYear($schoolyear, $semester);
 
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardDepartment($course->department_id);
 
         $section = $request->query('section');
 

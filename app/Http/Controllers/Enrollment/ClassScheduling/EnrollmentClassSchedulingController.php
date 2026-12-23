@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Enrollment\ClassScheduling;
 
 use App\Services\FinalRating;
+use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicRecord;
@@ -79,7 +80,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]);
     }
 
-    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks)
+    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -88,6 +89,8 @@ class EnrollmentClassSchedulingController extends Controller
         if (!$class) {
             return response()->json(['message' => 'Class not found'], 404);
         }
+
+        $ownDepartment->guardSection($class->year_section_id);
 
         // Update the record
         $class->update($locks->allowedChanges($class, [
@@ -99,13 +102,15 @@ class EnrollmentClassSchedulingController extends Controller
         ]));
     }
 
-    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks)
+    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         $class = SubjectSecondarySchedule::find($request->id);
         // Check if class exists
         if (!$class) {
             return response()->json(['message' => 'Class not found'], 404);
         }
+
+        $ownDepartment->guardSection(YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id'));
 
         // Update the record
         $class->update($locks->allowedChanges($class, [

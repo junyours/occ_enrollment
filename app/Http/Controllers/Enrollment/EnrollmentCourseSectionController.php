@@ -26,6 +26,7 @@ use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\EnrollmentCheck;
 use App\Services\FinalRating;
+use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
 use DateTime;
 use Illuminate\Support\Facades\Auth;
@@ -38,7 +39,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class EnrollmentCourseSectionController extends Controller
 {
-    public function view($hashedCourseId)
+    public function view($hashedCourseId, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -47,6 +48,8 @@ class EnrollmentCourseSectionController extends Controller
         if (!$course) {
             return Inertia::render('Enrollment/EnrollmentCourseSection', ['error' => true]);
         }
+
+        $ownDepartment->guardDepartment($course->department_id);
 
         $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
 
@@ -63,7 +66,7 @@ class EnrollmentCourseSectionController extends Controller
         );
     }
 
-    public function addNewSection($schoolYearId, Request $request, ScheduleLocks $locks)
+    public function addNewSection($schoolYearId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $request->course_id)
@@ -71,6 +74,7 @@ class EnrollmentCourseSectionController extends Controller
 
         $schoolYear = SchoolYear::findOrFail($schoolYearId);
 
+        $ownDepartment->guardDepartment($course->department_id);
         $locks->guardNewSection($schoolYear->id, $course->department_id);
 
         $activeCurr = YearLevel::select(
@@ -137,8 +141,10 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function editSection(Request $request)
+    public function editSection(Request $request, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardSection($request->id);
+
         YearSection::where('id', '=', $request->id)
             ->update([
                 'section' => $request->section,
@@ -146,10 +152,11 @@ class EnrollmentCourseSectionController extends Controller
             ]);
     }
 
-    public function deleteSection($id, ScheduleLocks $locks)
+    public function deleteSection($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         $section = YearSection::findOrFail($id);
 
+        $ownDepartment->guardSection($section->id);
         $locks->guardClasses($section->id);
 
         GradeSubmission::whereIn(
@@ -162,7 +169,7 @@ class EnrollmentCourseSectionController extends Controller
         $section->delete();
     }
 
-    public function getEnrollmentCourseSections($hashedCourseId, $schoolYearId, ScheduleLocks $locks)
+    public function getEnrollmentCourseSections($hashedCourseId, $schoolYearId, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->select('id', 'department_id')
@@ -172,6 +179,8 @@ class EnrollmentCourseSectionController extends Controller
         if (!$course) {
             return Inertia::render('Enrollment/EnrollmentCourseSection', ['error' => true]);
         }
+
+        $ownDepartment->guardDepartment($course->department_id);
 
         $yearLevels = YearLevel::select('year_level.id', 'year_level_name')
             ->with([
@@ -207,11 +216,13 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function viewClass($hashedCourseId, $yearlevel, Request $request)
+    public function viewClass($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardDepartment($course->department_id);
 
         $section = $request->query('section');
 
@@ -812,9 +823,11 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function deleteMainSchedule($id, ScheduleLocks $locks)
+    public function deleteMainSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
-        $locks->guardClasses(YearSectionSubjects::whereKey($id)->value('year_section_id'));
+        $sectionId = YearSectionSubjects::whereKey($id)->value('year_section_id');
+        $ownDepartment->guardSection($sectionId);
+        $locks->guardClasses($sectionId);
 
         // StudentSubject::where('year_section_subjects_id', '=', $id)->delete();
         GradeSubmission::where('year_section_subjects_id', '=', $id)->delete();
@@ -824,10 +837,12 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function deleteSecondSchedule($id, ScheduleLocks $locks)
+    public function deleteSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
         $classId = SubjectSecondarySchedule::whereKey($id)->value('year_section_subjects_id');
-        $locks->guardClasses(YearSectionSubjects::whereKey($classId)->value('year_section_id'));
+        $sectionId = YearSectionSubjects::whereKey($classId)->value('year_section_id');
+        $ownDepartment->guardSection($sectionId);
+        $locks->guardClasses($sectionId);
 
         SubjectSecondarySchedule::where('id', '=', $id)
             ->delete();
@@ -835,9 +850,11 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function addSecondSchedule($id, ScheduleLocks $locks)
+    public function addSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
-        $locks->guardClasses(YearSectionSubjects::whereKey($id)->value('year_section_id'));
+        $sectionId = YearSectionSubjects::whereKey($id)->value('year_section_id');
+        $ownDepartment->guardSection($sectionId);
+        $locks->guardClasses($sectionId);
 
         $schedule = SubjectSecondarySchedule::create([
             'year_section_subjects_id' => $id,
@@ -851,8 +868,9 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function addClassSubject($yearSectionId, $subject_code, ScheduleLocks $locks)
+    public function addClassSubject($yearSectionId, $subject_code, ScheduleLocks $locks, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardSection($yearSectionId);
         $locks->guardClasses($yearSectionId);
 
         $matches = Subject::where('subject_code', '=', $subject_code)->limit(2)->get();
