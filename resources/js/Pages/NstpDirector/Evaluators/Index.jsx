@@ -12,6 +12,7 @@ import SearchBar from '@/Components/ui/SearchBar';
 import axios from 'axios';
 import { Skeleton } from '@/Components/ui/skeleton';
 import PaginationPages from '@/Components/ui/PaginationPages';
+import { toast } from 'sonner';
 
 export default function Index({ search }) {
     const getEvaluatorsData = async () => {
@@ -53,7 +54,15 @@ export default function Index({ search }) {
             prev.map(ev => ev.id === id ? { ...ev, active: value } : ev)
         );
 
-        await axios.post(route('nstp-director.toggle-active'), { id, value });
+        try {
+            await axios.post(route('nstp-director.toggle-active'), { id, value });
+        } catch (error) {
+            // Not saved: show the list as it really is.
+            toast.error(error.response?.data?.message || 'The change was not saved. Please try again.');
+            refetch();
+            setEvaluators(data?.data ?? []);
+            return;
+        }
 
         setTimeout(() => {
             refetch();

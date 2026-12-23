@@ -37,6 +37,9 @@ use App\Services\NstpActivityLog;
 
 class ComponentController extends Controller
 {
+    /** The only accounts the Evaluators page manages, and the only roles it can give. */
+    private const EVALUATOR_ROLES = ['cwts_evaluator', 'rotc_evaluator', 'lts_evaluator'];
+
     public function __construct(private NstpActivityLog $activity) {}
 
     public function viewDashboard()
@@ -1590,7 +1593,7 @@ class ComponentController extends Controller
 
         return User::select('users.id', 'user_id_no', 'first_name', 'middle_name', 'last_name', 'email', 'users.active', 'user_role')
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->whereIn('users.user_role', ['cwts_evaluator', 'rotc_evaluator', 'lts_evaluator'])
+            ->whereIn('users.user_role', self::EVALUATOR_ROLES)
             ->orderByDesc('users.created_at')
             ->where(function ($query) use ($search) {
                 if ($search) {
@@ -2088,7 +2091,7 @@ class ComponentController extends Controller
     public function createEvaluator(Request $request)
     {
         $validated = $request->validate([
-            'user_role' => 'required|string',
+            'user_role' => ['required', 'string', Rule::in(self::EVALUATOR_ROLES)],
             'first_name' => 'required|string',
             'last_name' => 'required|string',
             'email' => 'required|email',
@@ -2149,12 +2152,24 @@ class ComponentController extends Controller
         ]);
     }
 
+    /** An NSTP evaluator's account. Anyone else, such as the registrar, is not this page's to change. */
+    private function nstpEvaluator($id): User
+    {
+        $evaluator = filter_var($id, FILTER_VALIDATE_INT)
+            ? User::whereIn('user_role', self::EVALUATOR_ROLES)->find((int) $id)
+            : null;
+        abort_unless($evaluator, 404, 'NSTP evaluator not found.');
+
+        return $evaluator;
+    }
+
     public function updateEvaluator(Request $request)
     {
-        $evaluatorId = $request->id;
+        $user = $this->nstpEvaluator($request->id);
+        $evaluatorId = $user->id;
 
         $validated = $request->validate([
-            'user_role' => 'required|string',
+            'user_role' => ['required', 'string', Rule::in(self::EVALUATOR_ROLES)],
             'first_name' => 'required|string',
             'last_name' => 'required|string',
             'email' => 'required|email',
@@ -2167,7 +2182,6 @@ class ComponentController extends Controller
             return back()->withErrors(['email' => 'Email already exists.']);
         }
 
-        $user = User::findOrFail($evaluatorId);
         $fields = ['first_name', 'last_name', 'email', 'user_role'];
         $before = $user->only('email', 'user_role')
             + (UserInformation::where('user_id', $evaluatorId)->first()?->only('first_name', 'last_name') ?? []);
@@ -2210,11 +2224,7 @@ class ComponentController extends Controller
 
     public function toggleActive(Request $request)
     {
-        $user = User::where('id', $request->id)->first();
-
-        if (!$user) {
-            return response()->json(['message' => 'User not found'], 404);
-        }
+        $user = $this->nstpEvaluator($request->id);
 
         $user->active = !$user->active;
         $user->save();
@@ -2384,23 +2394,14 @@ class ComponentController extends Controller
     public function changeEvaluatorPassword(Request $request)
     {
         $request->validate([
-            'evaluator_id' => 'required|exists:users,id',
+            'evaluator_id' => 'required|integer',
             'password' => 'required|min:8',
         ]);
 
+        // Outside the try, which would turn "not found" into a general error.
+        $evaluator = $this->nstpEvaluator($request->evaluator_id);
+
         try {
-            $evaluator = User::findOrFail($request->evaluator_id);
-
-            // Check if user has evaluator role by checking user_role column
-            // $evaluatorRoles = ['rotc_evaluator', 'cwts_evaluator', 'lts_evaluator'];
-
-            // if (!in_array($evaluator->user_role, $evaluatorRoles)) {
-            //     return response()->json([
-            //         'success' => false,
-            //         'message' => 'User is not an evaluator',
-            //     ], 403);
-            // }
-
             // Update password
             $evaluator->update([
                 'password' => Hash::make($request->password),
