@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
 use App\Http\Controllers\Api\V1\ClassworkController as AppClassworkController;
+use App\Http\Controllers\Api\V1\DashboardController as AppDashboardController;
 use App\Http\Controllers\Api\V1\NotificationController as AppNotificationController;
 use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
 use App\Http\Middleware\EnsureAppRole;
@@ -111,6 +112,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/tasks', [AppClassworkController::class, 'tasks'])->name('tasks');
                 // The newest posts across a student's classes (Home).
                 Route::get('/posts/latest', [AppClassController::class, 'latestPosts'])->name('posts.latest');
+
+                // The teachers' Dashboard, and telling a student about their absences from it.
+                Route::get('/dashboard', [AppDashboardController::class, 'show'])->name('dashboard');
+                Route::post('/dashboard/students/{studentSubjectId}/absence-notice', [AppDashboardController::class, 'notifyAbsences'])
+                    ->whereNumber('studentSubjectId')->middleware('throttle:30,1')->name('dashboard.absence-notice');
 
                 // The Alerts tab: the website bell's notifications, its counts and its mark-as-read.
                 Route::prefix('/notifications')->name('notifications.')->group(function () {
