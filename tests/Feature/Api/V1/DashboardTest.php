@@ -43,9 +43,9 @@ class DashboardTest extends TestCase
         $nstp = ['id' => $listed['NSTP']['id'], 'subject_code' => 'NSTP', 'title' => $listed['NSTP']['title'], 'section' => $listed['NSTP']['section']];
 
         $this->assertSame([
-            ['class' => $data, 'start_time' => '07:30', 'attendance' => ['status' => 'not_taken', 'unmarked' => 0, 'present' => 0, 'absent' => 0],
+            ['class' => $data, 'start_time' => '07:30', 'attendance' => ['status' => 'not_taken', 'meeting_id' => null, 'unmarked' => 0, 'present' => 0, 'absent' => 0],
                 'web' => $this->page(1, '?tab=attendance')],
-            ['class' => $web, 'start_time' => '11:30', 'attendance' => ['status' => 'unmarked', 'unmarked' => 1, 'present' => 1, 'absent' => 0],
+            ['class' => $web, 'start_time' => '11:30', 'attendance' => ['status' => 'unmarked', 'meeting_id' => 3, 'unmarked' => 1, 'present' => 1, 'absent' => 0],
                 'web' => $this->page(2, '?tab=attendance')],
             ['class' => $nstp, 'start_time' => '15:00', 'attendance' => null, 'web' => '/classes/nstp-classroom/'.hash('sha256', '1')],
         ], $response->json('today'));
@@ -87,13 +87,14 @@ class DashboardTest extends TestCase
             ->assertJsonPath('todo.4.class.title', 'Data Structures')
             ->assertJsonPath('todo.4.date', '2026-10-26')
             ->assertJsonPath('todo.4.count', null)
+            ->assertJsonPath('todo.4.meeting_id', null)
             ->assertJsonPath('todo.4.web', $this->page(1, '?tab=attendance'));
 
         // Once Web Development ends too, its unmarked student counts, once.
         $this->travelTo(now('Asia/Manila')->setTime(13, 30));
         $todo = $this->as($this->ana)->getJson('/api/v1/dashboard')->json('todo');
-        $this->assertSame([['Data Structures', null], ['Web Development', 1]], collect($todo)->where('type', 'attendance')
-            ->map(fn ($item) => [$item['class']['title'], $item['count']])->values()->all());
+        $this->assertSame([['Data Structures', null, null], ['Web Development', 1, 3]], collect($todo)->where('type', 'attendance')
+            ->map(fn ($item) => [$item['class']['title'], $item['count'], $item['meeting_id']])->values()->all());
     }
 
     public function test_a_class_without_students_has_no_attendance_to_take(): void

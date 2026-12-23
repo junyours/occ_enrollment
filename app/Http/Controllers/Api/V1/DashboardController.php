@@ -11,6 +11,7 @@ use App\Support\PersonName;
 use App\Support\PublicClassId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 /**
  * The SIS mobile app's Dashboard for teachers: the website's own
@@ -20,7 +21,8 @@ use Illuminate\Http\Request;
  * attendance stands.
  *
  * `web` is the page on the website for something the app can't do yet
- * (attendance, grades, grading).
+ * (grades, grading). `meeting_id` is the attendance meeting to open in the
+ * app; null when that day's isn't there yet.
  */
 class DashboardController extends Controller
 {
@@ -46,6 +48,7 @@ class DashboardController extends Controller
                 // Null for an NSTP class too: the SIS keeps no attendance for those.
                 'attendance' => $meeting['attendance'] ? [
                     'status' => $meeting['attendance']['status'],
+                    'meeting_id' => $meeting['attendance']['session_id'] ?? null,
                     'unmarked' => $meeting['attendance']['unmarked'] ?? 0,
                     'present' => $meeting['attendance']['present'] ?? 0,
                     'absent' => $meeting['attendance']['absent'] ?? 0,
@@ -98,6 +101,7 @@ class DashboardController extends Controller
             ->map(fn (array $meeting) => [
                 'type' => 'attendance',
                 'class' => $meeting['class'],
+                'session_id' => $meeting['attendance']['session_id'] ?? null,
                 'date' => substr($data['now'], 0, 10),
                 'number' => 1,
                 // Null when nobody was marked at all.
@@ -109,6 +113,12 @@ class DashboardController extends Controller
             $tab = $item['type'] === 'attendance' ? 'attendance' : 'grades';
 
             return match ($item['type']) {
+                'attendance' => [
+                    ...Arr::except($item, 'session_id'),
+                    'meeting_id' => $item['session_id'],
+                    'class' => $ref($item['class']),
+                    'web' => self::web($item['class'], $tab),
+                ],
                 'grades_late', 'grades_due' => [
                     ...$item,
                     'classes' => array_map(fn (array $class) => [...$ref($class), 'web' => self::web($class, $tab)], $item['classes']),

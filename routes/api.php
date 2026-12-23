@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AppConfigController;
+use App\Http\Controllers\Api\V1\AttendanceController as AppAttendanceController;
 use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
 use App\Http\Controllers\Api\V1\ClassworkController as AppClassworkController;
@@ -140,7 +141,24 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                             ->whereNumber('postId')->middleware('throttle:30,1')->name('posts.comments.store');
                         Route::delete('/posts/{postId}/comments/{commentId}', [AppClassController::class, 'destroyComment'])
                             ->whereNumber(['postId', 'commentId'])->name('posts.comments.destroy');
+                        // A student's own attendance.
                         Route::get('/attendance', [AppClassController::class, 'attendance'])->name('attendance');
+                        // The teacher's: the website's meetings and marks. Marks save as they're made, a few at a time.
+                        Route::prefix('/attendance')
+                            ->where(['meetingId' => '[0-9]+'])
+                            ->middleware('throttle:120,1,app-attendance:')
+                            ->name('attendance.')
+                            ->group(function () {
+                                Route::put('/term', [AppAttendanceController::class, 'saveTerm'])->name('term');
+                                Route::get('/meetings', [AppAttendanceController::class, 'index'])->name('meetings.index');
+                                Route::post('/meetings', [AppAttendanceController::class, 'store'])->name('meetings.store');
+                                Route::get('/meetings/{meetingId}', [AppAttendanceController::class, 'show'])->name('meetings.show');
+                                Route::post('/meetings/{meetingId}/start', [AppAttendanceController::class, 'start'])->name('meetings.start');
+                                Route::put('/meetings/{meetingId}/marks', [AppAttendanceController::class, 'save'])->name('meetings.marks');
+                                Route::patch('/meetings/{meetingId}/status', [AppAttendanceController::class, 'setStatus'])->name('meetings.status');
+                                Route::patch('/meetings/{meetingId}/period', [AppAttendanceController::class, 'setPeriod'])->name('meetings.period');
+                                Route::post('/meetings/{meetingId}/lock', [AppAttendanceController::class, 'lock'])->name('meetings.lock');
+                            });
                         Route::get('/students', [AppClassController::class, 'students'])->name('students');
                         Route::get('/classwork', [AppClassworkController::class, 'index'])->name('classwork.index');
                         Route::get('/classwork/{kind}/{itemId}', [AppClassworkController::class, 'show'])
