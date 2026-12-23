@@ -1,11 +1,12 @@
 import { Button } from '@/Components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog'
+import { Skeleton } from '@/Components/ui/skeleton'
 import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table'
 import { formatFullName } from '@/Lib/Utils';
 import React, { useState } from 'react'
 import { toast } from 'sonner';
 
-function AssignDean({ open, setOpen, department, faculties, getDepartmentsAndPrograms }) {
+function AssignDean({ open, setOpen, department, faculties, loading, getDepartmentsAndPrograms }) {
 
     const [submitting, setSubmitting] = useState(false);
     const [assigningHeadId, setAssigningHeadId] = useState(0)
@@ -41,6 +42,12 @@ function AssignDean({ open, setOpen, department, faculties, getDepartmentsAndPro
                 <div className="mb-6 h-64 max-h-64 overflow-y-auto">
                     <Table>
                         <TableBody>
+                            {loading && Array.from({ length: 5 }, (_, i) => (
+                                <TableRow key={i}>
+                                    <TableCell><Skeleton className="h-4 w-40" /></TableCell>
+                                    <TableCell><Skeleton className="ml-auto h-7 w-20" /></TableCell>
+                                </TableRow>
+                            ))}
                             {faculties.map((fac) => (
                                 <TableRow key={fac.id}>
                                     <TableCell>
@@ -59,6 +66,9 @@ function AssignDean({ open, setOpen, department, faculties, getDepartmentsAndPro
                             ))}
                         </TableBody>
                     </Table>
+                    {!loading && faculties.length === 0 && (
+                        <p className="py-8 text-center text-sm text-muted-foreground">No instructors in this department yet.</p>
+                    )}
                 </div>
             </DialogContent>
         </Dialog>

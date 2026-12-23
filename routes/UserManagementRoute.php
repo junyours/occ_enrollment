@@ -40,6 +40,7 @@ Route::middleware(['auth', 'maintenance', 'UserManagementPermission', 'program_h
 Route::middleware(['auth', 'maintenance', 'registrar'])->group(function () {
     Route::post('/api/department-faculties/{id}', [UserController::class, 'departmentFaculties'])->name('department.faculties');
     Route::post('/api/assign-department-head/{deptID}/{facID}', [UserController::class, 'assignDeptHead'])->name('assign.department.head');
+    Route::delete('/api/remove-department-head/{deptID}/{facID}', [UserController::class, 'removeDeptHead'])->whereNumber(['deptID', 'facID'])->name('remove.department.head');
     Route::post('/api/students', [UserController::class, 'students'])->name('students');
 
     Route::post('/student/add', [UserController::class, 'addStudent'])->name('student.add');

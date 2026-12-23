@@ -397,6 +397,30 @@ class UserController extends Controller
         return response()->json(['message' => 'success']);
     }
 
+    /**
+     * Takes a program head off a department without naming a new one. As when they are replaced
+     * (assignDeptHead), they go back to being an instructor: the account, its department and
+     * everything it recorded stay.
+     */
+    public function removeDeptHead($deptID, $facID)
+    {
+        $head = User::where('id', '=', $facID)
+            ->where('user_role', '=', 'program_head')
+            ->whereHas('Faculty', fn ($query) => $query->where('department_id', '=', $deptID))
+            ->first();
+
+        // The page can be out of date: someone else already removed or replaced them.
+        if (!$head) {
+            return response()->json(['message' => 'This person is no longer the program head of this department.'], 409);
+        }
+
+        // Saved on the model, not with a query, so AppServiceProvider also ends their sign-ins to
+        // the school apps that only let program heads in.
+        $head->update(['user_role' => 'faculty']);
+
+        return response()->json(['message' => 'success']);
+    }
+
     public function students()
     {
         $data = User::select(

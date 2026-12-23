@@ -1,28 +1,33 @@
-import PreLoader from '@/Components/preloader/PreLoader';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/Components/ui/card';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head } from '@inertiajs/react';
 import axios from 'axios';
-import { CirclePlus, UserPlus } from 'lucide-react';
-import React, { useEffect, useState } from 'react'
+import { CirclePlus, UserMinus, UserPlus } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react';
 import AddDepartment from './AddDepartment';
 import AddProgram from './AddProgram';
 import AssignDean from './AssignDean';
+import RemoveHead from './RemoveHead';
+import DepartmentSkeleton from './DepartmentSkeleton';
 
 export default function Department() {
     const [departments, setDepartments] = useState([])
 
     const [loading, setLoading] = useState(true);
     const [openAddhHead, setOpenAddhHead] = useState(false);
+    const [openRemoveHead, setOpenRemoveHead] = useState(false);
     const [openProgram, setOpenProgram] = useState(false);
     const [editingProgram, setEditingProgram] = useState(false);
     const [openDepartment, setOpenDepartment] = useState(false);
     const [program, setProgram] = useState({});
 
     const [selectedDepartment, setSelectedDepartment] = useState([])
+    const [selectedHead, setSelectedHead] = useState(null)
     const [faculties, setFaculties] = useState([])
+    const [loadingFaculties, setLoadingFaculties] = useState(false)
+    const facultiesRequest = useRef(0)
 
     const getDepartmentsAndPrograms = async () => {
         await axios.post(route('department.course'))
@@ -39,14 +44,28 @@ export default function Department() {
     }, []);
 
     const getDepartmentFaculties = async (id) => {
+        // Only the last department opened counts, however late the others answer.
+        const request = ++facultiesRequest.current;
+        setFaculties([]);
+        setLoadingFaculties(true);
+
         await axios.post(route('department.faculties', { id: id }))
             .then(response => {
-                setFaculties(response.data)
+                if (request === facultiesRequest.current) setFaculties(response.data)
+            })
+            .finally(() => {
+                if (request === facultiesRequest.current) setLoadingFaculties(false)
             })
     }
 
+    // Loaded again every time: who can be assigned changes when a head is assigned or removed.
+    const openAssignHead = (dept) => {
+        setSelectedDepartment(dept);
+        setOpenAddhHead(true);
+        getDepartmentFaculties(dept.id);
+    }
 
-    if (loading) return <PreLoader title="Department" />
+    if (loading) return <DepartmentSkeleton />
 
     return (
         <div className="space-y-8">
@@ -68,13 +87,7 @@ export default function Department() {
                                 <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={() => {
-                                        setOpenAddhHead(true);
-                                        if (selectedDepartment.id === dept.id && faculties.length > 0) return;
-                                        setFaculties([]);
-                                        getDepartmentFaculties(dept.id);
-                                        setSelectedDepartment(dept);
-                                    }}
+                                    onClick={() => openAssignHead(dept)}
                                     title="Assign Department Head"
                                     aria-label="Assign Head"
                                 >
@@ -85,10 +98,43 @@ export default function Department() {
                         </CardHeader>
 
                         <CardContent className="space-y-4 pt-6">
-                            <div className="text-sm">
-                                <span className="text-muted-foreground">Head:</span>{" "}
-                                <span className="font-medium">{dept.full_name || "Unassigned"}</span>
-                            </div>
+                            {dept.heads.length > 0 ? (
+                                dept.heads.map((head) => (
+                                    <div key={head.id} className="flex items-center justify-between gap-2 text-sm">
+                                        <div className="min-w-0 break-words">
+                                            <span className="text-muted-foreground">Head:</span>{" "}
+                                            <span className="font-medium">{head.full_name}</span>
+                                        </div>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="shrink-0 text-destructive hover:text-destructive"
+                                            onClick={() => {
+                                                setSelectedDepartment(dept);
+                                                setSelectedHead(head);
+                                                setOpenRemoveHead(true);
+                                            }}
+                                            aria-label={`Remove ${head.full_name} as program head`}
+                                        >
+                                            <UserMinus className="mr-1 w-4 h-4" />
+                                            Remove
+                                        </Button>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground border border-dashed rounded-md px-4 py-2 bg-muted/30">
+                                    <span className="italic">No program head assigned.</span>
+                                    <Button
+                                        size="sm"
+                                        variant="link"
+                                        className="h-auto p-0"
+                                        onClick={() => openAssignHead(dept)}
+                                        aria-label={`Assign a program head to ${dept.department_name}`}
+                                    >
+                                        Assign one
+                                    </Button>
+                                </div>
+                            )}
 
                             <div>
                                 <h3 className="text-sm font-medium text-muted-foreground mb-1">
@@ -159,6 +205,15 @@ export default function Department() {
                 setOpen={setOpenAddhHead}
                 department={selectedDepartment}
                 faculties={faculties}
+                loading={loadingFaculties}
+                getDepartmentsAndPrograms={getDepartmentsAndPrograms}
+            />
+
+            <RemoveHead
+                open={openRemoveHead}
+                setOpen={setOpenRemoveHead}
+                department={selectedDepartment}
+                head={selectedHead}
                 getDepartmentsAndPrograms={getDepartmentsAndPrograms}
             />
 

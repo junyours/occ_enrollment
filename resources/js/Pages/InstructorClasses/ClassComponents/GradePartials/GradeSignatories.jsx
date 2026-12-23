@@ -9,7 +9,7 @@ const SignatoryBlock = ({ actionLabel, name, title }) => (
     <div className="text-center w-full flex flex-col justify-center">
         <div className="mb-6">{actionLabel}</div>
         <div className="w-full h-6 flex justify-center">
-            <div className='border-b w-max px-4'>
+            <div className={`border-b px-4 ${name ? 'w-max' : 'w-48'}`}>
                 <p>{name}</p>
             </div>
         </div>
@@ -46,7 +46,8 @@ function GradeSignatories({ yearSectionSubjectsId }) {
         {
             id: 'program-head',
             actionLabel: 'Checked by:',
-            name: formatName(programHead, { casing: 'upper' }),
+            // A department can have no program head: leave the line blank to sign on.
+            name: formatName(programHead, { casing: 'upper', defaultValue: '' }),
             title: 'Dean',
         },
         {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Department;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Faculty;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -17,37 +18,38 @@ class DepartmentController extends Controller
 
     public function list()
     {
-        $data = Department::select(
-            'department.id',
-            'department_name',
-            'department_name_abbreviation'
-        )
-            ->selectRaw('GROUP_CONCAT(DISTINCT
-                CASE
-                WHEN COALESCE(user_information.first_name, "") != ""
-                OR COALESCE(user_information.last_name, "") != ""
-                THEN TRIM(CONCAT(COALESCE(user_information.first_name, ""), " ",
-                             COALESCE(user_information.middle_name, ""), " ",
-                             COALESCE(user_information.last_name, "")))
-                ELSE NULL
-                END
-                SEPARATOR ", ") AS full_name')
-            ->leftJoin('faculty', 'department.id', '=', 'faculty.department_id')
-            ->leftJoin('users', function ($join) {
-                $join->on('faculty.faculty_id', '=', 'users.id')
-                    ->where('users.user_role', '=', 'program_head');
-            })
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->groupBy('department.id', 'department_name', 'department_name_abbreviation')
-            ->orderBy('department.id')
+        $departments = Department::select('id', 'department_name', 'department_name_abbreviation')
+            ->orderBy('id')
             ->with([
                 'Course' => function ($query) {
                     $query->select('id', 'department_id', 'course_name', 'course_name_abbreviation', 'major');
                 }
             ])
-            ->get();    
+            ->get();
 
-        return response()->json($data);
+        $heads = Faculty::select('faculty.department_id', 'users.id', 'user_id_no', 'first_name', 'middle_name', 'last_name')
+            ->join('users', 'users.id', '=', 'faculty.faculty_id')
+            ->leftJoin('user_information', 'user_information.user_id', '=', 'users.id')
+            ->where('users.user_role', '=', 'program_head')
+            ->orderBy('users.id')
+            ->get()
+            ->groupBy('department_id');
+
+        // A department without a program head gets an empty list.
+        return response()->json($departments->map(fn ($department) => [
+            ...$department->toArray(),
+            'heads' => $heads->get($department->id, collect())
+                ->unique('id')
+                ->map(fn ($head) => [
+                    'id' => $head->id,
+                    'full_name' => implode(' ', array_filter(array_map('trim', [
+                        (string) $head->first_name,
+                        (string) $head->middle_name,
+                        (string) $head->last_name,
+                    ]))) ?: $head->user_id_no,
+                ])
+                ->values(),
+        ]));
     }
 
     public function addProgram(Request $request)
