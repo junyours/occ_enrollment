@@ -270,6 +270,21 @@ class ClassAnnouncements
             ->exists();
     }
 
+    /**
+     * Whether the user has any unread notification about one post: that it
+     * went up, a comment on it, or a reply to theirs.
+     */
+    public function hasUnreadAbout(int $userId, int $postId): bool
+    {
+        return DB::table('notifications')
+            ->where('notifiable_type', $this->notifiableType())
+            ->where('notifiable_id', $userId)
+            ->where('subject_type', self::SUBJECT)
+            ->where('subject_id', $postId)
+            ->whereNull('read_at')
+            ->exists();
+    }
+
     /** Unread announcement notifications per class, as [classId => count]. */
     public function unreadByClass(int $userId, array $classIds): array
     {
@@ -295,6 +310,21 @@ class ClassAnnouncements
             ->pluck('a.id')
             ->map(fn($id) => (int) $id)
             ->all();
+    }
+
+    /** Marks the user's notifications about one of a class's announcements read. */
+    public function markPostRead(int $userId, int $classId, int $postId): int
+    {
+        return DB::table('notifications')
+            ->where('notifiable_type', $this->notifiableType())
+            ->where('notifiable_id', $userId)
+            ->where('subject_type', self::SUBJECT)
+            ->whereNull('read_at')
+            ->whereIn('subject_id', DB::table('class_announcements')
+                ->where('year_section_subject_id', $classId)
+                ->where('id', $postId)
+                ->select('id'))
+            ->update(['read_at' => now(), 'updated_at' => now()]);
     }
 
     /** Marks the user's notifications about a class's announcements read. */

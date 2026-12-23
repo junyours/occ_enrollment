@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\FindsAppClass;
 use App\Http\Controllers\ClassworkController;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\StudentAttendanceController;
@@ -10,6 +11,7 @@ use App\Services\ClassAnnouncements;
 use Carbon\CarbonImmutable;
 use App\Services\OAuth\ClassDirectory;
 use App\Support\ClassSchedule;
+use App\Support\ClassworkHtml;
 use App\Support\PersonName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,11 @@ use Throwable;
  */
 class ClassController extends Controller
 {
+    use FindsAppClass;
+
+    // How many posts the student's Home shows.
+    private const LATEST_POSTS = 3;
+
     // ClassSchedule numbers weekdays from Sunday.
     private const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -140,6 +147,8 @@ class ClassController extends Controller
             'comments' => array_map(fn (array $comment) => self::comment($comment), $comments['items']),
             'can_comment' => (bool) $comments['can_comment'],
             'seen_by' => $teacher && $row->published ? $this->seenBy($postId) : null,
+            // Alerts about this post, its comments or replies are unread: the app marks them read.
+            'unread_alerts' => $announcements->hasUnreadAbout($userId, $postId),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -247,6 +256,69 @@ class ClassController extends Controller
         ];
     }
 
+    /**
+     * GET /api/v1/posts/latest: the newest posts across the student's classes
+     * this semester, for Home: the start of each one's text, who posted it,
+     * and its class.
+     */
+    public function latestPosts(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements): JsonResponse
+    {
+        abort_unless($request->attributes->get('app_role') === 'student', 404, 'The latest posts are for students.');
+        $userId = (int) $request->user()->id;
+
+        $classes = collect($directory->classesOf($request->user()) ?? [])
+            ->filter(fn (array $class) => $class['role'] === 'student' && $class['kind'] === 'class')
+            ->keyBy('id');
+        $ids = DB::table('year_section_subjects')->whereIn('public_id', $classes->keys())->pluck('public_id', 'id');
+
+        // Posts whose time has come go up first, as on the website; trouble there is only logged.
+        rescue(fn () => $announcements->releaseDue());
+
+        $posts = DB::table('class_announcements')
+            ->whereIn('year_section_subject_id', $ids->keys())
+            ->where('published', true)
+            ->orderByDesc('posted_at')
+            ->orderByDesc('id')
+            ->limit(self::LATEST_POSTS)
+            ->get(['id', 'year_section_subject_id', 'author_id', 'body', 'posted_at']);
+
+        $authors = PersonName::forUsers($posts->pluck('author_id')->all());
+        $files = DB::table('classwork_files')->whereIn('announcement_id', $posts->pluck('id'))
+            ->groupBy('announcement_id')
+            ->selectRaw('announcement_id, count(*) as total')
+            ->pluck('total', 'announcement_id');
+        $unread = $posts->pluck('year_section_subject_id')->unique()
+            ->flatMap(fn ($classId) => $announcements->unreadPostIds($userId, (int) $classId));
+
+        return response()->json([
+            'items' => $posts->map(function ($post) use ($classes, $ids, $authors, $files, $unread) {
+                $class = $classes[$ids[$post->year_section_subject_id]];
+
+                return [
+                    'id' => (int) $post->id,
+                    'excerpt' => ClassworkHtml::excerpt($post->body, 160),
+                    'author' => $authors[(int) $post->author_id] ?? null,
+                    'posted_at' => $post->posted_at ? CarbonImmutable::parse($post->posted_at, 'UTC')->toIso8601String() : null,
+                    'files' => (int) ($files[$post->id] ?? 0),
+                    // Not seen yet.
+                    'new' => $unread->contains((int) $post->id),
+                    'class' => ['id' => $class['id'], 'subject_code' => $class['subject_code'], 'title' => $class['title']],
+                ];
+            })->all(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * POST /api/v1/classes/{classId}/posts/{postId}/read: the student has
+     * seen this one post (opened from Home, without the class's list).
+     */
+    public function readPost(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId, int $postId): JsonResponse
+    {
+        $id = $this->regularClassId($request, $directory, $classId);
+
+        return response()->json(['updated' => $announcements->markPostRead((int) $request->user()->id, $id, $postId)]);
+    }
+
     /** POST /api/v1/classes/{classId}/posts/read: the student has seen the class's posts. */
     public function readPosts(Request $request, ClassDirectory $directory, ClassAnnouncements $announcements, string $classId): JsonResponse
     {
@@ -291,35 +363,6 @@ class ClassController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    /**
-     * The person's class with this ID this semester, on the side they signed
-     * in as, or a 404.
-     *
-     * @return array{0: array<string, mixed>}
-     */
-    private function find(Request $request, ClassDirectory $directory, string $classId): array
-    {
-        $role = $request->attributes->get('app_role') === 'student' ? 'student' : 'teacher';
-        $class = collect($directory->classesOf($request->user()) ?? [])
-            ->first(fn (array $class) => $class['id'] === $classId && $class['role'] === $role);
-
-        abort_unless($class, 404, "This class isn't on your list this semester.");
-
-        return [$class];
-    }
-
-    /**
-     * The year_section_subjects id behind a regular class of the person's.
-     * NSTP classes have no posts or attendance in the app (a 404).
-     */
-    private function regularClassId(Request $request, ClassDirectory $directory, string $classId): int
-    {
-        [$class] = $this->find($request, $directory, $classId);
-        abort_unless($class['kind'] === 'class', 404, 'NSTP classes have no posts or attendance here.');
-
-        return (int) DB::table('year_section_subjects')->where('public_id', $classId)->value('id');
-    }
-
     /** One class as the list and the class page show it. */
     /**
      * Each class's teacher's name as the app shows it ("Maria E. Santos"),
@@ -355,7 +398,7 @@ class ClassController extends Controller
      * Rich text (the cleaned HTML posts are saved as) as plain text the app
      * can show: paragraphs and line breaks kept, list items bulleted.
      */
-    private static function plainText(?string $html): string
+    public static function plainText(?string $html): string
     {
         $text = preg_replace(
             ['/<li[^>]*>/i', '/<\/(p|li|ul|ol)>|<br\s*\/?>/i'],

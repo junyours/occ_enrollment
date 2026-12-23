@@ -205,6 +205,77 @@ class ClassesTest extends TestCase
         $this->as($this->juan)->getJson("/api/v1/classes/{$id}")->assertJsonPath('class.new_announcements', 0);
     }
 
+    public function test_home_gets_the_newest_posts_across_the_students_classes(): void
+    {
+        $classOf = fn (int $subject) => DB::table('year_section_subjects')->where('subject_id', $subject)->orderBy('id')->value('id');
+        $post = fn (int $classId, User $teacher, string $text, ?string $postedAt, array $more = []) => DB::table('class_announcements')->insertGetId([
+            'year_section_subject_id' => $classId, 'author_id' => $teacher->id, 'body' => "<p>{$text}</p>",
+            'published' => $postedAt !== null, 'posted_at' => $postedAt, ...$more,
+        ]);
+        $post($classOf(3), $this->rosa, 'Read chapter 2.', '2026-10-26 02:00:00');
+        // Not his to see: a dropped class's, and a draft.
+        $post($classOf(2), $this->rosa, 'Dropped class', '2026-10-26 03:00:00');
+        $post($classOf(1), $this->ana, 'Draft', null);
+
+        $items = $this->as($this->juan)->getJson('/api/v1/posts/latest')
+            ->assertOk()
+            ->assertJsonCount(3, 'items')
+            ->assertJsonPath('items.0.excerpt', 'Read chapter 2.')
+            ->assertJsonPath('items.0.author', 'Rosa Mendoza')
+            ->assertJsonPath('items.0.class.subject_code', 'GE 8')
+            ->assertJsonPath('items.0.posted_at', '2026-10-26T02:00:00+00:00')
+            ->json('items');
+        $this->assertSame(['GE 8', 'IT 201', 'IT 201'], array_column(array_column($items, 'class'), 'subject_code'));
+        $this->assertSame($this->idOf('IT 201'), $items[1]['class']['id']);
+        // He has seen the second of the two IT 201 posts, not the first.
+        $this->assertSame([false, true], [$items[1]['new'], $items[2]['new']]);
+    }
+
+    public function test_a_scheduled_post_shows_on_home_once_its_time_comes(): void
+    {
+        DB::table('class_announcements')->insert([
+            'year_section_subject_id' => DB::table('year_section_subjects')->where('subject_id', 3)->orderBy('id')->value('id'),
+            'author_id' => $this->rosa->id, 'body' => '<p>Scheduled</p>', 'published' => false,
+            'scheduled_at' => now()->utc()->addHour()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->as($this->juan)->getJson('/api/v1/posts/latest')->assertJsonCount(2, 'items');
+        $this->travel(2)->hours();
+        $this->as($this->juan)->getJson('/api/v1/posts/latest')->assertJsonPath('items.0.excerpt', 'Scheduled');
+    }
+
+    public function test_the_latest_posts_are_for_students_with_classes(): void
+    {
+        $this->as($this->ana)->getJson('/api/v1/posts/latest')->assertNotFound();
+        // Not enrolled this semester.
+        $this->as($this->maria)->getJson('/api/v1/posts/latest')->assertOk()->assertExactJson(['items' => []]);
+    }
+
+    public function test_opening_one_post_marks_only_that_post_as_seen(): void
+    {
+        $id = $this->idOf('IT 201');
+        $extra = DB::table('class_announcements')->insertGetId([
+            'year_section_subject_id' => DB::table('year_section_subjects')->where('subject_id', 1)->value('id'),
+            'author_id' => $this->ana->id, 'body' => '<p>Bring your ID.</p>', 'published' => true, 'posted_at' => '2026-10-26 01:00:00',
+        ]);
+        foreach ([$this->juan, $this->pedro] as $student) {
+            DB::table('notifications')->insert([
+                'id' => (string) Str::uuid(), 'type' => 'announcement.posted',
+                'notifiable_type' => $student->getMorphClass(), 'notifiable_id' => $student->id,
+                'subject_type' => 'announcement', 'subject_id' => $extra, 'data' => '{}',
+            ]);
+        }
+
+        $this->as($this->juan)->postJson("/api/v1/classes/{$id}/posts/{$extra}/read")->assertOk()->assertJsonPath('updated', 1);
+
+        $this->as($this->juan)->getJson('/api/v1/posts/latest')
+            ->assertJsonPath('items.0.id', $extra)
+            ->assertJsonPath('items.0.new', false);
+        // His other new post still counts, and so does Pedro's copy of this one.
+        $this->as($this->juan)->getJson("/api/v1/classes/{$id}")->assertJsonPath('class.new_announcements', 1);
+        $this->as($this->pedro)->getJson("/api/v1/classes/{$id}")->assertJsonPath('class.new_announcements', 3);
+    }
+
     public function test_post_text_keeps_paragraphs_and_lists(): void
     {
         DB::table('class_announcements')->insert([

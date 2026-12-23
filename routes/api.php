@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
+use App\Http\Controllers\Api\V1\ClassworkController as AppClassworkController;
+use App\Http\Controllers\Api\V1\NotificationController as AppNotificationController;
 use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
 use App\Http\Middleware\EnsureAppRole;
 use App\Http\Middleware\EnsureSupportedAppBuild;
@@ -10,6 +12,7 @@ use App\Http\Controllers\Mobile\AuthController;
 use App\Http\Controllers\Mobile\ClassController;
 use App\Http\Controllers\CsgAttendance\CsgAttendanceController;
 use App\Http\Controllers\InstructorDashboardController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StudentAttendanceController;
 use App\Http\Controllers\OAuth\ClassRosterController;
 use App\Http\Controllers\OAuth\UserInfoController;
@@ -70,6 +73,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // Read when the app opens, before sign-in: update and maintenance status, links.
     Route::get('/app/config', AppConfigController::class)->middleware('throttle:60,1')->name('app.config');
 
+    // An attached file, opened in the phone's browser from a link the app asked
+    // for (classes/{classId}/files/{fileId}/link). The browser has no token, so
+    // the short-lived signature stands in for it; the download checks access again.
+    Route::get('/files/{fileId}', [AppClassworkController::class, 'openFile'])
+        ->whereNumber('fileId')->middleware(['signed:relative', 'throttle:60,1'])->name('files.open');
+
     // Builds older than config/mobile_app.php's minimum are asked to update instead.
     Route::middleware(EnsureSupportedAppBuild::class)->group(function () {
         Route::post('/auth/login', [AppAuthController::class, 'login'])
@@ -98,6 +107,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // away, and keeps out those the SIS's maintenance mode blocks.
             Route::middleware(EnsureAppRole::class)->group(function () {
                 Route::get('/classes', [AppClassController::class, 'index'])->name('classes.index');
+                // A student's assignments across their classes (the Tasks tab).
+                Route::get('/tasks', [AppClassworkController::class, 'tasks'])->name('tasks');
+                // The newest posts across a student's classes (Home).
+                Route::get('/posts/latest', [AppClassController::class, 'latestPosts'])->name('posts.latest');
+
+                // The Alerts tab: the website bell's notifications, its counts and its mark-as-read.
+                Route::prefix('/notifications')->name('notifications.')->group(function () {
+                    Route::get('/', [AppNotificationController::class, 'index'])->name('index');
+                    Route::get('/counts', [NotificationController::class, 'counts'])->name('counts');
+                    Route::post('/read-all', [NotificationController::class, 'readAll'])->name('read-all');
+                    Route::post('/read', [AppNotificationController::class, 'read'])->name('read');
+                });
 
                 // One class's page; the class must be on the person's list this semester.
                 Route::prefix('/classes/{classId}')
@@ -108,12 +129,29 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                         Route::get('/posts', [AppClassController::class, 'posts'])->name('posts');
                         Route::post('/posts/read', [AppClassController::class, 'readPosts'])->name('posts.read');
                         Route::get('/posts/{postId}', [AppClassController::class, 'showPost'])->whereNumber('postId')->name('posts.show');
+                        Route::post('/posts/{postId}/read', [AppClassController::class, 'readPost'])->whereNumber('postId')->name('posts.show.read');
                         Route::post('/posts/{postId}/comments', [AppClassController::class, 'storeComment'])
                             ->whereNumber('postId')->middleware('throttle:30,1')->name('posts.comments.store');
                         Route::delete('/posts/{postId}/comments/{commentId}', [AppClassController::class, 'destroyComment'])
                             ->whereNumber(['postId', 'commentId'])->name('posts.comments.destroy');
                         Route::get('/attendance', [AppClassController::class, 'attendance'])->name('attendance');
                         Route::get('/students', [AppClassController::class, 'students'])->name('students');
+                        Route::get('/classwork', [AppClassworkController::class, 'index'])->name('classwork.index');
+                        Route::get('/classwork/{kind}/{itemId}', [AppClassworkController::class, 'show'])
+                            ->whereIn('kind', ['assignments', 'materials'])->whereNumber('itemId')->name('classwork.show');
+                        Route::get('/files/{fileId}/link', [AppClassworkController::class, 'fileLink'])
+                            ->whereNumber('fileId')->middleware('throttle:60,1')->name('files.link');
+                        // A student's own work on an assignment: a draft of answers, links and files, then turning it in.
+                        Route::prefix('/classwork/assignments/{itemId}')
+                            ->where(['itemId' => '[0-9]+'])
+                            ->name('classwork.work.')
+                            ->group(function () {
+                                Route::post('/draft', [AppClassworkController::class, 'saveDraft'])->middleware('throttle:60,1')->name('draft');
+                                Route::post('/files', [AppClassworkController::class, 'addFile'])->middleware('throttle:20,1')->name('files.store');
+                                Route::delete('/files/{fileId}', [AppClassworkController::class, 'removeFile'])
+                                    ->whereNumber('fileId')->middleware('throttle:30,1')->name('files.destroy');
+                                Route::post('/turn-in', [AppClassworkController::class, 'turnIn'])->middleware('throttle:20,1')->name('turn-in');
+                            });
                     });
             });
         });

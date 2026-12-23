@@ -200,17 +200,17 @@ class ClassworkController extends Controller
     }
 
     // File type presets a teacher can pick for student uploads.
-    private const FILE_PRESETS = [
+    public const FILE_PRESETS = [
         'documents' => ['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'ppt', 'pptx', 'odp', 'xls', 'xlsx', 'ods', 'csv'],
         'images' => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'],
         'media' => ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'],
     ];
 
     // Per file, for teacher attachments and student work alike.
-    private const MAX_UPLOAD_MB = 100;
+    public const MAX_UPLOAD_MB = 100;
 
     // Files a student can attach to one assignment.
-    private const SUBMISSION_MAX_FILES = 5;
+    public const SUBMISSION_MAX_FILES = 5;
 
     private function decodeJson($value): ?array
     {
@@ -361,7 +361,7 @@ class ClassworkController extends Controller
     // Question types a teacher can add. Multiple choice comes later.
     private const QUESTION_TYPES = ['essay', 'short_answer'];
 
-    private const SHORT_ANSWER_MAX = 500;
+    public const SHORT_ANSWER_MAX = 500;
 
     /** Active questions grouped by assignment id, in order. */
     private function questionsFor($assignmentIds)
