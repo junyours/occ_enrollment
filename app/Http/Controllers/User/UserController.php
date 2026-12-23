@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class UserController extends Controller
@@ -97,11 +98,13 @@ class UserController extends Controller
     public function updateActiveStatus(Request $request)
     {
         $request->validate([
-            'id' => 'required|exists:users,id',
+            'id' => 'required|integer',
             'active' => 'required|boolean',
         ]);
 
-        Faculty::where('faculty_id', $request->id)->update(['active' => $request->active]);
+        $person = $this->personInOwnDepartment($request->id);
+
+        Faculty::where('faculty_id', $person->id)->update(['active' => $request->active]);
 
         return back();
     }
@@ -109,15 +112,45 @@ class UserController extends Controller
     public function updateRole(Request $request)
     {
         $request->validate([
-            'id' => 'required|exists:users,id',
+            'id' => 'required|integer',
             'user_role' => 'required|string|in:faculty,evaluator',
         ]);
 
-        User::where('id', $request->id)->update([
-            'user_role' => $request->user_role,
-        ]);
+        $person = $this->personInOwnDepartment($request->id);
+        $this->ensureInstructorOrEvaluator($person);
+
+        // Saved on the model, not with a query, so AppServiceProvider also ends their sign-ins to
+        // the school apps they no longer qualify for.
+        $person->update(['user_role' => $request->user_role]);
 
         return back();
+    }
+
+    /**
+     * Someone in the signed-in program head's own department: the people on their Faculty List,
+     * and nobody else.
+     */
+    private function personInOwnDepartment($id): User
+    {
+        $departmentId = Faculty::where('faculty_id', Auth::id())->value('department_id');
+
+        // Without a department there is nobody to manage, not everybody else without one.
+        $person = $departmentId
+            ? User::whereHas('Faculty', fn ($query) => $query->where('department_id', $departmentId))->find($id)
+            : null;
+
+        return $person ?? throw ValidationException::withMessages(['id' => 'This person is not in your department.']);
+    }
+
+    /**
+     * Program heads, the registrar and other offices can belong to a department too. Their
+     * accounts are not a program head's to change.
+     */
+    private function ensureInstructorOrEvaluator(User $person): void
+    {
+        if (!in_array($person->user_role, ['faculty', 'evaluator'], true)) {
+            throw ValidationException::withMessages(['id' => 'You can only change instructors and evaluators.']);
+        }
     }
 
     public function viewStudent(Request $request)
@@ -358,18 +391,6 @@ class UserController extends Controller
             ->get();
 
         return response()->json($data);
-    }
-
-    public function setFacultyActiveStatus(Request $request)
-    {
-        Faculty::where('faculty_id', '=', $request->id)
-            ->update(['faculty.active' => $request->active]);
-    }
-
-    public function setFacultyRole(Request $request)
-    {
-        User::findOrFail($request->id)
-            ->update(['user_role' => $request->role]);
     }
 
     public function departmentFaculties($id)
@@ -662,6 +683,20 @@ class UserController extends Controller
 
     public function editFaculty(Request $request)
     {
+        $isProgramHead = Auth::user()->user_role === 'program_head';
+
+        // The email here is where Forgot Password sends its code, so whoever can change it can
+        // take over the account. A program head edits their own instructors and evaluators, and
+        // themselves. The registrar edits everyone.
+        if ($isProgramHead) {
+            $request->validate(['id' => 'required|integer']);
+            $person = $this->personInOwnDepartment($request->id);
+
+            if (!$person->is(Auth::user())) {
+                $this->ensureInstructorOrEvaluator($person);
+            }
+        }
+
         $facultyExist = UserInformation::where('first_name', '=', $request->first_name)
             ->where('last_name', '=', $request->last_name)
             ->whereNot('user_id', '=', $request->id)
@@ -703,10 +738,13 @@ class UserController extends Controller
                 'zip_code' => $request->zip_code,
             ]);
 
-        Faculty::where('faculty_id', '=', $request->id)
-            ->update([
-                'department_id' => $request->department_id,
-            ]);
+        // Only the registrar's form has a department to choose.
+        if (!$isProgramHead) {
+            Faculty::where('faculty_id', '=', $request->id)
+                ->update([
+                    'department_id' => $request->department_id,
+                ]);
+        }
     }
 
     private function generateRandomPassword()

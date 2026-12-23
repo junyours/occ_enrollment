@@ -13,11 +13,16 @@ import { CheckCircle,  Edit3Icon, Plus, Search, X, XCircle } from 'lucide-react'
 import { Input } from '@/Components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
 import PaginationPages from '@/Components/ui/PaginationPages';
+import { toast } from 'sonner';
 
 const FacultyList = ({ faculties, filters }) => {
     const { user } = usePage().props.auth;
     const userRole = user.user_role
     const canManageFaculty = ['program_head', 'registrar'].includes(userRole);
+
+    // A program head edits their instructors and evaluators, and themselves. The server checks this too.
+    const canEdit = (faculty) => userRole === 'registrar'
+        || (userRole === 'program_head' && (faculty.id === user.id || ['faculty', 'evaluator'].includes(faculty.user_role)));
 
     const [faculty, setFaculty] = useState([]);
     const [open, setOpen] = useState(false);
@@ -41,9 +46,7 @@ const FacultyList = ({ faculties, filters }) => {
             active: value,
         }, {
             preserveScroll: true,
-            onSuccess: () => {
-
-            }
+            onError: (errors) => toast.error(errors.id ?? 'The change was not saved. Please try again.'),
         });
     };
 
@@ -57,6 +60,10 @@ const FacultyList = ({ faculties, filters }) => {
             preserveScroll: true,
             onSuccess: () => {
                 setOpenPopoverId(null);
+            },
+            onError: (errors) => {
+                setOpenPopoverId(null);
+                toast.error(errors.id ?? 'The change was not saved. Please try again.');
             },
         });
     };
@@ -285,7 +292,7 @@ const FacultyList = ({ faculties, filters }) => {
 
                                             <TableCell className='w-20'>
                                                 <div className='flex justify-center items-center'>
-                                                    {canManageFaculty && <Tooltip>
+                                                    {canEdit(faculty) && <Tooltip>
                                                         <TooltipTrigger asChild>
                                                             <Button
                                                                 variant="ghost"

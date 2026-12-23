@@ -201,6 +201,8 @@ function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty })
                     setErrorMessage(errors.email);
                     setError('email_address', { error: true })
                     setPage(2);
+                } else if (errors.id) {
+                    setErrorMessage(errors.id);
                 }
             }
         })
