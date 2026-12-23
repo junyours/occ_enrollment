@@ -1,0 +1,436 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\DatabaseBasedMaintenance;
+use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LogAuthenticatedUserActivity;
+use App\Models\User;
+use App\Services\ScheduleLocks;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+class ScheduleLocksTest extends TestCase
+{
+    // Department 1 has program 1, department 2 has program 2.
+    private const SCHOOL_YEAR = 1;
+    private const PAST_SCHOOL_YEAR = 2;
+
+    private const SAVED = ['day' => 'Monday', 'start_time' => '07:30', 'end_time' => '10:30', 'room_id' => 1, 'faculty_id' => null];
+
+    private const PARTS = [
+        'day' => ['day' => 'Tuesday'],
+        'time' => ['start_time' => '13:00', 'end_time' => '16:00'],
+        'room' => ['room_id' => 2],
+        'instructor' => ['faculty_id' => 50],
+    ];
+
+    private User $head;
+
+    private User $registrar;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Build only isolated in-memory tables; never run production migrations.
+        config([
+            'app.key' => str_repeat('a', 32),
+            'database.default' => 'sqlite',
+            'database.connections.sqlite' => [
+                'driver' => 'sqlite', 'url' => null, 'database' => ':memory:',
+                'prefix' => '', 'foreign_key_constraints' => true,
+            ],
+            'session.driver' => 'array', 'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        DB::connection()->getPdo()->sqliteCreateFunction('MD5', fn ($value) => md5((string) $value), 1);
+        $this->withoutMiddleware([
+            DatabaseBasedMaintenance::class, EnsurePasswordChanged::class,
+            HandleInertiaRequests::class, LogAuthenticatedUserActivity::class,
+        ]);
+
+        $this->createTables();
+        // The real migration, so the test also covers its table.
+        (require database_path('migrations/2026_12_24_100000_create_schedule_locks_table.php'))->up();
+
+        $this->head = $this->person('program_head');
+        $this->registrar = $this->person('registrar');
+        $this->actingAs($this->head);
+    }
+
+    public function test_nothing_is_locked_until_the_registrar_locks_it(): void
+    {
+        $class = $this->schedule(1);
+        $second = $this->secondSchedule($class);
+        $everything = array_merge(...array_values(self::PARTS));
+
+        $this->saveMain($class, $everything)->assertSessionHasNoErrors();
+        $this->saveSecond($second, $everything)->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...$everything]);
+        unset($everything['faculty_id']);
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, ...$everything]);
+        $this->getClasses($this->sectionOf($class))->assertJsonPath('locked_parts', []);
+    }
+
+    public function test_each_locked_part_stops_only_its_own_change(): void
+    {
+        foreach (array_keys(self::PARTS) as $locked) {
+            $this->lock([$locked]);
+            $class = $this->schedule(1);
+            $second = $this->secondSchedule($class);
+            $this->getClasses($this->sectionOf($class))->assertJsonPath('locked_parts', [$locked]);
+
+            foreach (self::PARTS as $part => $change) {
+                $response = $this->saveMain($class, $change);
+                $part === $locked
+                    ? $response->assertSessionHasErrors(['schedule_lock' => "The registrar has locked the {$locked} for this semester. Nothing was changed."])
+                    : $response->assertSessionHasNoErrors();
+                $this->assertDatabaseHas('year_section_subjects', [
+                    'id' => $class, ...self::SAVED, ...($part === $locked ? [] : $change),
+                ]);
+                DB::table('year_section_subjects')->where('id', $class)->update(self::SAVED);
+
+                // A second schedule keeps the class's instructor, so there is nothing to refuse.
+                if ($part === 'instructor') {
+                    continue;
+                }
+                $response = $this->saveSecond($second, $change);
+                $part === $locked
+                    ? $response->assertSessionHasErrors('schedule_lock')
+                    : $response->assertSessionHasNoErrors();
+                DB::table('subject_secondary_schedule')->where('id', $second)->update($this->withoutInstructor(self::SAVED));
+            }
+        }
+    }
+
+    public function test_a_save_that_touches_a_locked_part_changes_nothing_at_all(): void
+    {
+        $this->lock(['day', 'time']);
+        $class = $this->schedule(1);
+
+        $this->saveMain($class, [...self::PARTS['day'], ...self::PARTS['time'], ...self::PARTS['room']])
+            ->assertSessionHasErrors(['schedule_lock' => 'The registrar has locked the day and the time for this semester. Nothing was changed.']);
+
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED]);
+    }
+
+    public function test_clearing_a_locked_room_or_instructor_is_a_change(): void
+    {
+        $this->lock(['room', 'instructor']);
+        $class = $this->schedule(1, ['faculty_id' => 50]);
+
+        $this->saveMain($class, ['faculty_id' => 50, 'room_id' => null])->assertSessionHasErrors('schedule_lock');
+        $this->saveMain($class, ['faculty_id' => null])->assertSessionHasErrors('schedule_lock');
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED, 'faculty_id' => 50]);
+
+        // A day or time left out is not a change.
+        $this->lock(['day', 'time']);
+        $this->saveMain($class, ['faculty_id' => 50, 'day' => null, 'start_time' => null, 'end_time' => null])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED, 'faculty_id' => 50]);
+    }
+
+    public function test_adding_and_deleting_can_be_locked(): void
+    {
+        $class = $this->schedule(1);
+        $second = $this->secondSchedule($class);
+        $section = $this->sectionOf($class);
+        $rows = fn () => [
+            DB::table('year_section')->count(),
+            DB::table('year_section_subjects')->count(),
+            DB::table('subject_secondary_schedule')->count(),
+        ];
+        $before = $rows();
+        $actions = [
+            fn () => $this->postJson(route('delete-second-class', $second)),
+            fn () => $this->postJson(route('add-second-class', $class)),
+            fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101'])),
+            fn () => $this->postJson(route('delete-main-class', $class)),
+            fn () => $this->postJson(route('delete.section', $section)),
+            fn () => $this->postJson(route('add.new.section', self::SCHOOL_YEAR), [
+                'course_id' => md5('1'), 'year_level_id' => 1, 'section' => 'B', 'max_students' => 50,
+            ]),
+        ];
+
+        $this->lock(['classes']);
+        foreach ($actions as $action) {
+            $action()->assertUnprocessable()->assertJsonValidationErrors([
+                'schedule_lock' => 'The registrar has locked adding and deleting for this semester. Nothing was changed.',
+            ]);
+            $this->assertSame($before, $rows());
+        }
+        // Everything else on the class is still open.
+        $this->saveMain($class, self::PARTS['day'])->assertSessionHasNoErrors();
+
+        $this->unlock(['classes']);
+        foreach (array_slice($actions, 0, 5) as $action) {
+            $action()->assertSuccessful();
+        }
+        $this->assertDatabaseMissing('year_section', ['id' => $section]);
+    }
+
+    public function test_a_lock_holds_for_its_own_department_and_semester_only(): void
+    {
+        $this->lock(array_keys(ScheduleLocks::PARTS), 1);
+        $locked = $this->schedule(1);
+        $otherDepartment = $this->schedule(2);
+        $otherSemester = $this->schedule(1, [], self::PAST_SCHOOL_YEAR);
+
+        // Whoever the program head is, the section's own department decides.
+        $this->saveMain($locked, self::PARTS['day'])->assertSessionHasErrors('schedule_lock');
+        $this->saveMain($otherDepartment, self::PARTS['day'])->assertSessionHasNoErrors();
+        $this->saveMain($otherSemester, self::PARTS['day'])->assertSessionHasNoErrors();
+        $this->getClasses($this->sectionOf($otherDepartment))->assertJsonPath('locked_parts', []);
+
+        $this->post(route('get.enrollment.course.section', [md5('1'), self::SCHOOL_YEAR]))
+            ->assertJsonPath('locked_parts', array_keys(ScheduleLocks::PARTS))
+            ->assertJsonPath('year_levels.0.year_section.0.section', 'A');
+        $this->post(route('get.enrollment.course.section', [md5('2'), self::SCHOOL_YEAR]))->assertJsonPath('locked_parts', []);
+        $this->post(route('get.enrollment.course.section', [md5('1'), self::PAST_SCHOOL_YEAR]))->assertJsonPath('locked_parts', []);
+    }
+
+    public function test_the_registrar_locks_and_unlocks_by_department_or_all_at_once(): void
+    {
+        $this->actingAs($this->registrar);
+        $this->getJson($this->locksUrl())->assertOk()
+            ->assertJsonPath('departments.0.name', 'Computing')
+            ->assertJsonPath('departments.*.locked_parts', [[], []]);
+
+        // Kept in one order, whatever order they were locked in.
+        $this->setLock(1, ['time'], true)->assertJsonPath('departments.*.locked_parts', [['time'], []]);
+        $this->setLock(1, ['day'], true)->assertJsonPath('departments.*.locked_parts', [['day', 'time'], []]);
+        // Locking twice changes nothing.
+        $this->setLock(1, ['day'], true)->assertJsonPath('departments.*.locked_parts', [['day', 'time'], []]);
+
+        $this->setLock(null, ['instructor'], true)
+            ->assertJsonPath('departments.*.locked_parts', [['day', 'time', 'instructor'], ['instructor']]);
+        $this->setLock(null, array_keys(ScheduleLocks::PARTS), true)
+            ->assertJsonPath('departments.*.locked_parts', [array_keys(ScheduleLocks::PARTS), array_keys(ScheduleLocks::PARTS)]);
+        $this->setLock(2, ['room'], false)
+            ->assertJsonPath('departments.1.locked_parts', ['day', 'time', 'instructor', 'classes'])
+            ->assertJsonPath('departments.0.locked_parts', array_keys(ScheduleLocks::PARTS));
+
+        $this->assertDatabaseCount('schedule_locks', 2);
+        $this->assertDatabaseHas('schedule_locks', ['department_id' => 2, 'updated_by' => $this->registrar->id]);
+        $this->getJson($this->locksUrl(self::PAST_SCHOOL_YEAR))->assertJsonPath('departments.*.locked_parts', [[], []]);
+    }
+
+    public function test_only_the_registrar_can_change_the_locks(): void
+    {
+        foreach (['program_head', 'evaluator', 'faculty', 'student'] as $role) {
+            $this->actingAs($this->person($role));
+            $this->getJson($this->locksUrl())->assertForbidden();
+            $this->setLock(1, ['day'], false, 403);
+        }
+
+        $this->actingAs($this->registrar);
+        $this->setLock(1, ['everything'], true, 422);
+        $this->setLock(1, [], true, 422);
+        $this->setLock(99, ['day'], true, 422);
+        $this->patchJson($this->locksUrl(), ['parts' => ['day'], 'locked' => true])->assertJsonValidationErrors('department_id');
+        $this->patchJson($this->locksUrl(99), ['department_id' => 1, 'parts' => ['day'], 'locked' => true])->assertNotFound();
+        $this->assertDatabaseCount('schedule_locks', 0);
+    }
+
+    private function lock(array $parts, ?int $departmentId = 1): void
+    {
+        $locks = app(ScheduleLocks::class);
+        $locks->set(self::SCHOOL_YEAR, $departmentId, array_keys(ScheduleLocks::PARTS), false, null);
+        $locks->set(self::SCHOOL_YEAR, $departmentId, $parts, true, $this->registrar->id);
+    }
+
+    private function unlock(array $parts): void
+    {
+        app(ScheduleLocks::class)->set(self::SCHOOL_YEAR, 1, $parts, false, $this->registrar->id);
+    }
+
+    private function locksUrl(int $schoolYearId = self::SCHOOL_YEAR): string
+    {
+        return route('school-year.schedule-locks', $schoolYearId);
+    }
+
+    private function setLock(?int $departmentId, array $parts, bool $locked, int $status = 200): TestResponse
+    {
+        return $this->patchJson(route('school-year.schedule-locks.update', self::SCHOOL_YEAR), [
+            'department_id' => $departmentId, 'parts' => $parts, 'locked' => $locked,
+        ])->assertStatus($status);
+    }
+
+    private function getClasses(int $sectionId): TestResponse
+    {
+        return $this->postJson(route('enrollment.get.classes'), ['yearSectionId' => $sectionId])->assertOk();
+    }
+
+    /** Saves the edit form: what was saved before, with these changes. */
+    private function saveMain(int $id, array $changes): TestResponse
+    {
+        return $this->post(route('enrollment.update.main.class'), ['id' => $id, ...self::SAVED, ...$changes]);
+    }
+
+    private function saveSecond(int $id, array $changes): TestResponse
+    {
+        return $this->post(route('enrollment.update.second.class'), ['id' => $id, ...self::SAVED, ...$changes]);
+    }
+
+    private function withoutInstructor(array $values): array
+    {
+        unset($values['faculty_id']);
+
+        return $values;
+    }
+
+    private function sectionOf(int $classId): int
+    {
+        return DB::table('year_section_subjects')->where('id', $classId)->value('year_section_id');
+    }
+
+    private function schedule(int $courseId, array $values = [], int $schoolYearId = self::SCHOOL_YEAR): int
+    {
+        $section = DB::table('year_section')->insertGetId([
+            'school_year_id' => $schoolYearId, 'course_id' => $courseId, 'year_level_id' => 1,
+            'section' => 'A', 'max_students' => 50,
+        ]);
+
+        return DB::table('year_section_subjects')->insertGetId([
+            'year_section_id' => $section, 'subject_id' => 1, 'class_code' => 'BSIT-1A',
+            ...self::SAVED, ...$values,
+        ]);
+    }
+
+    private function secondSchedule(int $classId): int
+    {
+        return DB::table('subject_secondary_schedule')->insertGetId([
+            'year_section_subjects_id' => $classId, ...$this->withoutInstructor(self::SAVED),
+        ]);
+    }
+
+    private function person(string $role): User
+    {
+        return User::forceCreate([
+            'user_id_no' => uniqid($role), 'user_role' => $role, 'password' => 'not-a-real-password',
+        ]);
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('user_id_no')->unique();
+            $table->string('user_role');
+            $table->string('email')->nullable();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+        Schema::create('user_information', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained();
+        });
+        Schema::create('department', function (Blueprint $table) {
+            $table->id();
+            $table->string('department_name');
+            $table->string('department_name_abbreviation');
+            $table->timestamps();
+        });
+        Schema::create('course', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('department_id')->nullable()->constrained('department');
+            $table->string('course_name');
+            $table->string('course_name_abbreviation');
+            $table->timestamps();
+        });
+        Schema::create('school_years', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('semester_id');
+            $table->date('start_date');
+            $table->date('end_date');
+            $table->timestamps();
+        });
+        Schema::create('year_level', function (Blueprint $table) {
+            $table->id();
+            $table->string('year_level_name');
+            $table->timestamps();
+        });
+        Schema::create('year_section', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('school_year_id')->constrained('school_years');
+            $table->foreignId('course_id')->constrained('course');
+            $table->foreignId('year_level_id')->constrained('year_level');
+            $table->string('section');
+            $table->integer('max_students');
+            $table->timestamps();
+        });
+        Schema::create('enrolled_students', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_id')->constrained('year_section');
+        });
+        Schema::create('subjects', function (Blueprint $table) {
+            $table->id();
+            $table->string('subject_code');
+            $table->string('descriptive_title');
+            $table->timestamps();
+        });
+        Schema::create('rooms', function (Blueprint $table) {
+            $table->id();
+            $table->string('room_name');
+            $table->timestamps();
+        });
+        Schema::create('year_section_subjects', function (Blueprint $table) {
+            $table->id();
+            $table->string('public_id')->nullable();
+            $table->foreignId('year_section_id')->constrained('year_section');
+            $table->foreignId('faculty_id')->nullable()->constrained('users');
+            $table->foreignId('room_id')->nullable()->constrained('rooms');
+            $table->foreignId('subject_id')->constrained('subjects');
+            $table->string('class_code');
+            $table->string('day');
+            $table->string('start_time');
+            $table->string('end_time');
+            $table->timestamps();
+        });
+        Schema::create('subject_secondary_schedule', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects')->cascadeOnDelete();
+            $table->foreignId('room_id')->nullable()->constrained('rooms');
+            $table->string('day');
+            $table->string('start_time');
+            $table->string('end_time');
+            $table->timestamps();
+        });
+        Schema::create('student_subjects', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects');
+        });
+        Schema::create('grade_submissions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects');
+        });
+
+        DB::table('users')->insert(['id' => 50, 'user_id_no' => 'teacher', 'user_role' => 'faculty', 'password' => 'x']);
+        DB::table('department')->insert([
+            ['id' => 1, 'department_name' => 'Computing', 'department_name_abbreviation' => 'CC'],
+            ['id' => 2, 'department_name' => 'Education', 'department_name_abbreviation' => 'ED'],
+        ]);
+        DB::table('course')->insert([
+            ['id' => 1, 'department_id' => 1, 'course_name' => 'Information Technology', 'course_name_abbreviation' => 'BSIT'],
+            ['id' => 2, 'department_id' => 2, 'course_name' => 'Elementary Education', 'course_name_abbreviation' => 'BEED'],
+        ]);
+        DB::table('school_years')->insert([
+            ['id' => self::SCHOOL_YEAR, 'semester_id' => 1, 'start_date' => now()->subDay()->toDateString(), 'end_date' => now()->addDay()->toDateString()],
+            ['id' => self::PAST_SCHOOL_YEAR, 'semester_id' => 2, 'start_date' => '2020-01-01', 'end_date' => '2020-01-31'],
+        ]);
+        DB::table('year_level')->insert(['id' => 1, 'year_level_name' => 'First Year']);
+        DB::table('subjects')->insert([
+            ['id' => 1, 'subject_code' => 'OLD101', 'descriptive_title' => 'Old Subject'],
+            ['id' => 2, 'subject_code' => 'NEW101', 'descriptive_title' => 'New Subject'],
+        ]);
+        DB::table('rooms')->insert([['id' => 1, 'room_name' => 'Room 1'], ['id' => 2, 'room_name' => 'Room 2']]);
+    }
+}

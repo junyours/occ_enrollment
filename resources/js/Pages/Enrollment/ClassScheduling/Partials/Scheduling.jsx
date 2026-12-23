@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/Components/ui/toggle-group"
-import { Megaphone, Check } from 'lucide-react';
+import { Megaphone, Check, Lock } from 'lucide-react';
 import { formatFullName } from '@/Lib/Utils';
 import { Input } from '@/Components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
@@ -52,7 +52,12 @@ const hours = [
     { value: '20', hour: '8' },
 ];
 
+const LockedIcon = () => <Lock className="self-center shrink-0 text-muted-foreground" aria-hidden="true" />;
+
+const LockedNote = () => <span className="text-xs font-normal italic">(locked)</span>;
+
 function Scheduling({
+    locked = [],
     dayType,
     meridiem,
     bottomRef,
@@ -83,6 +88,7 @@ function Scheduling({
     loadingInstructors,
 }) {
     const [open, setOpen] = useState(false)
+    const isLocked = (part) => locked.includes(part)
 
     return (
         <Card ref={bottomRef} className={`${(mainScheduleConflictList.length > 0 || secondScheduleConflictList.length > 0 || roomConflict || instructorConflict) ? ' border-red-600 ' : 'border-green-500'}`}>
@@ -99,10 +105,10 @@ function Scheduling({
                             <div>
                                 <div className='flex gap-2'>
                                     <div className='flex justify-between w-full'>
-                                        <Label htmlFor="text-end">Day</Label>
+                                        <Label htmlFor="text-end">Day {isLocked('day') && <LockedNote />}</Label>
                                         {/* {schoolYear.semester_id == 3 && */}
                                         <RadioGroup
-                                            disabled={data.day == 'TBA'}
+                                            disabled={data.day == 'TBA' || isLocked('day')}
                                             value={dayType}
                                             defaultValue={dayType}
                                             onValueChange={(value) => changeDayType(value)}
@@ -127,6 +133,7 @@ function Scheduling({
                                 <div className='flex gap-2'>
                                     {(dayType === "Single" && data.day != "TBA") && (
                                         <Select
+                                            disabled={isLocked('day')}
                                             value={data.day}
                                             onValueChange={(value) => {
                                                 setData("day", value)
@@ -158,7 +165,7 @@ function Scheduling({
                                         return (
                                             <div className="relative flex items-center w-full gap-1">
                                                 {/* Start Day Select */}
-                                                <Select value={start} onValueChange={(value) => dayOnchange(`${value}-${end}`)}>
+                                                <Select disabled={isLocked('day')} value={start} onValueChange={(value) => dayOnchange(`${value}-${end}`)}>
                                                     <SelectTrigger>
                                                         <SelectValue placeholder="Select a day" />
                                                     </SelectTrigger>
@@ -174,7 +181,7 @@ function Scheduling({
                                                 <span className="text-2xl">-</span>
 
                                                 {/* End Day Select */}
-                                                <Select value={end} onValueChange={(value) => dayOnchange(`${start}-${value}`)}>
+                                                <Select disabled={isLocked('day')} value={end} onValueChange={(value) => dayOnchange(`${start}-${value}`)}>
                                                     <SelectTrigger>
                                                         <SelectValue placeholder="Select a day" />
                                                     </SelectTrigger>
@@ -201,6 +208,7 @@ function Scheduling({
 
                                         return (
                                             <ToggleGroup
+                                                disabled={isLocked('day')}
                                                 onValueChange={(value) => {
                                                     if (value.length <= 1) return
                                                     dayChangeAlternating(value)
@@ -235,37 +243,39 @@ function Scheduling({
                                             </SelectContent>
                                         </Select>
                                     }
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <Megaphone
-                                                    onClick={() => {
-                                                        if (data.day == 'TBA') {
-                                                            setData('day', 'Monday')
-                                                            collectConflictSchedules({
-                                                                start_time: data.start_time,
-                                                                end_time: data.end_time,
-                                                                day: 'Monday',
-                                                                id: data.id,
-                                                            })
-                                                        } else {
-                                                            setData('day', 'TBA')
-                                                            setMainScheduleConflictList([])
-                                                            setSecondScheduleConflictList([])
-                                                        }
-                                                        setDayType('Single')
-                                                    }}
-                                                    className={`self-center ${data.day == 'TBA' && 'text-green-500'} cursor-pointer`} />
-                                            </TooltipTrigger>
-                                            <TooltipContent className="">
-                                                <p> To Be Announce (TBA)</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
+                                    {isLocked('day') ? <LockedIcon /> : (
+                                        <TooltipProvider>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <Megaphone
+                                                        onClick={() => {
+                                                            if (data.day == 'TBA') {
+                                                                setData('day', 'Monday')
+                                                                collectConflictSchedules({
+                                                                    start_time: data.start_time,
+                                                                    end_time: data.end_time,
+                                                                    day: 'Monday',
+                                                                    id: data.id,
+                                                                })
+                                                            } else {
+                                                                setData('day', 'TBA')
+                                                                setMainScheduleConflictList([])
+                                                                setSecondScheduleConflictList([])
+                                                            }
+                                                            setDayType('Single')
+                                                        }}
+                                                        className={`self-center ${data.day == 'TBA' && 'text-green-500'} cursor-pointer`} />
+                                                </TooltipTrigger>
+                                                <TooltipContent className="">
+                                                    <p> To Be Announce (TBA)</p>
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
+                                    )}
                                 </div>
                             </div>
 
-                            <Label>Time</Label>
+                            <Label>Time {isLocked('time') && <LockedNote />}</Label>
                             <div className='flex gap-2'>
                                 <div className='flex gap-1 w-full items-center'>
                                     <div className="flex-1">
@@ -274,10 +284,10 @@ function Scheduling({
                                             return (
                                                 <Popover>
                                                     <PopoverTrigger
-                                                        disabled={data.start_time == 'TBA'}
+                                                        disabled={data.start_time == 'TBA' || isLocked('time')}
                                                         className="w-full">
                                                         <Input
-                                                            disabled={data.start_time == 'TBA'}
+                                                            disabled={data.start_time == 'TBA' || isLocked('time')}
                                                             label="Start Time"
                                                             type={data.start_time == 'TBA' ? 'text' : 'time'}
                                                             readOnly={true}
@@ -337,12 +347,12 @@ function Scheduling({
                                     <span className="text-2xl">-</span>
                                     <div className="flex-1">
                                         <Select
-                                            disabled={data.start_time == 'TBA'}
+                                            disabled={data.start_time == 'TBA' || isLocked('time')}
                                             value={classHour}
                                             onValueChange={(value) => classHourChange(value)}>
                                             <SelectTrigger className='w-full'>
                                                 <Input
-                                                    disabled={data.start_time == 'TBA'}
+                                                    disabled={data.start_time == 'TBA' || isLocked('time')}
                                                     label="End Time"
                                                     type={data.start_time == 'TBA' ? 'text' : 'time'}
                                                     readOnly={true}
@@ -396,34 +406,36 @@ function Scheduling({
                                         </Select>
                                     </div>
                                 </div>
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Megaphone
-                                                onClick={() => {
-                                                    if (data.start_time == 'TBA') {
-                                                        setData('start_time', '07:30')
-                                                        setData('end_time', `${String(7 + Number(classHour)).padStart(2, '0')}:30`);
-                                                        collectConflictSchedules({
-                                                            start_time: '07:30',
-                                                            end_time: `${7 + Number(classHour)}:30`,
-                                                            day: data.day,
-                                                            id: data.id,
-                                                        })
-                                                    } else {
-                                                        setData('start_time', 'TBA')
-                                                        setData('end_time', 'TBA')
-                                                        setMainScheduleConflictList([])
-                                                        setSecondScheduleConflictList([])
-                                                    }
-                                                }}
-                                                className={`self-center ${data.start_time == 'TBA' && 'text-green-500'}  cursor-pointer`} />
-                                        </TooltipTrigger>
-                                        <TooltipContent className="">
-                                            <p> To Be Announce (TBA)</p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
+                                {isLocked('time') ? <LockedIcon /> : (
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Megaphone
+                                                    onClick={() => {
+                                                        if (data.start_time == 'TBA') {
+                                                            setData('start_time', '07:30')
+                                                            setData('end_time', `${String(7 + Number(classHour)).padStart(2, '0')}:30`);
+                                                            collectConflictSchedules({
+                                                                start_time: '07:30',
+                                                                end_time: `${7 + Number(classHour)}:30`,
+                                                                day: data.day,
+                                                                id: data.id,
+                                                            })
+                                                        } else {
+                                                            setData('start_time', 'TBA')
+                                                            setData('end_time', 'TBA')
+                                                            setMainScheduleConflictList([])
+                                                            setSecondScheduleConflictList([])
+                                                        }
+                                                    }}
+                                                    className={`self-center ${data.start_time == 'TBA' && 'text-green-500'}  cursor-pointer`} />
+                                            </TooltipTrigger>
+                                            <TooltipContent className="">
+                                                <p> To Be Announce (TBA)</p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                )}
                             </div>
                         </CardContent>
                     </Card>
@@ -432,10 +444,10 @@ function Scheduling({
                             <CardTitle className="text-xl">Assign</CardTitle>
                         </CardHeader>
                         <CardContent className="pb-4 px-2">
-                            <Label>Room</Label>
+                            <Label>Room {isLocked('room') && <LockedNote />}</Label>
                             <div className='flex gap-2'>
                                 <Select
-                                    disabled={data.room_id == null}
+                                    disabled={data.room_id == null || isLocked('room')}
                                     value={data.room_id}
                                     onValueChange={(value) => {
                                         setData('room_id', value)
@@ -461,31 +473,33 @@ function Scheduling({
                                         }
                                     </SelectContent>
                                 </Select>
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Megaphone
-                                                onClick={() => {
-                                                    if (data.room_id == null) {
-                                                        setData('room_id', '')
-                                                    } else {
-                                                        setData('room_id', null)
-                                                        clearErrors('room_id')
-                                                    }
-                                                }}
-                                                className={`self-center ${data.room_id == null && 'text-green-500'}  cursor-pointer`} />
-                                        </TooltipTrigger>
-                                        <TooltipContent className="">
-                                            <p> To Be Announce (TBA)</p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
+                                {isLocked('room') ? <LockedIcon /> : (
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Megaphone
+                                                    onClick={() => {
+                                                        if (data.room_id == null) {
+                                                            setData('room_id', '')
+                                                        } else {
+                                                            setData('room_id', null)
+                                                            clearErrors('room_id')
+                                                        }
+                                                    }}
+                                                    className={`self-center ${data.room_id == null && 'text-green-500'}  cursor-pointer`} />
+                                            </TooltipTrigger>
+                                            <TooltipContent className="">
+                                                <p> To Be Announce (TBA)</p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                )}
                             </div>
 
-                            <Label>Instructor {editingSecondSchedule && <span className='text-xs font-normal italic'>(unable to edit instructor when editing 2nd schedule)</span>}</Label>
+                            <Label>Instructor {editingSecondSchedule && <span className='text-xs font-normal italic'>(unable to edit instructor when editing 2nd schedule)</span>}{(isLocked('instructor') && !editingSecondSchedule) && <LockedNote />}</Label>
                             <div className='flex gap-2'>
                                 <Popover open={open} onOpenChange={setOpen}>
-                                    <PopoverTrigger disabled={data.faculty_id == null || editingSecondSchedule} asChild>
+                                    <PopoverTrigger disabled={data.faculty_id == null || editingSecondSchedule || isLocked('instructor')} asChild>
                                         <Input
                                             placeholder="Select instructor..."
                                             readOnly
@@ -533,27 +547,29 @@ function Scheduling({
                                     </PopoverContent>
                                 </Popover>
 
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Megaphone
-                                                onClick={() => {
-                                                    if (editingSecondSchedule) return
-                                                    if (data.faculty_id == null) {
-                                                        setData('faculty_id', '')
-                                                    } else {
-                                                        setData('faculty_id', null)
-                                                        clearErrors('faculty_id')
-                                                    }
-                                                }}
-                                                className={`self-center ${data.faculty_id == null && 'text-green-500'}  cursor-pointer`}
-                                            />
-                                        </TooltipTrigger>
-                                        <TooltipContent className="">
-                                            <p> To Be Announce (TBA)</p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
+                                {isLocked('instructor') ? <LockedIcon /> : (
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Megaphone
+                                                    onClick={() => {
+                                                        if (editingSecondSchedule) return
+                                                        if (data.faculty_id == null) {
+                                                            setData('faculty_id', '')
+                                                        } else {
+                                                            setData('faculty_id', null)
+                                                            clearErrors('faculty_id')
+                                                        }
+                                                    }}
+                                                    className={`self-center ${data.faculty_id == null && 'text-green-500'}  cursor-pointer`}
+                                                />
+                                            </TooltipTrigger>
+                                            <TooltipContent className="">
+                                                <p> To Be Announce (TBA)</p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                )}
                             </div>
                         </CardContent>
                     </Card>

@@ -32,6 +32,14 @@ function DeletionDialog({ openDeleteDialog, setOpenDeleteDialog, classType, clas
                     })
                 }
             })
+            .catch((error) => {
+                toast({
+                    description: error.response?.data?.message || "The class could not be deleted. Please try again.",
+                    variant: "destructive",
+                })
+                setOpenDeleteDialog(false);
+                getCLasses();
+            })
             .finally(() => {
                 setDeleting(false)
             })

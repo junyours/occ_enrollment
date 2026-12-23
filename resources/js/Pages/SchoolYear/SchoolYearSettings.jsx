@@ -8,6 +8,7 @@ import axios from 'axios';
 import { Check, Loader2, Settings2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
+import ScheduleLocks from './ScheduleLocks';
 import { getEnrollmentStatus, getEnrollmentStatusClass, gradeUploadDetail, gradeUploadLabel, isEnabled } from './schoolYearUtils';
 
 const operations = [
@@ -56,30 +57,43 @@ function SchoolYearSettings({ schoolYearId, open, setOpen, onUpdated }) {
         return () => controller.abort();
     }, [schoolYearId, open, retry]);
 
-    const handleToggle = async (field, enabled) => {
-        if (savingRef.current || !schoolYear) return;
+    // Runs one save at a time and shows how it went in the footer. Gives back
+    // the response data, or null when nothing was saved.
+    const save = async (request) => {
+        if (savingRef.current) return null;
         savingRef.current = true;
-        const previous = schoolYear;
-        const updated = { ...schoolYear, [field]: enabled ? 1 : 0, enrollment_status: undefined };
-        setSchoolYear(updated);
         setSaving(true);
         setSaved(false);
         setSaveError('');
 
         try {
-            const { data } = await axios.patch(`/school-year/${field}/${schoolYear.id}`, { value: enabled ? 1 : 0 });
-            const persisted = data?.schoolYear ? { ...updated, ...data.schoolYear } : updated;
-            setSchoolYear(persisted);
+            const { data } = await request();
             setSaved(true);
-            onUpdated?.(persisted);
+            return data ?? {};
         } catch (error) {
-            setSchoolYear(previous);
             const validationMessage = Object.values(error.response?.data?.errors || {}).flat()[0];
             setSaveError(validationMessage || error.response?.data?.message || 'Unable to save this change. Your previous setting has been restored.');
+            return null;
         } finally {
             savingRef.current = false;
             setSaving(false);
         }
+    };
+
+    const handleToggle = async (field, enabled) => {
+        if (savingRef.current || !schoolYear) return;
+        const previous = schoolYear;
+        const updated = { ...schoolYear, [field]: enabled ? 1 : 0, enrollment_status: undefined };
+        setSchoolYear(updated);
+
+        const data = await save(() => axios.patch(`/school-year/${field}/${schoolYear.id}`, { value: enabled ? 1 : 0 }));
+        if (!data) {
+            setSchoolYear(previous);
+            return;
+        }
+        const persisted = data.schoolYear ? { ...updated, ...data.schoolYear } : updated;
+        setSchoolYear(persisted);
+        onUpdated?.(persisted);
     };
 
     const status = schoolYear ? getEnrollmentStatus(schoolYear) : 'Closed';
@@ -159,6 +173,14 @@ function SchoolYearSettings({ schoolYearId, open, setOpen, onUpdated }) {
                                     {status === 'Closed' && 'Enrollment is outside its scheduled period.'}
                                 </p>
                             </div>
+                        </section>
+
+                        <section className="space-y-4 py-5" aria-labelledby="schedule-locks-heading">
+                            <div>
+                                <h3 id="schedule-locks-heading" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Program Head Scheduling</h3>
+                                <p className="mt-1 text-xs text-muted-foreground">Lock what program heads can’t change in this semester’s schedules. Add &amp; delete covers subjects, second schedules and sections.</p>
+                            </div>
+                            <ScheduleLocks schoolYearId={schoolYear.id} saving={saving} save={save} />
                         </section>
 
                         <section className="space-y-4 py-5" aria-labelledby="academic-operations-heading">

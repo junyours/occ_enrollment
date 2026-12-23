@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Enrollment\ClassScheduling;
 
 use App\Services\FinalRating;
+use App\Services\ScheduleLocks;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicRecord;
 use App\Models\EnrolledStudent;
@@ -59,7 +60,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]);
     }
 
-    public function enrollmentGetClasses(Request $request)
+    public function enrollmentGetClasses(Request $request, ScheduleLocks $locks)
     {
         $classes = YearSectionSubjects::where('year_section_id', $request->yearSectionId)
             ->with([
@@ -72,11 +73,13 @@ class EnrollmentClassSchedulingController extends Controller
             ->get();
 
         return response()->json([
-            'classes' => $classes
+            'classes' => $classes,
+            // What the program head can't change here (see App\Services\ScheduleLocks).
+            'locked_parts' => $locks->forSection($request->yearSectionId),
         ]);
     }
 
-    public function enrollmentUpdateMainClass(Request $request)
+    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -87,16 +90,16 @@ class EnrollmentClassSchedulingController extends Controller
         }
 
         // Update the record
-        $class->update([
+        $class->update($locks->allowedChanges($class, [
             'day' => $request->day,
             'start_time' => $request->start_time,
             'end_time' => $request->end_time,
             'room_id' => $request->room_id,
             'faculty_id' => $request->faculty_id,
-        ]);
+        ]));
     }
 
-    public function enrollmentUpdateSecondClass(Request $request)
+    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks)
     {
         $class = SubjectSecondarySchedule::find($request->id);
         // Check if class exists
@@ -105,12 +108,12 @@ class EnrollmentClassSchedulingController extends Controller
         }
 
         // Update the record
-        $class->update([
+        $class->update($locks->allowedChanges($class, [
             'day' => $request->day,
             'start_time' => $request->start_time,
             'end_time' => $request->end_time,
             'room_id' => $request->room_id,
-        ]);
+        ]));
     }
 
     public function getEnrollmentRoomsSchedules($schoolYearId, $departmentId)

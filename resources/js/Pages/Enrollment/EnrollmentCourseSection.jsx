@@ -19,6 +19,8 @@ import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
 import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
+import ScheduleLockNotice from "@/Components/ScheduleLockNotice";
+import { Lock } from "lucide-react";
 
 export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, forSchoolYear = false, semester, schoolYear }) {
     const user = usePage().props.auth.user;
@@ -53,10 +55,20 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
         }
     }
 
-    const { data: yearLevels, isLoading, refetch } = useQuery({
+    const { data: sections, isLoading, refetch } = useQuery({
         queryKey: ['enrollment.course.section', courseId, schoolYearId],
         queryFn: getEnrollmentCourseSection,
     })
+
+    const yearLevels = sections?.year_levels;
+    // The registrar can stop program heads from adding and deleting sections.
+    const sectionsLocked = user.user_role == "program_head" && !!sections?.locked_parts?.includes("classes");
+
+    const showLockError = (errors) => {
+        if (!errors.schedule_lock) return;
+        toast({ description: errors.schedule_lock, variant: "destructive" });
+        refetch();
+    };
 
     const createNewSection = (year_level_id) => {
         setData('year_level_id', year_level_id);
@@ -122,6 +134,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 await refetch();
             },
             onError: (errors) => {
+                if (errors.schedule_lock) setIsDialogOpen(false);
+                showLockError(errors);
                 if (errors.curriculum_id) {
                     toast({
                         description: errors.curriculum_id,
@@ -171,6 +185,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 <PageTitle className="w-full" align="center"> {course.course_name} {course.major && ` MAJOR IN ${course.major}`}</PageTitle>
             </div>
 
+            {sectionsLocked && <ScheduleLockNotice locked={sections.locked_parts} />}
+
             {isLoading ? (
                 <SectionsDashboardSkeleton />
             ) : yearLevels && yearLevels.length > 0 ? (
@@ -184,8 +200,10 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                 {user.user_role == "program_head" && (
                                     <CardHeader className="px-6 mt-4">
                                         <Button
+                                            disabled={sectionsLocked}
                                             onClick={() => createNewSection(yearLevel.id)}
                                         >
+                                            {sectionsLocked && <Lock aria-hidden="true" />}
                                             Add Section
                                         </Button>
                                     </CardHeader>
@@ -209,6 +227,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                     submitEdit={submitEdit}
                                     post={post}
                                     getEnrollmentCourseSection={refetch}
+                                    sectionsLocked={sectionsLocked}
+                                    showLockError={showLockError}
                                     setIsDownloading={setIsDownloading}
                                     schoolYearId={schoolYearId}
                                     schoolYear={schoolYear}

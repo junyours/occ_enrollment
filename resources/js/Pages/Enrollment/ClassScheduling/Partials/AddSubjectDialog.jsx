@@ -58,7 +58,7 @@ function AddSubjectDialog({ yearSectionId, getCLasses }) {
                             <AlertDialogDescription className="text-sm mt-1">
                                 Enter the unique subject code, then click “Add” to include it in the list.
                             </AlertDialogDescription>
-                            <div className='font-semibold text-red-600'>{errors.subject_code}</div>
+                            <div className='font-semibold text-red-600'>{errors.subject_code || errors.schedule_lock}</div>
                         </div>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

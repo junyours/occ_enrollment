@@ -11,7 +11,7 @@ import axios from 'axios';
 import { cn } from "@/Lib/Utils";
 import {
     Users, BookOpen, UserPlus, FileStack, Pencil,
-    Trash, Download, MoreVertical, FolderOpen, Search, ArrowUpDown
+    Trash, Download, MoreVertical, FolderOpen, Search, ArrowUpDown, Lock
 } from 'lucide-react';
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -23,7 +23,7 @@ function YearLevelSections({
     yearLevel, editing, data, sectionOnChange, errors, maxStudentsOnChange,
     setEditing, reset, clearErrors, forSchoolYear = false, courseId, setData,
     submitEdit, post, getEnrollmentCourseSection, setIsDownloading,
-    schoolYearId, schoolYear, allowEnrollment
+    schoolYearId, schoolYear, allowEnrollment, sectionsLocked, showLockError
 }) {
     const user = usePage().props.auth.user;
     const userRole = user.user_role;
@@ -41,6 +41,7 @@ function YearLevelSections({
                 toast({ description: "Section deleted successfully.", variant: "success" });
             },
             onError: (errors) => {
+                showLockError(errors);
                 if (errors.curriculum_id) toast({ description: errors.curriculum_id, variant: "destructive" });
             },
             preserveScroll: true,
@@ -235,7 +236,7 @@ function YearLevelSections({
                                                     setData={setData}
                                                     setSelectedSection={setSelectedSection}
                                                     handleDownload={handleDownload}
-                                                    deleteSection={deleteSection}
+                                                    deleteSection={deleteSection} sectionsLocked={sectionsLocked}
                                                 />
                                             </div>
                                         </TableCell>
@@ -304,7 +305,7 @@ function YearLevelSections({
                                         setData={setData}
                                         setSelectedSection={setSelectedSection}
                                         handleDownload={handleDownload}
-                                        deleteSection={deleteSection}
+                                        deleteSection={deleteSection} sectionsLocked={sectionsLocked}
                                         mobile={true}
                                     />
                                 </div>
@@ -320,7 +321,7 @@ function YearLevelSections({
 // Extracted Action Buttons component
 function ActionButtons({
     section, yearLevel, courseId, schoolYear, forSchoolYear, allowEnrollment, userRole,
-    setEditing, setData, setSelectedSection, handleDownload, deleteSection, mobile = false
+    setEditing, setData, setSelectedSection, handleDownload, deleteSection, sectionsLocked, mobile = false
 }) {
 
     const getRoute = (baseRoute) => {
@@ -449,12 +450,12 @@ function ActionButtons({
                                     <AlertDialog>
                                         <AlertDialogTrigger asChild>
                                             <Button
-                                                disabled={!!section.student_count}
+                                                disabled={!!section.student_count || sectionsLocked}
                                                 variant="ghost"
                                                 className="w-full justify-start text-sm text-destructive hover:text-destructive hover:bg-destructive/10"
                                                 onClick={() => setSelectedSection(section.id)}
                                             >
-                                                <Trash className="mr-2 h-4 w-4" /> Delete Section
+                                                {sectionsLocked ? <Lock className="mr-2 h-4 w-4" /> : <Trash className="mr-2 h-4 w-4" />} Delete Section
                                             </Button>
                                         </AlertDialogTrigger>
                                         <AlertDialogContent>

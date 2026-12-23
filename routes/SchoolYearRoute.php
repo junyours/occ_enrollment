@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\SchoolYear\ScheduleLockController;
 use App\Http\Controllers\SchoolYear\SchoolYearController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'maintenance', 'registrar'])->group(function () {
     Route::patch('/school-year/allow_enrollment/{schoolYearId}', [SchoolYearController::class, 'updateAllowEnrollment']);
     Route::patch('/school-year/evaluating/{schoolYearId}', [SchoolYearController::class, 'updateEvaluating']);
     // Grade upload dates are set on the registrar's Grade Submission page (GradeUploadController).
+
+    // What program heads can't change in the semester's schedules.
+    Route::get('/api/school-year/{schoolYearId}/schedule-locks', [ScheduleLockController::class, 'index'])->whereNumber('schoolYearId')->name('school-year.schedule-locks');
+    Route::patch('/api/school-year/{schoolYearId}/schedule-locks', [ScheduleLockController::class, 'update'])->whereNumber('schoolYearId')->name('school-year.schedule-locks.update');
 });
 
 Route::middleware(['auth', 'maintenance', 'SchoolYearPermission'])->group(function () {

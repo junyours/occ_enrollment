@@ -2,7 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import axios from 'axios';
 import React, { useEffect, useState, useRef } from 'react'
 import { formatFullName, identifyDayType } from '@/Lib/Utils';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { detectTwoScheduleConflict } from '../../../Lib/ConflictUtilities';
 import ClassList from './Partials/ClassList';
 import Scheduling from './Partials/Scheduling';
@@ -16,8 +16,10 @@ import ScheduleViewSkeleton from '../Skeleton/ScheduleViewSkeleton';
 import { useQuery } from '@tanstack/react-query';
 import BackButton from '@/Components/ui/BackButton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
+import ScheduleLockNotice from '@/Components/ScheduleLockNotice';
 
 export default function ClassScheduling({ yearSectionId }) {
+    const userRole = usePage().props.auth.user.user_role;
 
     const bottomRef = useRef(null);
 
@@ -57,16 +59,20 @@ export default function ClassScheduling({ yearSectionId }) {
     const getCLasses = async () => {
         try {
             const response = await axios.post('/api/enrollment/get-classes', { yearSectionId: yearSectionId })
-            return response.data.classes
+            return response.data
         } catch (error) {
             console.log(error)
         }
     }
 
-    const { data: classes, isLoading, refetch } = useQuery({
+    const { data: schedule, isLoading, refetch } = useQuery({
         queryKey: ['/api/enrollment/get-classes', yearSectionId],
         queryFn: getCLasses,
     })
+
+    const classes = schedule?.classes ?? [];
+    // The registrar's locks only hold for program heads.
+    const locked = userRole === 'program_head' ? schedule?.locked_parts ?? [] : [];
 
     useEffect(() => {
         getCLasses()
@@ -101,7 +107,7 @@ export default function ClassScheduling({ yearSectionId }) {
         const [sHour,] = classData.start_time.split(":");
         const [eHour,] = classData.end_time.split(":");
         changeMeridiem(sHour)
-        if (classData.day == "TBA") {
+        if (classData.day == "TBA" && !locked.includes('day')) {
             changeDayType('')
         }
 
@@ -144,7 +150,7 @@ export default function ClassScheduling({ yearSectionId }) {
         const [sHour,] = classData.secondary_schedule.start_time.split(":");
         const [eHour,] = classData.secondary_schedule.end_time.split(":");
         changeMeridiem(sHour)
-        if (classData.secondary_schedule.day == "TBA") {
+        if (classData.secondary_schedule.day == "TBA" && !locked.includes('day')) {
             changeDayType('')
         }
 
@@ -442,6 +448,15 @@ export default function ClassScheduling({ yearSectionId }) {
                 setMainScheduleConflictList([])
                 setSecondScheduleConflictList([])
             },
+            onError: async (errors) => {
+                if (!errors.schedule_lock) return;
+                // Locked while the form was open: close it and show what is locked now.
+                toast.error(errors.schedule_lock)
+                cancelEditing()
+                setMainScheduleConflictList([])
+                setSecondScheduleConflictList([])
+                await refetch()
+            },
             preserveScroll: true,
         });
     };
@@ -455,7 +470,9 @@ export default function ClassScheduling({ yearSectionId }) {
                 <HistoryButtons button='back'/>
                 <ScheduleToolbar scheduleType={scheduleType} isDownloading={isDownloading} colorful={colorful} setColorful={setColorful} setScheduleType={setScheduleType} setIsDownloading={setIsDownloading} />
             </div>
+            <ScheduleLockNotice locked={locked} />
             <ClassList
+                locked={locked}
                 secondScheduleConflictList={secondScheduleConflictList}
                 scheduleType={scheduleType}
                 isDownloading={isDownloading}
@@ -474,6 +491,7 @@ export default function ClassScheduling({ yearSectionId }) {
 
             {(editing) &&
                 <Scheduling
+                    locked={locked}
                     dayType={dayType}
                     meridiem={meridiem}
                     bottomRef={bottomRef}
@@ -505,7 +523,7 @@ export default function ClassScheduling({ yearSectionId }) {
                 />
             }
 
-            {!editing && (
+            {(!editing && !locked.includes('classes')) && (
                 <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} />
             )}
 

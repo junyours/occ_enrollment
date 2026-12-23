@@ -2,13 +2,16 @@ import React, { useState } from 'react'
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/Components/ui/table"
-import { AlarmClockPlus, LoaderCircle, Pencil, Trash } from 'lucide-react';
+import { AlarmClockPlus, LoaderCircle, Lock, Pencil, Trash } from 'lucide-react';
 import { convertToAMPM, formatFullName } from '@/Lib/Utils';
+import { canEditSchedule } from '@/Lib/scheduleLocks';
+import { toast } from 'sonner';
 import { usePage } from '@inertiajs/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
 import { router } from '@inertiajs/react'
 
 function ClassList({
+    locked = [],
     scheduleType,
     isDownloading,
     classes,
@@ -32,6 +35,8 @@ function ClassList({
     const [adding, setAdding] = useState(false);
     const [subjectId, setSubjectId] = useState(0);
 
+    const canAddOrDelete = !locked.includes('classes');
+
     const addSecondSchedule = async (id) => {
         setAdding(true);
         setSubjectId(id);
@@ -41,6 +46,10 @@ function ClassList({
                 if (response.data.message) {
                     await getCLasses();
                 }
+            })
+            .catch(async (error) => {
+                toast.error(error.response?.data?.message || "The second schedule could not be added. Please try again.")
+                await getCLasses();
             })
             .finally(() => {
                 setAdding(false)
@@ -103,7 +112,7 @@ function ClassList({
                                                     <div className="w-full flex justify-end space-x-1 h-full">
                                                         {userRole === 'program_head' && (
                                                             <>
-                                                                {(classInfo.subject.laboratory_hours && !classInfo.secondary_schedule && !editing) ? (
+                                                                {(canAddOrDelete && classInfo.subject.laboratory_hours && !classInfo.secondary_schedule && !editing) ? (
                                                                     <Tooltip>
                                                                         <TooltipTrigger asChild>
                                                                             {(adding && subjectId == classInfo.id) ? (
@@ -127,40 +136,51 @@ function ClassList({
                                                                         className={`text-transparent`}
                                                                     />
                                                                 )}
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Pencil
-                                                                            onClick={() => { if (!editing) editSchedule(classInfo, 'main') }}
-                                                                            size={15}
-                                                                            className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
-                                                                        />
-                                                                    </TooltipTrigger>
-                                                                    {editing ? (
-                                                                        <></>
-                                                                    ) : (
-                                                                        <TooltipContent>Edit</TooltipContent>
-                                                                    )}
-                                                                </Tooltip>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Trash
-                                                                            onClick={() => {
-                                                                                if (!editing) {
-                                                                                    setClassIdToDelete(classInfo.id);
-                                                                                    setClassType('main');
-                                                                                    setOpenDeleteDialog(true);
-                                                                                }
-                                                                            }}
-                                                                            size={15}
-                                                                            className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
-                                                                        />
-                                                                    </TooltipTrigger>
-                                                                    {editing ? (
-                                                                        <></>
-                                                                    ) : (
-                                                                        <TooltipContent>Delete</TooltipContent>
-                                                                    )}
-                                                                </Tooltip>
+                                                                {canEditSchedule(locked) ? (
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <Pencil
+                                                                                onClick={() => { if (!editing) editSchedule(classInfo, 'main') }}
+                                                                                size={15}
+                                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
+                                                                            />
+                                                                        </TooltipTrigger>
+                                                                        {editing ? (
+                                                                            <></>
+                                                                        ) : (
+                                                                            <TooltipContent>Edit</TooltipContent>
+                                                                        )}
+                                                                    </Tooltip>
+                                                                ) : (
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <Lock size={15} className="text-muted-foreground" aria-label="Locked by the registrar" />
+                                                                        </TooltipTrigger>
+                                                                        <TooltipContent>Locked by the registrar</TooltipContent>
+                                                                    </Tooltip>
+                                                                )}
+                                                                {canAddOrDelete && (
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <Trash
+                                                                                onClick={() => {
+                                                                                    if (!editing) {
+                                                                                        setClassIdToDelete(classInfo.id);
+                                                                                        setClassType('main');
+                                                                                        setOpenDeleteDialog(true);
+                                                                                    }
+                                                                                }}
+                                                                                size={15}
+                                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
+                                                                            />
+                                                                        </TooltipTrigger>
+                                                                        {editing ? (
+                                                                            <></>
+                                                                        ) : (
+                                                                            <TooltipContent>Delete</TooltipContent>
+                                                                        )}
+                                                                    </Tooltip>
+                                                                )}
                                                             </>
                                                         )}
                                                     </div>
@@ -198,22 +218,33 @@ function ClassList({
                                                                 size={15}
                                                                 className={`text-transparent`}
                                                             />
-                                                            <Pencil
-                                                                onClick={() => { if (!editing) editSchedule(classInfo, 'second') }}
-                                                                size={15}
-                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
-                                                            />
-                                                            <Trash
-                                                                onClick={() => {
-                                                                    if (!editing) {
-                                                                        setClassIdToDelete(classInfo.secondary_schedule.id);
-                                                                        setClassType('second');
-                                                                        setOpenDeleteDialog(true);
-                                                                    }
-                                                                }}
-                                                                size={15}
-                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
-                                                            />
+                                                            {canEditSchedule(locked, 'second') ? (
+                                                                <Pencil
+                                                                    onClick={() => { if (!editing) editSchedule(classInfo, 'second') }}
+                                                                    size={15}
+                                                                    className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
+                                                                />
+                                                            ) : (
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Lock size={15} className="text-muted-foreground" aria-label="Locked by the registrar" />
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent>Locked by the registrar</TooltipContent>
+                                                                </Tooltip>
+                                                            )}
+                                                            {canAddOrDelete && (
+                                                                <Trash
+                                                                    onClick={() => {
+                                                                        if (!editing) {
+                                                                            setClassIdToDelete(classInfo.secondary_schedule.id);
+                                                                            setClassType('second');
+                                                                            setOpenDeleteDialog(true);
+                                                                        }
+                                                                    }}
+                                                                    size={15}
+                                                                    className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
+                                                                />
+                                                            )}
                                                         </div>
                                                     </TableCell>
                                                 )}
