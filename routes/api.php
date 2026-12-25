@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AttendanceController as AppAttendanceController;
 use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
+use App\Http\Controllers\Api\V1\ClassGradesController as AppClassGradesController;
 use App\Http\Controllers\Api\V1\ClassworkController as AppClassworkController;
 use App\Http\Controllers\Api\V1\DashboardController as AppDashboardController;
 use App\Http\Controllers\Api\V1\EvaluationController as AppEvaluationController;
@@ -182,6 +183,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                                 Route::patch('/meetings/{meetingId}/status', [AppAttendanceController::class, 'setStatus'])->name('meetings.status');
                                 Route::patch('/meetings/{meetingId}/period', [AppAttendanceController::class, 'setPeriod'])->name('meetings.period');
                                 Route::post('/meetings/{meetingId}/lock', [AppAttendanceController::class, 'lock'])->name('meetings.lock');
+                            });
+                        // The teacher's grades for the class, regular or NSTP. They save as they're typed, a few at a time.
+                        Route::prefix('/grades')
+                            ->where(['period' => 'midterm|final', 'requestId' => '[0-9]+'])
+                            ->middleware('throttle:120,1,app-class-grades:')
+                            ->name('grades.')
+                            ->group(function () {
+                                Route::get('/', [AppClassGradesController::class, 'show'])->name('show');
+                                Route::put('/{period}', [AppClassGradesController::class, 'save'])->name('save');
+                                Route::post('/{period}/submit', [AppClassGradesController::class, 'submit'])->name('submit');
+                                Route::post('/{period}/unsubmit', [AppClassGradesController::class, 'unsubmit'])->name('unsubmit');
+                                // Changing grades the registrar already released.
+                                Route::post('/{period}/change-requests', [AppClassGradesController::class, 'requestChange'])->name('change-requests.store');
+                                Route::delete('/{period}/change-requests/{requestId}', [AppClassGradesController::class, 'cancelRequest'])->name('change-requests.destroy');
+                                Route::post('/{period}/change-requests/{requestId}/changes', [AppClassGradesController::class, 'applyChanges'])->name('change-requests.apply');
                             });
                         Route::get('/students', [AppClassController::class, 'students'])->name('students');
                         Route::get('/classwork', [AppClassworkController::class, 'index'])->name('classwork.index');
