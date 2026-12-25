@@ -1,14 +1,15 @@
-import { useTheme } from "next-themes"
+import { useTheme } from "@/Components/theme-provider"
 import { Toaster as Sonner } from "sonner"
 
 const Toaster = ({
   ...props
 }) => {
-  const { theme = "system" } = useTheme()
+  // The site's own light or dark mode, not the computer's.
+  const { dark } = useTheme()
 
   return (
     <Sonner
-      theme={theme}
+      theme={dark ? "dark" : "light"}
       className="toaster group"
       toastOptions={{
         classNames: {
