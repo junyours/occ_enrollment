@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\AuthController as AppAuthController;
 use App\Http\Controllers\Api\V1\ClassController as AppClassController;
 use App\Http\Controllers\Api\V1\ClassworkController as AppClassworkController;
 use App\Http\Controllers\Api\V1\DashboardController as AppDashboardController;
+use App\Http\Controllers\Api\V1\EvaluationController as AppEvaluationController;
+use App\Http\Controllers\Api\V1\GradeController as AppGradeController;
 use App\Http\Controllers\Api\V1\NotificationController as AppNotificationController;
 use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
 use App\Http\Middleware\EnsureAppRole;
@@ -113,6 +115,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/tasks', [AppClassworkController::class, 'tasks'])->name('tasks');
                 // The newest posts across a student's classes (Home).
                 Route::get('/posts/latest', [AppClassController::class, 'latestPosts'])->name('posts.latest');
+
+                // A student's grades, and evaluating their instructors, which shows a class's grade.
+                Route::get('/grades', [AppGradeController::class, 'index'])->name('grades');
+                Route::prefix('/evaluation')->name('evaluation.')->group(function () {
+                    Route::get('/', [AppEvaluationController::class, 'index'])->name('index');
+                    Route::get('/{studentSubjectId}', [AppEvaluationController::class, 'show'])
+                        ->whereNumber('studentSubjectId')->name('show');
+                    // The draft saves while they answer, a second or so after each change.
+                    Route::put('/{studentSubjectId}/draft', [AppEvaluationController::class, 'saveDraft'])
+                        ->whereNumber('studentSubjectId')->middleware('throttle:120,1,app-evaluation:')->name('draft');
+                    Route::post('/{studentSubjectId}/submit', [AppEvaluationController::class, 'submit'])
+                        ->whereNumber('studentSubjectId')->middleware('throttle:20,1')->name('submit');
+                });
 
                 // The teachers' Dashboard, and telling a student about their absences from it.
                 Route::get('/dashboard', [AppDashboardController::class, 'show'])->name('dashboard');

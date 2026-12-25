@@ -10,7 +10,7 @@ use App\Models\EvaluationFeedback;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use App\Services\FeedbackAnalyzerService;
+use App\Services\FacultyEvaluation;
 
 
 
@@ -176,7 +176,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function submit(Request $request, FeedbackAnalyzerService $analyzer)
+    public function submit(Request $request, FacultyEvaluation $evaluations)
     {
         $request->validate([
             'evaluation_id' => 'required|exists:evaluation,id',
@@ -188,48 +188,20 @@ class StudentController extends Controller
         ]);
 
         $studentId = Auth::id();
-        $anonymous = $request->boolean('anonymous');
 
-        // Prevent duplicate submission for same subject-instructor pair
-        $existing = EvaluationFeedback::where('evaluation_session_id', $request->evaluation_id)
-            ->where('student_id', $studentId)
-            ->where('student_subject_id', $request->student_subject_id)
-            ->first();
+        // Saved once per subject-instructor pair, with the draft deleted.
+        $stored = $evaluations->store(
+            $studentId,
+            (int) $request->evaluation_id,
+            (int) $request->student_subject_id,
+            $request->answers,
+            $request->strengths,
+            $request->weaknesses,
+        );
 
-        if ($existing) {
+        if (! $stored) {
             return back()->withErrors(['error' => 'You have already submitted this evaluation.']);
         }
-
-        DB::transaction(function () use ($request, $studentId, $anonymous, $analyzer) {
-
-            // save answers
-            foreach ($request->answers as $evaluationQuestionId => $rating) {
-                StudentAnswer::create([
-                    'evaluation_question_id' => $evaluationQuestionId,
-                    'student_id' => $studentId,
-                    'student_subject_id' => $request->student_subject_id,
-                    'rating' => $rating,
-                    'anonymous' => 1,
-                ]);
-            }
-
-            $feedback = EvaluationFeedback::create([
-                'evaluation_session_id' => $request->evaluation_id,
-                'student_subject_id' => $request->student_subject_id,
-                'student_id' => $studentId,
-                'strengths' => $request->strengths,
-                'weaknesses' => $request->weaknesses,
-                'anonymous' => 1,
-            ]);
-
-            $analyzer->analyze($feedback);
-        });
-
-        // ✅ Delete any existing draft to save space
-        StudentDraft::where('student_id', $studentId)
-            ->where('evaluation_id', $request->evaluation_id)
-            ->where('student_subject_id', $request->student_subject_id)
-            ->delete();
 
         return redirect()->route('student.evaluation')->with('success', 'Evaluation submitted successfully.');
     }
