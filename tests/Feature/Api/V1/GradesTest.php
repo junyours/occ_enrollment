@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Models\StudentDraft;
 use App\Models\User;
 use App\Services\FinalRating;
 use Illuminate\Database\Schema\Blueprint;
@@ -212,8 +213,68 @@ class GradesTest extends TestCase
         $this->assertDatabaseHas('evaluation_feedback', ['student_subject_id' => $id, 'student_id' => $this->juan->id, 'strengths' => self::COMMENT, 'anonymous' => 1]);
         $this->assertDatabaseCount('student_drafts', 0);
 
-        $this->post('/student/evaluation/submit', $form)->assertSessionHasErrors(['error' => 'You have already submitted this evaluation.']);
+        $this->post('/student/evaluation/submit', $form)->assertRedirect(route('student.evaluation'))
+            ->assertSessionHasErrors(['error' => 'You have already submitted this evaluation.']);
         $this->assertSame(3, DB::table('student_answers')->where('student_subject_id', $id)->count());
+
+        // Final: a late draft is refused, and the form opens what was submitted.
+        $this->postJson('/draft/save', [...$form, 'anonymous' => false])->assertConflict();
+        $this->assertDatabaseCount('student_drafts', 0);
+        $this->get("/student_eval_question/{$id}")->assertRedirect(route('student.eval_question_preview', ['evaluationId' => 1, 'studentSubjectId' => $id]));
+    }
+
+    public function test_the_websites_form_refuses_an_incomplete_evaluation(): void
+    {
+        $id = $this->takes['IT 202'];
+        $form = ['evaluation_id' => 1, 'student_subject_id' => $id, 'answers' => [1 => 5, 2 => 4, 3 => 3], 'strengths' => self::COMMENT, 'weaknesses' => self::COMMENT];
+        $this->actingAs($this->juan)->from("/student_eval_question/{$id}");
+
+        foreach ([
+            [['answers' => [1 => 5, 2 => 4]], 'Answer every question before you submit.'],
+            // Ratings outside 1 to 5, or for a question that isn't in this evaluation, don't count.
+            [['answers' => [1 => 5, 2 => 4, 3 => 6]], 'Answer every question before you submit.'],
+            [['answers' => [1 => 5, 2 => 4, 3 => 0]], 'Answer every question before you submit.'],
+            [['answers' => [1 => 5, 2 => 4, 99 => 5]], 'Answer every question before you submit.'],
+            [['weaknesses' => 'None at all.'], 'Write at least 10 words in each comment.'],
+        ] as [$change, $message]) {
+            $this->post('/student/evaluation/submit', [...$form, ...$change])
+                ->assertRedirect("/student_eval_question/{$id}")->assertSessionHasErrors(['error' => $message]);
+        }
+        $this->assertDatabaseMissing('evaluation_feedback', ['student_subject_id' => $id]);
+        $this->assertDatabaseMissing('student_answers', ['student_subject_id' => $id]);
+
+        // An unfinished draft is fine; ratings that can't be are left out of it.
+        $this->postJson('/draft/save', [...$form, 'answers' => [1 => 5, 2 => 9], 'weaknesses' => '', 'anonymous' => false])->assertOk();
+        $this->assertSame([1 => 5], StudentDraft::where('student_subject_id', $id)->sole()->answers);
+    }
+
+    public function test_the_websites_form_is_only_for_the_students_own_class_in_the_open_evaluation(): void
+    {
+        $whole = ['evaluation_id' => 1, 'answers' => [1 => 5, 2 => 4, 3 => 3], 'strengths' => self::COMMENT, 'weaknesses' => self::COMMENT, 'anonymous' => false];
+        $refused = function (int $id, array $form) {
+            $this->get("/student_eval_question/{$id}")->assertRedirect(route('student.evaluation'));
+            $this->postJson('/draft/save', $form)->assertNotFound()->assertJsonPath('message', "This evaluation isn't open anymore.");
+            $this->post('/student/evaluation/submit', $form)->assertRedirect(route('student.evaluation'))
+                ->assertSessionHasErrors(['error' => "This evaluation isn't open. Your answers weren't submitted."]);
+        };
+        $this->actingAs($this->juan);
+
+        // Another student's class, one without an instructor, and one from another semester.
+        foreach ([$this->pedroInWeb, $this->takes['IT 204'], $this->takes['IT 150']] as $id) {
+            $refused($id, [...$whole, 'student_subject_id' => $id]);
+        }
+
+        // Their own class, under another evaluation.
+        $id = $this->takes['IT 202'];
+        DB::table('evaluation')->insert(['id' => 2, 'school_year_id' => 3, 'start_date' => '2026-06-01', 'end_date' => '2026-06-20', 'status' => 'closed']);
+        $this->post('/student/evaluation/submit', [...$whole, 'evaluation_id' => 2, 'student_subject_id' => $id])->assertSessionHasErrors('error');
+
+        $this->get("/student_eval_question/{$id}")->assertOk();
+        DB::table('evaluation')->update(['status' => 'closed']);
+        $refused($id, [...$whole, 'student_subject_id' => $id]);
+
+        $this->assertSame(2, DB::table('evaluation_feedback')->count());
+        $this->assertDatabaseCount('student_drafts', 0);
     }
 
     // ------------------------------------------------------------------

@@ -91,17 +91,8 @@ class EvaluationController extends Controller
         [$class, $questions, $input] = $this->input($request, $studentSubjectId);
         $answers = $this->evaluations->ratings($input['answers'] ?? [], $questions);
 
-        $errors = [];
-        if ($questions->isEmpty() || count($answers) < $questions->count()) {
-            $errors['answers'] = 'Answer every question before you submit.';
-        }
-        foreach (['strengths', 'weaknesses'] as $comment) {
-            if (FacultyEvaluation::wordCount($input[$comment] ?? null) < FacultyEvaluation::MIN_WORDS) {
-                $errors[$comment] = 'Write at least '.FacultyEvaluation::MIN_WORDS.' words.';
-            }
-        }
-        if ($errors) {
-            throw ValidationException::withMessages($errors);
+        if ($missing = $this->evaluations->missing($questions, $answers, $input['strengths'] ?? null, $input['weaknesses'] ?? null)) {
+            throw ValidationException::withMessages($missing);
         }
 
         $studentId = $this->studentId($request);
@@ -167,7 +158,7 @@ class EvaluationController extends Controller
 
     private function find(Request $request, int $studentSubjectId): object
     {
-        $class = $this->evaluations->classes($this->studentId($request))->firstWhere('student_subject_id', $studentSubjectId);
+        $class = $this->evaluations->open($this->studentId($request), $studentSubjectId);
         abort_unless($class, 404, "This evaluation isn't open.");
 
         return $class;

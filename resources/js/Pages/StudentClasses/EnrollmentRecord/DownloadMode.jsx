@@ -13,7 +13,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { Loader2, ZoomIn, ZoomOut, RotateCcw, EyeOff, Eye, ArrowRight } from 'lucide-react';
 import React, { useState, useRef } from 'react'
 import { Badge } from '@/Components/ui/badge';
-import { officialRating } from '@/Pages/Grades/GradeUtility';
+import { officialRating, ratingStatus } from '@/Pages/Grades/GradeUtility';
 import AppLogo from '@/Components/AppLogo';
 import html2canvas from 'html2canvas';
 import { formatName } from '@/Lib/InfoUtils';
@@ -420,9 +420,7 @@ export default function DownloadMode({ records }) {
                                                     <>
                                                         {record.subjects.map(classInfo => {
                                                             const finalGrade = officialRating(classInfo);
-                                                            const isDropped = (classInfo.midterm_grade == 0.0 || classInfo.final_grade == 0.0) || classInfo.grade == 0.0;
-                                                            const isPassed = !isDropped && (classInfo.midterm_grade || classInfo.grade) && (classInfo.final_grade || classInfo.grade) && (finalGrade <= 3 || classInfo.grade <= 3);
-                                                            const isFailed = !isDropped && classInfo.midterm_grade && classInfo.final_grade && finalGrade > 3;
+                                                            const status = ratingStatus(classInfo);
 
                                                             const instructor = classInfo.first_name ? formatFullName(classInfo) : classInfo.nstp_faculty_first_name ? formatFullName({ first_name: classInfo.nstp_faculty_first_name, last_name: classInfo.nstp_faculty_last_name, middle_name: classInfo.nstp_faculty_middle_name }) : '-'
 
@@ -466,15 +464,15 @@ export default function DownloadMode({ records }) {
                                                                                 {finalGrade || '-'}
                                                                             </TableCell>
                                                                             <TableCell className='text-center'>
-                                                                                {isDropped ? (
+                                                                                {status === 'DROPPED' ? (
                                                                                     <Badge variant="outline" className="border-amber-200 text-amber-800 bg-amber-50">
                                                                                         DROPPED
                                                                                     </Badge>
-                                                                                ) : isPassed ? (
+                                                                                ) : status === 'PASSED' ? (
                                                                                     <Badge variant="outline" className="border-green-200 text-green-800 bg-green-50">
                                                                                         PASSED
                                                                                     </Badge>
-                                                                                ) : isFailed ? (
+                                                                                ) : status === 'FAILED' ? (
                                                                                     <Badge variant="destructive">
                                                                                         FAILED
                                                                                     </Badge>

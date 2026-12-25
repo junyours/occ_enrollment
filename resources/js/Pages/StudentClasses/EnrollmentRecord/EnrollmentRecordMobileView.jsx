@@ -5,7 +5,7 @@ import { Button } from '@/Components/ui/button';
 import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import { formatFullName } from '@/Lib/Utils';
-import { officialRating } from '@/Pages/Grades/GradeUtility';
+import { officialRating, ratingStatus } from '@/Pages/Grades/GradeUtility';
 
 // --- Shared Helpers ---
 export const getInstructorName = (classInfo) => {
@@ -20,29 +20,11 @@ export const getInstructorName = (classInfo) => {
     return '-';
 };
 
-export const getSubjectStatus = (classInfo) => {
-    const finalGrade = officialRating(classInfo);
-    const isDropped = (classInfo.midterm_grade == 0.0 || classInfo.final_grade == 0.0) || classInfo.grade == 0.0;
-    const isFailed = !isDropped && classInfo.midterm_grade && classInfo.final_grade && finalGrade > 3;
-
-    const hasGrade = classInfo.grade != null;
-    
-    const gradeToUse = hasGrade
-        ? Number(classInfo.grade)
-        : Number(finalGrade);
-
-    const isPassed =
-        !isDropped &&
-        gradeToUse <= 3;
-
-    let status = 'PENDING';
-    if (!classInfo.evaluated) status = 'EVALUATION_REQUIRED';
-    else if (isDropped) status = 'DROPPED';
-    else if (isPassed) status = 'PASSED';
-    else if (isFailed) status = 'FAILED';
-
-    return { finalGrade, status, isDropped, isPassed, isFailed, isEvaluated: classInfo.evaluated };
-};
+export const getSubjectStatus = (classInfo) => ({
+    finalGrade: officialRating(classInfo),
+    status: classInfo.evaluated ? ratingStatus(classInfo) ?? 'PENDING' : 'EVALUATION_REQUIRED',
+    isEvaluated: classInfo.evaluated,
+});
 
 export const StatusBadge = ({ status }) => {
     switch (status) {

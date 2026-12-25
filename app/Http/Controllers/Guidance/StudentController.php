@@ -16,9 +16,21 @@ use App\Services\FacultyEvaluation;
 
 class StudentController extends Controller
 {
-    public function stud_eval_questionnaire($id)
+    public function stud_eval_questionnaire(FacultyEvaluation $evaluations, $id)
     {
         $studentId = Auth::id();
+
+        // Closed since, or not one of the student's classes: the list shows what is open.
+        $class = $evaluations->open($studentId, (int) $id);
+        if (! $class) {
+            return redirect()->route('student.evaluation');
+        }
+        if ($class->submitted) {
+            return redirect()->route('student.eval_question_preview', [
+                'evaluationId' => $class->evaluation_id,
+                'studentSubjectId' => $class->student_subject_id,
+            ]);
+        }
 
         // Get evaluation info (instructor, subject, dates, etc.)
         $evaluation = DB::table('student_subjects as ss')
@@ -34,6 +46,7 @@ class StudentController extends Controller
             ->join('evaluation as e', 'e.school_year_id', '=', 'sy.id')
             ->where('ss.id', $id)
             ->where('es.student_id', $studentId)
+            ->where('e.id', $class->evaluation_id)
             ->select(
                 'ss.id as student_subject_id', // ✅ added this line
                 'e.id as evaluation_id',
@@ -118,6 +131,7 @@ class StudentController extends Controller
             JOIN user_information fui ON f.id = fui.user_id
             JOIN evaluation e ON e.school_year_id = sy.id
             WHERE e.status = 'active'
+            AND e.deleted_at IS NULL
             AND es.student_id = ?
         ", [$studentId]);
 
@@ -188,22 +202,50 @@ class StudentController extends Controller
         ]);
 
         $studentId = Auth::id();
+        $class = $this->openClass($evaluations, $request);
+
+        if (! $class) {
+            return $this->backToList("This evaluation isn't open. Your answers weren't submitted.");
+        }
+
+        $questions = $evaluations->questions((int) $class->evaluation_id);
+        $answers = $evaluations->ratings($request->answers, $questions);
+
+        if (! $class->submitted && $missing = $evaluations->missing($questions, $answers, $request->strengths, $request->weaknesses)) {
+            return back()->withErrors([
+                'error' => $missing['answers'] ?? 'Write at least ' . FacultyEvaluation::MIN_WORDS . ' words in each comment.',
+            ]);
+        }
 
         // Saved once per subject-instructor pair, with the draft deleted.
-        $stored = $evaluations->store(
+        $stored = ! $class->submitted && $evaluations->store(
             $studentId,
-            (int) $request->evaluation_id,
-            (int) $request->student_subject_id,
-            $request->answers,
+            (int) $class->evaluation_id,
+            (int) $class->student_subject_id,
+            $answers,
             $request->strengths,
             $request->weaknesses,
         );
 
         if (! $stored) {
-            return back()->withErrors(['error' => 'You have already submitted this evaluation.']);
+            return $this->backToList('You have already submitted this evaluation.');
         }
 
         return redirect()->route('student.evaluation')->with('success', 'Evaluation submitted successfully.');
+    }
+
+    /** The student's own class in the open evaluation the request is about, or null. */
+    private function openClass(FacultyEvaluation $evaluations, Request $request): ?object
+    {
+        $class = $evaluations->open(Auth::id(), (int) $request->student_subject_id);
+
+        return $class && (int) $class->evaluation_id === (int) $request->evaluation_id ? $class : null;
+    }
+
+    /** To the list, not back to the form: the form itself redirects then, and the message would be lost. */
+    private function backToList(string $error)
+    {
+        return redirect()->route('student.evaluation')->withErrors(['error' => $error]);
     }
 
 
@@ -218,7 +260,7 @@ class StudentController extends Controller
     }
 
 
-    public function saveDraft(Request $request)
+    public function saveDraft(Request $request, FacultyEvaluation $evaluations)
     {
         $validated = $request->validate([
             'evaluation_id' => 'required|exists:evaluation,id',
@@ -229,6 +271,14 @@ class StudentController extends Controller
             'anonymous' => 'boolean',
         ]);
 
+        $class = $this->openClass($evaluations, $request);
+        if (! $class) {
+            return response()->json(['message' => "This evaluation isn't open anymore."], 404);
+        }
+        if ($class->submitted) {
+            return response()->json(['message' => 'You have already submitted this evaluation.'], 409);
+        }
+
         $draft = StudentDraft::updateOrCreate(
             [
                 'student_id' => Auth::id(),
@@ -236,10 +286,10 @@ class StudentController extends Controller
                 'student_subject_id' => $validated['student_subject_id'],
             ],
             [
-                'answers' => $validated['answers'] ?? [],
-                'strengths' => $validated['strengths'],
-                'weaknesses' => $validated['weaknesses'],
-                'anonymous' => $validated['anonymous'],
+                'answers' => $evaluations->ratings($validated['answers'] ?? [], $evaluations->questions((int) $class->evaluation_id)),
+                'strengths' => $validated['strengths'] ?? null,
+                'weaknesses' => $validated['weaknesses'] ?? null,
+                'anonymous' => $validated['anonymous'] ?? false,
             ]
         );
 

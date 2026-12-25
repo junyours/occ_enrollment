@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * The faculty evaluation from a student's side: the classes whose instructor
  * they can evaluate now, the questions, their draft and their submission.
- * Used by the mobile app (/api/v1/evaluation); the website's evaluation pages
- * (Guidance\StudentController) save through store() too.
+ * The website's evaluation pages (Guidance\StudentController) and the mobile
+ * app (/api/v1/evaluation) make the same checks here: open(), then missing(),
+ * then store().
  *
  * A grade shows on the student's record only once its class's instructor is
  * evaluated (see StudentRecord).
@@ -75,6 +76,12 @@ class FacultyEvaluation
             });
     }
 
+    /** The student's own class in the evaluation that is open now. Null for anything else. */
+    public function open(int $studentId, int $studentSubjectId): ?object
+    {
+        return $this->classes($studentId)->firstWhere('student_subject_id', $studentSubjectId);
+    }
+
     /** An evaluation's questions, in the order they're asked. */
     public function questions(int $evaluationId): Collection
     {
@@ -102,6 +109,28 @@ class FacultyEvaluation
         return $ratings;
     }
 
+    /**
+     * What an evaluation still needs before it can be submitted, by field.
+     *
+     * @param  array<int, int>  $answers  from ratings()
+     * @return array<string, string>
+     */
+    public function missing(Collection $questions, array $answers, ?string $strengths, ?string $weaknesses): array
+    {
+        $missing = [];
+
+        if ($questions->isEmpty() || count($answers) < $questions->count()) {
+            $missing['answers'] = 'Answer every question before you submit.';
+        }
+        foreach (['strengths' => $strengths, 'weaknesses' => $weaknesses] as $field => $comment) {
+            if (self::wordCount($comment) < self::MIN_WORDS) {
+                $missing[$field] = 'Write at least '.self::MIN_WORDS.' words.';
+            }
+        }
+
+        return $missing;
+    }
+
     public static function wordCount(?string $text): int
     {
         return count(preg_split('/\s+/u', (string) $text, -1, PREG_SPLIT_NO_EMPTY) ?: []);
@@ -109,7 +138,7 @@ class FacultyEvaluation
 
     /**
      * Saves a student's evaluation of one class's instructor and deletes the
-     * draft. The caller has already checked the answers. False when it was
+     * draft. The caller has already checked it (open() and missing()). False when it was
      * submitted before: an evaluation is final.
      *
      * @param  array<int, int>  $answers  ratings by evaluation_questions id

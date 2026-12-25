@@ -117,9 +117,9 @@ function StudentQuestionnaire() {
       .catch((err) => console.error("Failed to load draft", err));
   }, [evaluation.evaluation_id, evaluation.student_subject_id, isPreview]);
 
-  // Auto-save unless preview
+  // Auto-save unless preview, or while it's being submitted
   useEffect(() => {
-    if (isPreview) return;
+    if (isPreview || submitting) return;
 
     const timeout = setTimeout(() => {
       if (answeredCount > 0 || strengths || weaknesses) {
@@ -139,10 +139,13 @@ function StudentQuestionnaire() {
               position: "top-right",
             });
           })
-          .catch(() => {
+          .catch((error) => {
             toast({
               title: "Error",
-              description: "Failed to save draft.",
+              // Closed or already submitted: the server says which.
+              description: [404, 409].includes(error.response?.status)
+                ? error.response.data.message
+                : "Failed to save draft.",
               variant: "destructive",
               position: "top-right",
             });
@@ -151,7 +154,7 @@ function StudentQuestionnaire() {
     }, 1000);
 
     return () => clearTimeout(timeout);
-  }, [answers, strengths, weaknesses, anonymous]);
+  }, [answers, strengths, weaknesses, anonymous, submitting]);
 
   const handleAnswerChange = (questionId, value) => {
     if (!isPreview) {
@@ -258,9 +261,6 @@ function StudentQuestionnaire() {
       },
       {
         onSuccess: () => {
-          axios.delete(
-            `/student/evaluation/draft/${evaluation.evaluation_id}/${evaluation.student_subject_id}`
-          );
           toast({
             title: "Evaluation Submitted",
             description: "Your evaluation was successfully submitted.",
@@ -271,7 +271,7 @@ function StudentQuestionnaire() {
         onError: (errors) => {
           toast({
             title: "Submission Failed",
-            description: errors.error || "Something went wrong.",
+            description: errors.error || Object.values(errors)[0] || "Something went wrong.",
             variant: "destructive",
             position: "top",
           });

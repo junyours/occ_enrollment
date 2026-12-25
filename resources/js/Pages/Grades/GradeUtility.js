@@ -48,3 +48,21 @@ export function officialRating(classInfo) {
 
     return computeFinalGrade(classInfo?.midterm_grade, classInfo?.final_grade);
 }
+
+/**
+ * 'DROPPED', 'PASSED' or 'FAILED' for a subject on a record, or null while it
+ * has no rating. Old records have one grade, with no midterm or final. The
+ * server's copy is StudentRecord::status().
+ */
+export function ratingStatus(classInfo) {
+    const isZero = (grade) => grade !== null && grade !== undefined && grade !== '' && Number(grade) === 0;
+    if ([classInfo?.midterm_grade, classInfo?.final_grade, classInfo?.grade].some(isZero)) {
+        return 'DROPPED';
+    }
+
+    const rating = officialRating(classInfo);
+    if (rating === 'DROPPED') return rating;
+    if (Number.isNaN(Number(rating))) return null;
+
+    return Number(rating) > 3 ? 'FAILED' : 'PASSED';
+}
