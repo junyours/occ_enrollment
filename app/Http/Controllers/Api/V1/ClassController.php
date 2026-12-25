@@ -28,7 +28,8 @@ use Throwable;
  * here ("cls_…", or "nstp_…" for an NSTP class) as in "Continue with SIS-OCC".
  * Dropped subjects are left out, and so is an NSTP subject that has no NSTP
  * schedule yet. A class page answers only for a class on the person's list,
- * and reuses the website's own code for what it shows.
+ * and reuses the website's own code for what it shows. A teacher's own posts
+ * are written, edited and deleted in PostController.
  */
 class ClassController extends Controller
 {
@@ -133,6 +134,7 @@ class ClassController extends Controller
             'scheduled_at' => $iso($row->scheduled_at),
             'edited_at' => $iso($row->edited_at),
             'pinned' => $row->pinned_at !== null,
+            'comments_enabled' => (bool) $row->comments_enabled,
             'comments_count' => DB::table('class_announcement_comments')->where('announcement_id', $postId)->count(),
             'files' => DB::table('classwork_files')->where('announcement_id', $postId)->orderBy('id')
                 ->get(['id', 'name', 'size'])
@@ -182,6 +184,8 @@ class ClassController extends Controller
         return [
             'id' => $post['id'],
             'text' => self::plainText($post['body']),
+            // The same with its bold text, lists and links: only the tags ClassworkHtml::clean allows.
+            'html' => $post['body'],
             'author' => $post['author']
                 ? PersonName::display($post['author']['first_name'], $post['author']['middle_name'], $post['author']['last_name'])
                 : null,
@@ -191,6 +195,8 @@ class ClassController extends Controller
             'scheduled_at' => $post['scheduled_at'],
             'edited' => $post['edited_at'] !== null,
             'pinned' => $post['pinned'],
+            // Off: only the teacher can comment.
+            'comments_enabled' => $post['comments_enabled'],
             'comments_count' => $post['comments_count'],
             'files' => array_map(fn (array $file) => [
                 'id' => $file['id'],

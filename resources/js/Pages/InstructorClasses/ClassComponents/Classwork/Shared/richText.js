@@ -3,6 +3,8 @@ import DOMPurify from 'dompurify'
 export const richTextClassName = [
     'text-sm leading-6 break-words',
     '[&_p]:mb-2 [&_p:last-child]:mb-0 [&_p]:whitespace-pre-wrap',
+    // A blank line between paragraphs. (In the editor it isn't empty.)
+    '[&_p:empty]:h-4',
     '[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6',
     '[&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6',
     '[&_li]:my-1 [&_li>p]:mb-0',

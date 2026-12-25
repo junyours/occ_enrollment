@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\EvaluationController as AppEvaluationController;
 use App\Http\Controllers\Api\V1\GradeController as AppGradeController;
 use App\Http\Controllers\Api\V1\NotificationController as AppNotificationController;
 use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
+use App\Http\Controllers\Api\V1\PostController as AppPostController;
 use App\Http\Middleware\EnsureAppRole;
 use App\Http\Middleware\EnsureSupportedAppBuild;
 use App\Http\Controllers\Mobile\AuthController;
@@ -157,6 +158,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                             ->whereNumber('postId')->middleware('throttle:30,1')->name('posts.comments.store');
                         Route::delete('/posts/{postId}/comments/{commentId}', [AppClassController::class, 'destroyComment'])
                             ->whereNumber(['postId', 'commentId'])->name('posts.comments.destroy');
+                        // The teacher's own: posting to one or several classes, editing and deleting.
+                        Route::post('/posts', [AppPostController::class, 'store'])
+                            ->middleware('throttle:20,1,app-posts:')->name('posts.store');
+                        Route::patch('/posts/{postId}', [AppPostController::class, 'update'])
+                            ->whereNumber('postId')->middleware('throttle:60,1,app-post-edits:')->name('posts.update');
+                        Route::delete('/posts/{postId}', [AppPostController::class, 'destroy'])
+                            ->whereNumber('postId')->middleware('throttle:60,1,app-post-edits:')->name('posts.destroy');
                         // A student's own attendance.
                         Route::get('/attendance', [AppClassController::class, 'attendance'])->name('attendance');
                         // The teacher's: the website's meetings and marks. Marks save as they're made, a few at a time.
