@@ -94,7 +94,7 @@ class ScheduleLocksTest extends TestCase
             foreach (self::PARTS as $part => $change) {
                 $response = $this->saveMain($class, $change);
                 $part === $locked
-                    ? $response->assertSessionHasErrors(['schedule_lock' => "The registrar has locked the {$locked} for this semester. Nothing was changed."])
+                    ? $response->assertSessionHasErrors(['schedule_lock' => 'This cannot be changed right now. Nothing was saved.'])
                     : $response->assertSessionHasNoErrors();
                 $this->assertDatabaseHas('year_section_subjects', [
                     'id' => $class, ...self::SAVED, ...($part === $locked ? [] : $change),
@@ -120,7 +120,7 @@ class ScheduleLocksTest extends TestCase
         $class = $this->schedule(1);
 
         $this->saveMain($class, [...self::PARTS['day'], ...self::PARTS['time'], ...self::PARTS['room']])
-            ->assertSessionHasErrors(['schedule_lock' => 'The registrar has locked the day and the time for this semester. Nothing was changed.']);
+            ->assertSessionHasErrors(['schedule_lock' => 'This cannot be changed right now. Nothing was saved.']);
 
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED]);
     }
@@ -166,7 +166,7 @@ class ScheduleLocksTest extends TestCase
         $this->lock(['classes']);
         foreach ($actions as $action) {
             $action()->assertUnprocessable()->assertJsonValidationErrors([
-                'schedule_lock' => 'The registrar has locked adding and deleting for this semester. Nothing was changed.',
+                'schedule_lock' => 'This cannot be changed right now. Nothing was saved.',
             ]);
             $this->assertSame($before, $rows());
         }

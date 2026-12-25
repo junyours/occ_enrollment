@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { Check, CircleHelp, Lock, Maximize2, Minimize2, Plus } from 'lucide-react';
+import { Check, CircleHelp, Maximize2, Minimize2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -363,23 +363,20 @@ export default function ScheduleForm({
         set({ days: next, tba: { day: false } });
     };
 
-    const tbaButton = (part, name, text = 'TBA') => (isLocked(part) ? (
-        <span className="flex h-11 items-center justify-center gap-1 text-xs text-muted-foreground sm:h-9" title="Locked by the registrar">
-            <Lock className="size-3.5" aria-hidden="true" /> Locked
-        </span>
-    ) : (
+    const tbaButton = (part, name, text = 'TBA') => (
         <Button
             type="button"
             variant="outline"
             aria-pressed={tba[part]}
             aria-label={`${name} to be announced`}
             title="To be announced"
+            disabled={isLocked(part)}
             onClick={() => set({ tba: { [part]: !tba[part] } })}
             className={cn('h-11 px-0 text-[13px] sm:h-9', tba[part] && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary')}
         >
             {text}
         </Button>
-    ));
+    );
 
     const starts = START_TIMES.includes(start) ? START_TIMES : [...START_TIMES, start].sort((a, b) => a - b);
     const lengths = (LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b))

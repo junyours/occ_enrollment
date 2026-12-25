@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Lock } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { cn } from '@/Lib/Utils';
 
@@ -37,7 +36,6 @@ export default function ClassRail({ heading, items, current, currentName, draft,
                                 type="button"
                                 aria-current={isCurrent || undefined}
                                 disabled={disabled || item.isLocked}
-                                title={item.isLocked ? 'Locked by the registrar' : undefined}
                                 onClick={() => onPick(item)}
                                 className={cn(
                                     'block w-full rounded-md border border-transparent px-2.5 py-2 text-left text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -46,11 +44,11 @@ export default function ClassRail({ heading, items, current, currentName, draft,
                                         : clashKeys.includes(item.key)
                                             ? 'border-red-400 bg-red-100 dark:border-red-700 dark:bg-red-950'
                                             : 'enabled:hover:bg-accent',
+                                    item.isLocked && 'opacity-60',
                                 )}
                             >
                                 <span className="flex items-start gap-1.5 text-sm font-medium text-foreground">
                                     <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
-                                    {item.isLocked && <Lock className="mt-0.5 size-3.5 shrink-0" aria-label="Locked by the registrar" />}
                                 </span>
                                 {item.note && <span className="block italic">{item.note}</span>}
                                 {when && <span className="block">{when}</span>}

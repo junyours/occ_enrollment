@@ -7,7 +7,6 @@ use App\Models\ScheduleLock;
 use App\Models\SchoolYear;
 use App\Models\SubjectSecondarySchedule;
 use App\Models\YearSectionSubjects;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ScheduleLocks
 {
-    /** Every part that can be locked, as named in the refusal message. */
+    /** Every part that can be locked, with what it covers. */
     public const PARTS = [
         'day' => 'the day',
         'time' => 'the time',
@@ -67,7 +66,7 @@ class ScheduleLocks
      */
     public function allowedChanges(YearSectionSubjects|SubjectSecondarySchedule $schedule, array $changes): array
     {
-        $refused = [];
+        $isRefused = false;
 
         foreach ($this->forSection($this->sectionOf($schedule)) as $part) {
             foreach (self::COLUMNS[$part] ?? [] as $column) {
@@ -82,13 +81,13 @@ class ScheduleLocks
                 $leftOut = $value === null && in_array($part, ['day', 'time'], true);
 
                 if (! $leftOut && (string) $value !== (string) $schedule->{$column}) {
-                    $refused[$part] = $part;
+                    $isRefused = true;
                 }
             }
         }
 
-        if ($refused) {
-            $this->refuse($refused);
+        if ($isRefused) {
+            $this->refuse();
         }
 
         return $changes;
@@ -98,7 +97,7 @@ class ScheduleLocks
     public function guardClasses(?int $yearSectionId): void
     {
         if (in_array('classes', $this->forSection($yearSectionId), true)) {
-            $this->refuse(['classes']);
+            $this->refuse();
         }
     }
 
@@ -106,7 +105,7 @@ class ScheduleLocks
     public function guardNewSection(int $schoolYearId, ?int $departmentId): void
     {
         if (in_array('classes', $this->forDepartment($schoolYearId, $departmentId), true)) {
-            $this->refuse(['classes']);
+            $this->refuse();
         }
     }
 
@@ -141,12 +140,11 @@ class ScheduleLocks
             : YearSectionSubjects::whereKey($schedule->year_section_subjects_id)->value('year_section_id');
     }
 
-    private function refuse(array $parts): never
+    private function refuse(): never
     {
-        $names = Arr::join(array_values(Arr::only(self::PARTS, $parts)), ', ', ' and ');
-
+        // Program heads are not told about the locks.
         throw ValidationException::withMessages([
-            'schedule_lock' => "The registrar has locked {$names} for this semester. Nothing was changed.",
+            'schedule_lock' => 'This cannot be changed right now. Nothing was saved.',
         ]);
     }
 }

@@ -24,16 +24,14 @@ test('only the parts that are safe to try can be used', () => {
 });
 
 test('what is locked is not explained as if it could change', () => {
-    assert.equal(targets({ locked: ['day', 'time'] }), 'fields,status,days,week,save,full');
-    assert.match(words({ locked: ['day'] }), /registrar has locked the day/);
+    assert.equal(targets({ locked: ['day', 'time'] }), 'fields,status,week,save,full');
+    assert.doesNotMatch(words({ locked: ['day', 'time', 'room'] }), /ocked|registrar/);
     assert.match(words({ locked: ['day'] }), /up or down to another time/);
     assert.match(words({ locked: ['time'] }), /to another day\./);
     assert.doesNotMatch(words({ locked: ['time'] }), /bottom edge/);
-    assert.match(words({ locked: ['room'] }), /says Locked/);
-    assert.doesNotMatch(words(), /ocked/);
     // Without a time there is nothing to drag, and nowhere to put it once these are locked.
     assert.equal(targets({ isTimed: false, days: [], locked: ['time'] }), 'fields,status,days,week,save,full');
-    assert.equal(targets({ isTimed: false, days: [], locked: ['day'] }), 'fields,status,days,week,save,full');
+    assert.equal(targets({ isTimed: false, days: [], locked: ['day'] }), 'fields,status,week,save,full');
     assert.match(words({ isTimed: false, days: ['Monday'], locked: ['day'] }), /Click a green spot/);
 });
 

@@ -19,7 +19,6 @@ import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
 import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
-import { Lock } from "lucide-react";
 
 export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, forSchoolYear = false, semester, schoolYear }) {
     const user = usePage().props.auth.user;
@@ -200,7 +199,6 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                             disabled={sectionsLocked}
                                             onClick={() => createNewSection(yearLevel.id)}
                                         >
-                                            {sectionsLocked && <Lock aria-hidden="true" />}
                                             Add Section
                                         </Button>
                                     </CardHeader>

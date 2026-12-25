@@ -20,15 +20,14 @@ export function guideSteps({ isWide, isFull, isTimed, days, nstp, groupName, kee
         text: [
             `Choose when it starts, how long it is${keepsInstructor ? ' and the room' : ', the room and the instructor'}. Once the day and time are set, the lists show what is free.`,
             'Not decided yet? Click TBA. Choosing something turns it off again.',
-            ['time', 'room', 'instructor'].some(isLocked) && 'What says Locked can only be changed after the registrar unlocks it.',
         ],
     };
 
-    const theDays = {
+    const theDays = !isLocked('day') && {
         target: 'days',
         isUsable: true,
         title: nstp ? 'The day' : 'The days',
-        text: isLocked('day') ? ['The registrar has locked the day, so it stays as it is.'] : [
+        text: [
             nstp
                 ? 'Click the day this section meets. It can have only one.'
                 : 'Click a day to add it, and again to take it off. The class meets at the same time on all its days.',

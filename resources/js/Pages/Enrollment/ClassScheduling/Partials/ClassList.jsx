@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/Components/ui/table"
-import { AlarmClockPlus, LoaderCircle, Lock, Trash } from 'lucide-react';
+import { AlarmClockPlus, LoaderCircle, Trash } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { rowTone } from '@/Components/ScheduleForm/scheduleRows';
 import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
@@ -41,23 +41,12 @@ function ClassList({
     const editButton = (classInfo, type) => {
         if (isInForm(classInfo.id, type)) return <span className="px-3 text-xs font-medium text-primary">Editing</span>;
 
-        if (!canEditSchedule(locked, type)) {
-            return (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Lock size={15} className="mx-3 text-muted-foreground" aria-label="Locked by the registrar" />
-                    </TooltipTrigger>
-                    <TooltipContent>Locked by the registrar</TooltipContent>
-                </Tooltip>
-            );
-        }
-
         return (
             <Button
                 size="sm"
                 variant="outline"
                 className="max-sm:h-10 max-sm:px-4"
-                disabled={!!editing}
+                disabled={!!editing || !canEditSchedule(locked, type)}
                 onClick={() => setEditing({ classId: classInfo.id, type })}
                 aria-label={`Edit the ${type === 'second' ? 'second ' : ''}schedule of ${classInfo.subject.descriptive_title}`}
             >

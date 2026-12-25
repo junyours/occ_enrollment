@@ -260,7 +260,7 @@ export default function WeekTimetable({
         change({ days: there, ...(timeLocked ? { start, length: end - start } : movedTo(Math.floor(minutes / STEP) * STEP, end - start)) });
     };
 
-    const hint = !busy ? null : !canMove ? 'The day and time are locked by the registrar.'
+    const hint = !busy || !canMove ? null
         : isTimed ? 'Drag the blue block to see in green where it fits, or click a free spot.'
             : canPlace && 'Green is where it fits.';
 
