@@ -58,10 +58,9 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
             <PageTitle align="center">
                 {schoolYear.start_year}-{schoolYear.end_year} {semester} Semester
             </PageTitle>
-            <div className='flex gap-4'>
-
+            <div className='flex flex-wrap gap-x-4 gap-y-2'>
                 <Tabs value={getTabValue()} className="">
-                    <TabsList>
+                    <TabsList className="h-auto flex-wrap justify-start">
                         <TabsTrigger value="dashboard" asChild>
                             <Link href={basePath}>Dashboard</Link>
                         </TabsTrigger>
@@ -89,7 +88,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
 
                 {courses.length > 0 && (
                     <Tabs value={getTabValue()}>
-                        <TabsList>
+                        <TabsList className="h-auto flex-wrap justify-start">
                             {courses.map((course) => (
                                 <TabsTrigger
                                     value={`${basePath}/${course.hashed_course_id}`}

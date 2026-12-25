@@ -225,7 +225,7 @@ export default function Dashboard({ schoolYear, hide }) {
             )}
             {reports?.length > 1 ? (
                 <Tabs value={selectedCourse} onValueChange={(value) => selectCourse(value)} defaultValue="">
-                    <TabsList>
+                    <TabsList className="h-auto flex-wrap justify-start">
                         <TabsTrigger value={0}>
                             All
                         </TabsTrigger>

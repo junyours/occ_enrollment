@@ -5,7 +5,7 @@ import { Head, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
-import { CirclePlus, Loader2, Trash2, TriangleAlert, Users, Undo2, Save, X } from 'lucide-react';
+import { AlertCircle, CirclePlus, Loader2, RefreshCw, Trash2, TriangleAlert, Users, Undo2, Save, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
@@ -20,6 +20,9 @@ import StudentSubjectsViewSkeleton from './Skeleton/StudentSubjectsViewSkeleton'
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { useToast } from '@/hooks/use-toast';
 import { ChecksSummary, ClassIssues, ConfirmIssuesDialog, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+
+// One empty list for while there are no subjects yet: a new one on every draw would make the page draw itself again and again.
+const NO_SUBJECTS = [];
 
 export default function StudentSubjects() {
     const { courseName, yearlevel, section, student, schoolYear } = usePage().props;
@@ -45,7 +48,7 @@ export default function StudentSubjects() {
         return response.data;
     };
 
-    const { data: originalSubjects = [], isLoading: loading, refetch } = useQuery({
+    const { data: originalSubjects = NO_SUBJECTS, isLoading: loading, isLoadingError: failed, refetch } = useQuery({
         queryKey: ['student-subjects', schoolYear.id, student.user_id_no],
         queryFn: fetchStudentSubjects
     });
@@ -63,7 +66,7 @@ export default function StudentSubjects() {
         schoolYearId: schoolYear.id,
         classIds: currentSubjects.filter((c) => !c.isPendingRemoval).map((c) => c.id),
         newClassIds: stagedAdds.map((c) => c.id),
-        enabled: !loading,
+        enabled: !loading && !failed,
     });
     const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -191,6 +194,32 @@ export default function StudentSubjects() {
 
     if (loading) return <StudentSubjectsViewSkeleton />;
 
+    const header = (
+        <>
+            <Head title="Subjects" />
+            <div className='flex gap-2 w-full'>
+                <HistoryButtons button='back' />
+                <PageTitle align="center" className='w-full'>{formatFullNameFML(student)} | {courseName} - {yearlevel}{section}</PageTitle>
+            </div>
+        </>
+    );
+
+    // Never as an empty list: that would look like a student without subjects.
+    if (failed) {
+        return (
+            <div className='space-y-4'>
+                {header}
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <p className="flex items-start gap-2 text-sm">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                        We couldn't load this student's subjects. Check your connection, then try again.
+                    </p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => refetch()}><RefreshCw aria-hidden="true" />Try again</Button>
+                </div>
+            </div>
+        );
+    }
+
     // Net Change calculations for badging
     const totalUnitsAdded = stagedAdds.reduce((acc, curr) => acc + (curr.credit_units || 0), 0);
     const totalUnitsRemoved = stagedRemoves.reduce((acc, curr) => acc + (curr.credit_units || 0), 0);
@@ -200,11 +229,7 @@ export default function StudentSubjects() {
 
     return (
         <div className='space-y-4 pb-28 relative'>
-            <Head title="Subjects" />
-            <div className='flex gap-2 w-full'>
-                <HistoryButtons button='back' />
-                <PageTitle align="center" className='w-full'>{formatFullNameFML(student)} | {courseName} - {yearlevel}{section}</PageTitle>
-            </div>
+            {header}
             <StudentCurriculumLine check={check} studentIdNo={student.user_id_no} className="justify-center" />
 
             <div className="flex justify-between items-center">
