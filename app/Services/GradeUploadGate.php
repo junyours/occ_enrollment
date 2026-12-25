@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *   they are; unsubmitting, or an approved correction request, changes them);
  * - they can be submitted once it has opened, even after it closes (the
  *   registrar sees those as late);
- * - a submission can be withdrawn while upload is open;
+ * - a submission can be withdrawn while upload is open, until it's verified;
  * - grades the registrar sent back (rejected) can be fixed and resubmitted
  *   at any time.
  */
@@ -70,7 +70,9 @@ class GradeUploadGate
 
     /**
      * What the teacher can do with one period's grades right now, plus the
-     * upload's status and times, for the grades page.
+     * upload's status and times, for the grades page. can_submit and
+     * can_cancel follow the dates only: the page shows one button or the other
+     * by the submission's own status, which refusal() checks too.
      */
     public function permissions(array $context, string $period, ?CarbonInterface $now = null): array
     {
@@ -120,14 +122,17 @@ class GradeUploadGate
     public function refusal(array $context, string $period, string $action, ?CarbonInterface $now = null): ?string
     {
         $allowed = $this->permissions($context, $period, $now);
+        $label = ucfirst($period);
+        $schoolYear = $context['school_year'];
+        $submission = $context['statuses'][$period];
+
+        if ($moved = $this->alreadyMoved($label, $submission, $action)) {
+            return $moved;
+        }
 
         if ($allowed["can_{$action}"]) {
             return null;
         }
-
-        $label = ucfirst($period);
-        $schoolYear = $context['school_year'];
-        $submission = $context['statuses'][$period];
 
         // Handed-in grades stay as they are, whatever the dates say.
         if ($action === 'edit' && $submission !== 'draft') {
@@ -147,6 +152,25 @@ class GradeUploadGate
             'closed' => "{$label} grade upload closed on " . $this->when($schoolYear->getAttribute("{$period}_upload_closes_at")) . '. Ask the registrar if something needs to change.',
             // Open, but this action isn't one of the open ones.
             default => "{$label} grades can't be changed right now.",
+        };
+    }
+
+    /**
+     * Why grades can't be submitted or unsubmitted from where they are now,
+     * whatever the dates say. A page opened before they were verified or
+     * released still shows the old button.
+     */
+    private function alreadyMoved(string $label, string $submission, string $action): ?string
+    {
+        return match ("{$action} {$submission}") {
+            'submit submitted' => "{$label} grades are already submitted.",
+            'submit verified' => "{$label} grades are already verified.",
+            'submit deployed' => "{$label} grades are already released.",
+            'cancel draft' => "{$label} grades aren’t submitted.",
+            'cancel rejected' => "{$label} grades were sent back, so you can already change them.",
+            'cancel verified' => "{$label} grades were just verified, so they can’t be unsubmitted.",
+            'cancel deployed' => "{$label} grades are released, so they can’t be unsubmitted.",
+            default => null,
         };
     }
 

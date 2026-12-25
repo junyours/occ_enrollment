@@ -480,60 +480,33 @@ class ClassController extends Controller
 
     public function submitNstpStudentGrades($period, $nstpSectionId)
     {
-        if ($refused = $this->nstpGradeRefusal($period, (int) $nstpSectionId, 'submit')) {
-            return $refused;
-        }
-
-        $gradeSubmission = NstpGradeSubmission::where('nstp_section_id', '=', $nstpSectionId)->first();
-
-        if (!$gradeSubmission) {
-            return response()->json([
-                'message' => 'Grade submission record not found.',
-            ], 404);
-        }
-
-        if ($period == 'midterm') {
-            $gradeSubmission->update([
-                'midterm_status' => 'submitted',
-                'midterm_submitted_at' => now(),
-                'midterm_rejection_message' => null,
-            ]);
-        } else if ($period == 'final') {
-            $gradeSubmission->update([
-                'final_status' => 'submitted',
-                'final_submitted_at' => now(),
-                'final_rejection_message' => null,
-            ]);
-        }
+        return $this->changeNstpSubmission($period, (int) $nstpSectionId, 'submit');
     }
 
     public function cancelSubmission($period, $nstpSectionId)
     {
-        if ($refused = $this->nstpGradeRefusal($period, (int) $nstpSectionId, 'cancel')) {
-            return $refused;
-        }
+        return $this->changeNstpSubmission($period, (int) $nstpSectionId, 'cancel');
+    }
 
-        $gradeSubmission = NstpGradeSubmission::where('nstp_section_id', '=', $nstpSectionId)->first();
+    /** Hands an NSTP class's grades in ('submit') or takes them back ('cancel'). */
+    private function changeNstpSubmission(string $period, int $scheduleId, string $action)
+    {
+        return DB::transaction(function () use ($period, $scheduleId, $action) {
+            // Held until this is done, so they can't be verified in between.
+            $gradeSubmission = NstpGradeSubmission::where('nstp_section_id', '=', $scheduleId)->lockForUpdate()->first();
 
-        if (!$gradeSubmission) {
-            return response()->json([
-                'message' => 'Grade submission record not found.',
-            ], 404);
-        }
+            if ($refused = $this->nstpGradeRefusal($period, $scheduleId, $action)) {
+                return $refused;
+            }
 
-        if ($period == 'midterm') {
-            $gradeSubmission->update([
-                'midterm_status' => 'draft',
-                'midterm_submitted_at' => null,
-                'midterm_rejection_message' => null,
-            ]);
-        } else if ($period == 'final') {
-            $gradeSubmission->update([
-                'final_status' => 'draft',
-                'final_submitted_at' => null,
-                'final_rejection_message' => null,
-            ]);
-        }
+            if (!$gradeSubmission) {
+                return response()->json([
+                    'message' => 'Grade submission record not found.',
+                ], 404);
+            }
+
+            $gradeSubmission->update($this->submissionChange($period, $action));
+        });
     }
 
     public function getStudents($id)
@@ -684,80 +657,53 @@ class ClassController extends Controller
 
     public function cancelMidtermSubmission($yearSectionSubjectsId)
     {
-        if ($message = $this->gradeRefusal((int) $yearSectionSubjectsId, 'midterm', 'cancel')) {
-            return back()->withErrors(['grades' => $message]);
-        }
-
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'draft',
-                'midterm_submitted_at' => null,
-                'midterm_rejection_message' => null,
-            ]);
+        return $this->changeSubmission((int) $yearSectionSubjectsId, 'midterm', 'cancel');
     }
 
     public function cancelFinalSubmission($yearSectionSubjectsId)
     {
-        if ($message = $this->gradeRefusal((int) $yearSectionSubjectsId, 'final', 'cancel')) {
-            return back()->withErrors(['grades' => $message]);
-        }
-
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'draft',
-                'final_submitted_at' => null,
-                'final_rejection_message' => null,
-            ]);
+        return $this->changeSubmission((int) $yearSectionSubjectsId, 'final', 'cancel');
     }
 
     public function submitMidtermGrade($yearSectionSubjectsId)
     {
-        if ($message = $this->gradeRefusal((int) $yearSectionSubjectsId, 'midterm', 'submit')) {
-            return back()->withErrors(['grades' => $message]);
-        }
-
-        $noGrades = StudentSubject::where('year_section_subjects_id', $yearSectionSubjectsId)
-            ->where(function ($query) {
-                $query->whereNull('midterm_grade');
-            })->first();
-
-        if ($noGrades) {
-            return back()->withErrors([
-                'grades' => 'Some students have missing grades.',
-            ]);
-        }
-
-        GradeSubmission::where('year_section_subjects_id', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'submitted',
-                'midterm_submitted_at' => now(),
-                'midterm_rejection_message' => null,
-            ]);
+        return $this->changeSubmission((int) $yearSectionSubjectsId, 'midterm', 'submit');
     }
 
     public function submitFinalGrade($yearSectionSubjectsId)
     {
-        if ($message = $this->gradeRefusal((int) $yearSectionSubjectsId, 'final', 'submit')) {
-            return back()->withErrors(['grades' => $message]);
-        }
+        return $this->changeSubmission((int) $yearSectionSubjectsId, 'final', 'submit');
+    }
 
-        $noGrades = StudentSubject::where('year_section_subjects_id', $yearSectionSubjectsId)
-            ->where(function ($query) {
-                $query->orWhereNull('final_grade');
-            })->first();
+    /** Hands a class's grades in ('submit') or takes them back ('cancel'). */
+    private function changeSubmission(int $classId, string $period, string $action)
+    {
+        return DB::transaction(function () use ($classId, $period, $action) {
+            // Held until this is done, so they can't be verified in between.
+            GradeSubmission::where('year_section_subjects_id', $classId)->lockForUpdate()->first();
 
-        if ($noGrades) {
-            return back()->withErrors([
-                'grades' => 'Some students have missing grades.',
-            ]);
-        }
+            if ($message = $this->gradeRefusal($classId, $period, $action)) {
+                return back()->withErrors(['grades' => $message]);
+            }
 
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'submitted',
-                'final_submitted_at' => now(),
-                'final_rejection_message' => null,
-            ]);
+            if ($action === 'submit' && StudentSubject::where('year_section_subjects_id', $classId)->whereNull("{$period}_grade")->exists()) {
+                return back()->withErrors([
+                    'grades' => 'Some students have missing grades.',
+                ]);
+            }
+
+            GradeSubmission::where('year_section_subjects_id', $classId)->update($this->submissionChange($period, $action));
+        });
+    }
+
+    /** What submitting or unsubmitting a period's grades writes. */
+    private function submissionChange(string $period, string $action): array
+    {
+        return [
+            "{$period}_status" => $action === 'submit' ? 'submitted' : 'draft',
+            "{$period}_submitted_at" => $action === 'submit' ? now() : null,
+            "{$period}_rejection_message" => null,
+        ];
     }
 
     public function submitNstpSectionGrade($yearSectionSubjectsId)

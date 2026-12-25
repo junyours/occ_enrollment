@@ -118,8 +118,6 @@ class ClassGrades
     {
         DB::transaction(function () use ($kind, $id, $teacher, $period) {
             $submission = $this->allowed($kind, $id, $teacher, $period, 'submit');
-            abort_unless(in_array($submission->getAttribute("{$period}_status"), ['draft', 'rejected'], true), 409,
-                ucfirst($period).' grades are already submitted.');
 
             $grades = $this->students($kind, $id)->pluck("student_subjects.{$period}_grade");
             $missing = $grades->filter(fn ($grade) => $grade === null)->count();
@@ -144,13 +142,6 @@ class ClassGrades
     {
         DB::transaction(function () use ($kind, $id, $teacher, $period) {
             $submission = $this->allowed($kind, $id, $teacher, $period, 'cancel');
-            $status = $submission->getAttribute("{$period}_status");
-            abort_unless($status === 'submitted', 409, match ($status) {
-                'verified' => ucfirst($period).' grades were just verified, so they can’t be unsubmitted.',
-                'deployed' => ucfirst($period).' grades are released, so they can’t be unsubmitted.',
-                default => ucfirst($period).' grades aren’t submitted.',
-            });
-
             $submission->update([
                 "{$period}_status" => 'draft',
                 "{$period}_submitted_at" => null,

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Api\V1\Concerns\UsesAppDatabase;
 use Tests\TestCase;
 
@@ -163,6 +164,52 @@ class ClassGradesTest extends TestCase
         $this->act('unsubmit')->assertConflict()->assertJsonPath('message', 'Midterm grades were just verified, so they can’t be unsubmitted.');
         $this->act('submit')->assertConflict();
         $this->assertSame('verified', DB::table('grade_submissions')->value('midterm_status'));
+    }
+
+    /** The website's own buttons, which a page opened earlier may still show. */
+    #[DataProvider('websiteButtons')]
+    public function test_the_website_moves_grades_only_from_where_they_are_now(string $kind, string $period): void
+    {
+        // Both periods' uploads are open.
+        DB::table('school_years')->update(['final_upload_opens_at' => '2026-10-20 08:00:00']);
+        $takes = $kind === 'nstp' ? [$this->takes['nstp']] : [$this->takes['juan'], $this->takes['pedro']];
+        DB::table('student_subjects')->whereIn('id', $takes)->update(["{$period}_grade" => 2.0]);
+        [$table, $class] = $kind === 'nstp' ? ['nstp_grade_submissions', 'nstp_section_id'] : ['grade_submissions', 'year_section_subjects_id'];
+        $label = ucfirst($period);
+        $before = '2026-10-21 09:00:00';
+
+        $press = function (string $button, string $status) use ($kind, $period, $table, $class, $before): array {
+            DB::table($table)->updateOrInsert([$class => 1], ["{$period}_status" => $status, "{$period}_submitted_at" => $status === 'draft' ? null : $before]);
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($this->ana);
+            $answer = $kind === 'nstp'
+                ? $this->postJson(route($button === 'submit' ? 'nstp-grades.submit-grades' : 'nstp-grades.cancel-submission', ['period' => $period, 'nstpSectionId' => 1]))
+                : $this->post(route("grade-submission.{$button}-{$period}-grade", 1));
+            $row = DB::table($table)->first();
+
+            return [
+                $row->{"{$period}_status"},
+                $row->{"{$period}_submitted_at"},
+                $kind === 'nstp' ? (json_decode($answer->getContent(), true)['message'] ?? null) : session()->pull('errors')?->first('grades'),
+            ];
+        };
+
+        $this->assertSame(['submitted', '2026-10-26 08:00:00', null], $press('submit', 'draft'));
+        $this->assertSame(['submitted', '2026-10-26 08:00:00', null], $press('submit', 'rejected'));
+        $this->assertSame(['submitted', $before, "{$label} grades are already submitted."], $press('submit', 'submitted'));
+        $this->assertSame(['verified', $before, "{$label} grades are already verified."], $press('submit', 'verified'));
+        $this->assertSame(['deployed', $before, "{$label} grades are already released."], $press('submit', 'deployed'));
+
+        $this->assertSame(['draft', null, null], $press('cancel', 'submitted'));
+        $this->assertSame(['draft', null, "{$label} grades aren’t submitted."], $press('cancel', 'draft'));
+        $this->assertSame(['rejected', $before, "{$label} grades were sent back, so you can already change them."], $press('cancel', 'rejected'));
+        $this->assertSame(['verified', $before, "{$label} grades were just verified, so they can’t be unsubmitted."], $press('cancel', 'verified'));
+        $this->assertSame(['deployed', $before, "{$label} grades are released, so they can’t be unsubmitted."], $press('cancel', 'deployed'));
+    }
+
+    public static function websiteButtons(): array
+    {
+        return ['midterm' => ['class', 'midterm'], 'final' => ['class', 'final'], 'NSTP midterm' => ['nstp', 'midterm'], 'NSTP final' => ['nstp', 'final']];
     }
 
     public function test_released_grades_change_only_with_the_registrars_approval(): void
