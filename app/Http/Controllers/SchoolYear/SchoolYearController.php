@@ -305,7 +305,7 @@ class SchoolYearController extends Controller
         );
     }
 
-    public function viewStudents($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request)
+    public function viewStudents($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $schoolYear = $this->schoolYear($schoolyear, $semester);
 
@@ -313,9 +313,7 @@ class SchoolYearController extends Controller
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
 
-        $course = DB::table('course')
-            ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
-            ->first();
+        $ownDepartment->guardStudents($course->department_id);
 
         $section = $request->query('section');
 
@@ -352,7 +350,7 @@ class SchoolYearController extends Controller
         return Inertia::render('SchoolYear/SchoolYearLayout');
     }
 
-    public function viewStudentCor($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request)
+    public function viewStudentCor($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $schoolYear = $this->schoolYear($schoolyear, $semester);
 
@@ -362,6 +360,8 @@ class SchoolYearController extends Controller
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         return Inertia::render('SchoolYear/SchoolYearLayout', [
             'schoolYear' => $schoolYear,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Enrollment;
 use App\Http\Controllers\Controller;
 use App\Models\Faculty;
 use App\Services\EnrollmentCheck;
+use App\Services\OwnDepartment;
 use App\Services\StudentCurricula;
 use App\Services\StudentTypes;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class EnrollmentCheckController extends Controller
 {
-    public function check(Request $request, EnrollmentCheck $check)
+    public function check(Request $request, EnrollmentCheck $check, OwnDepartment $ownDepartment)
     {
         $validated = Validator::make($request->all(), [
             'student_id_no' => ['required', 'string', 'max:255'],
@@ -33,6 +34,8 @@ class EnrollmentCheckController extends Controller
 
         $studentId = $this->studentId($validated['student_id_no']);
         $sectionId = $validated['year_section_id'] ?? $this->sectionFor($studentId, (int) $validated['school_year_id']);
+
+        $ownDepartment->guardStudentsOfSection((int) $sectionId);
 
         $result = $check->check($studentId, (int) $sectionId, $validated['class_ids'], $validated['new_class_ids'] ?? null);
         $result['can_change_curriculum'] = $this->canChangeCurriculum($request, $result['program']['id']);
@@ -67,12 +70,14 @@ class EnrollmentCheckController extends Controller
      * The student picked on the Enroll Student page: their details, whether they're already
      * enrolled in the section's school year, and a suggested student type with the reason.
      */
-    public function studentStatus(Request $request, StudentTypes $types)
+    public function studentStatus(Request $request, StudentTypes $types, OwnDepartment $ownDepartment)
     {
         $validated = Validator::make($request->all(), [
             'student_id' => ['required', 'integer'],
             'year_section_id' => ['required', 'integer', 'exists:year_section,id'],
         ])->validate();
+
+        $ownDepartment->guardStudentsOfSection((int) $validated['year_section_id']);
 
         $student = DB::table('users')
             ->leftJoin('user_information as ui', 'ui.user_id', '=', 'users.id')

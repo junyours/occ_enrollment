@@ -297,11 +297,13 @@ class EnrollmentCourseSectionController extends Controller
         ], 200);
     }
 
-    public function viewStudents($hashedCourseId, $yearlevel, Request $request)
+    public function viewStudents($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $section = $request->query('section');
 
@@ -332,8 +334,10 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function getEnrolledStudentList(Request $request)
+    public function getEnrolledStudentList(Request $request, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardStudentsOfSection($request->yearSectionId);
+
         $students = EnrolledStudent::select(
             'enrolled_students.created_at',
             'enrolled_students.id',
@@ -355,11 +359,13 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($students);
     }
 
-    public function viewEnrollStudent($hashedCourseId, $yearlevel, Request $request)
+    public function viewEnrollStudent($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $section = $request->query('section');
 
@@ -394,11 +400,13 @@ class EnrollmentCourseSectionController extends Controller
         );
     }
 
-    public function viewCORList($hashedCourseId, $yearlevel, Request $request)
+    public function viewCORList($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $section = $request->query('section');
 
@@ -452,7 +460,7 @@ class EnrollmentCourseSectionController extends Controller
         );
     }
 
-    public function viewStudentSubjects($id, $yearlevel, Request $request)
+    public function viewStudentSubjects($id, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
 
         $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
@@ -468,6 +476,8 @@ class EnrollmentCourseSectionController extends Controller
                 'message' => 'Did you change the URL? Please contact admin if not.',
             ])->toResponse($request)->setStatusCode(404);
         }
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $section = $request->query('section');
 
@@ -507,13 +517,15 @@ class EnrollmentCourseSectionController extends Controller
         );
     }
 
-    public function viewStudentCor($courseId, $yearlevel, Request $request)
+    public function viewStudentCor($courseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
     {
         $section = $request->query('section');
 
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $courseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $studentIdNo = $request->query('id-no');
 
@@ -531,8 +543,10 @@ class EnrollmentCourseSectionController extends Controller
         );
     }
 
-    public function corMarkPrinted(Request $request)
+    public function corMarkPrinted(Request $request, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($request->enrolledStudentId);
+
         CorInfo::updateOrCreate(
             ['enrolled_student_id' => $request->enrolledStudentId],
             [
@@ -546,8 +560,10 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function corInfo(Request $request)
+    public function corInfo(Request $request, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($request->enrolledStudentId);
+
         $corInfo = CorInfo::where('enrolled_student_id', $request->enrolledStudentId)->first();
 
         return response()->json($corInfo, 200);
@@ -555,7 +571,7 @@ class EnrollmentCourseSectionController extends Controller
 
 
 
-    public function getStudentEnrollmentInfo($courseId, $section, $yearlevel, $studentIdNo, $schoolYearId)
+    public function getStudentEnrollmentInfo($courseId, $section, $yearlevel, $studentIdNo, $schoolYearId, OwnDepartment $ownDepartment)
     {
         $yearLevels = [
             'First-Year' => '1',
@@ -571,6 +587,8 @@ class EnrollmentCourseSectionController extends Controller
             ->where('school_year_id', '=', $schoolYearId)
             ->where('section', '=', $section)
             ->first()->id;
+
+        $ownDepartment->guardStudentsOfSection($yearSectionId);
 
         $studentId = User::where('user_id_no', '=', $studentIdNo)->first()->id;
 
@@ -596,8 +614,10 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($studentInfo, 200);
     }
 
-    public function getStudentCor($enrolledStudentId)
+    public function getStudentCor($enrolledStudentId, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($enrolledStudentId);
+
         $studentInfo = EnrolledStudent::where('enrolled_students.id', '=', $enrolledStudentId)
             ->with(
                 // Only the names of the evaluator and instructors: the whole record holds birthday, address, contact number and more.
@@ -619,7 +639,7 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($studentInfo, 200);
     }
 
-    public function getStudentSubjects(Request $request)
+    public function getStudentSubjects(Request $request, OwnDepartment $ownDepartment)
     {
         $student = User::where('user_id_no', '=', $request->studentId)
             ->first();
@@ -637,6 +657,8 @@ class EnrollmentCourseSectionController extends Controller
             ->where('school_year_id', '=', $request->schoolYearId)
             ->where('student_id', '=', $student->id)
             ->first();
+
+        $ownDepartment->guardEnrollment($enrolledStudent?->id);
 
         $classes = YearSectionSubjects::select(
             'year_section_subjects.id',
@@ -689,7 +711,7 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($subjects, 200);
     }
 
-    public function addSubject($schoolyearId, $studentId, $classId)
+    public function addSubject($schoolyearId, $studentId, $classId, OwnDepartment $ownDepartment)
     {
 
         $student = User::where('user_id_no', '=', $studentId)
@@ -700,6 +722,9 @@ class EnrollmentCourseSectionController extends Controller
             ->where('school_year_id', '=', $schoolyearId)
             ->join('year_section', 'year_section.id', 'enrolled_students.year_section_id')
             ->first();
+
+        // The class itself can be another department's.
+        $ownDepartment->guardEnrollment($enrolledStudent?->id);
 
         // Not the same subject twice in a term, also under another code (Curriculum > Same subjects).
         $current = StudentSubject::where('enrolled_students_id', $enrolledStudent->id)->pluck('year_section_subjects_id')->all();
@@ -735,7 +760,7 @@ class EnrollmentCourseSectionController extends Controller
         ], 200);
     }
 
-    public function saveStageSubjects(Request $request)
+    public function saveStageSubjects(Request $request, OwnDepartment $ownDepartment)
     {
         $studentId = $request->input('studentId');
         $schoolYearId = $request->input('schoolYearId');
@@ -767,6 +792,9 @@ class EnrollmentCourseSectionController extends Controller
         if (!$enrolledStudent) {
             return response()->json(['message' => 'The student is not enrolled in this school year.'], 404);
         }
+
+        // The added classes themselves can be another department's.
+        $ownDepartment->guardEnrollment($enrolledStudent->id);
 
         $removedIds = collect($removedSubjects)->pluck('studentSubjectId')->map(fn ($id) => (int) $id)->all();
         $addedIds = collect($addedSubjects)->pluck('classId')->map(fn ($id) => (int) $id)->all();
@@ -821,8 +849,10 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function deleteSubject($studentSubjectId)
+    public function deleteSubject($studentSubjectId, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment(StudentSubject::whereKey($studentSubjectId)->value('enrolled_students_id'));
+
         StudentSubject::where('id', '=', $studentSubjectId)
             ->delete();
 
@@ -961,7 +991,7 @@ class EnrollmentCourseSectionController extends Controller
         ];
     }
 
-    public function enrollStudent($studID, $yearSectionID, $typeID, $startDate, Request $request)
+    public function enrollStudent($studID, $yearSectionID, $typeID, $startDate, Request $request, OwnDepartment $ownDepartment)
     {
         $yearSection = YearSection::find($yearSectionID);
 
@@ -971,6 +1001,8 @@ class EnrollmentCourseSectionController extends Controller
                 'message' => 'Year section not found.'
             ], 404);
         }
+
+        $ownDepartment->guardStudentsOfSection($yearSection->id);
 
         $enrolledCount = EnrolledStudent::where('year_section_id', $yearSectionID)->count();
 
@@ -1049,16 +1081,20 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function unenroll($id)
+    public function unenroll($id, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($id);
+
         StudentSubject::where('enrolled_students_id', '=', $id)->delete();
         EnrolledStudent::where('id', '=', $id)->delete();
 
         return back()->with('message', 'Student unenrolled successfully.');
     }
 
-    public function getSections($yearSectionId)
+    public function getSections($yearSectionId, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardStudentsOfSection($yearSectionId);
+
         $yearSection = YearSection::where('id', '=', $yearSectionId)->first();
 
         return YearSection::select('id', 'year_level_id', 'section')
@@ -1070,8 +1106,11 @@ class EnrollmentCourseSectionController extends Controller
     }
 
     // Option 1: Only enroll in subjects that match between old and new sections
-    public function moveStudent($enrolledStudentId, $newYearSectionId)
+    public function moveStudent($enrolledStudentId, $newYearSectionId, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($enrolledStudentId);
+        $ownDepartment->guardStudentsOfSection($newYearSectionId);
+
         try {
             DB::beginTransaction();
 
@@ -1158,7 +1197,7 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function downloadSectionStudents($schoolYearId, $courseId, $yearlevel, $section)
+    public function downloadSectionStudents($schoolYearId, $courseId, $yearlevel, $section, OwnDepartment $ownDepartment)
     {
         $user = Auth::user();
         $userRole = $user->user_role;
@@ -1166,6 +1205,8 @@ class EnrollmentCourseSectionController extends Controller
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $courseId)
             ->first();
+
+        $ownDepartment->guardStudents($course->department_id);
 
         $yearSection = YearSection::where('school_year_id', $schoolYearId)
             ->where('course_id', $course->id)
