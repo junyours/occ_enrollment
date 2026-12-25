@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\FacultyEvaluation;
+use App\Services\StudentDashboard;
 use App\Services\StudentRecord;
 use App\Support\PersonName;
 use Illuminate\Http\JsonResponse;
@@ -42,6 +43,28 @@ class GradeController extends Controller
             'old' => str_starts_with((string) $semester['id'], 'old_'),
             'subjects' => array_map(fn (array $subject) => $this->subject($subject, $open->has($subject['id'])), $semester['subjects']),
         ], $records->of($user)));
+    }
+
+    /**
+     * GET /api/v1/grades/new: how many midterm and final grades were released
+     * lately, for Home; the website's dashboard shows the same ones. The grades
+     * themselves come only from index().
+     */
+    public function recent(Request $request, StudentDashboard $dashboard): JsonResponse
+    {
+        abort_unless($request->attributes->get('app_role') === 'student', 403, 'Only students have grades here.');
+
+        ['grades' => $grades, 'evaluation_open' => $open] = $dashboard->newGrades((int) $request->user()->id);
+        [$shown, $hidden] = collect($grades)->partition('visible');
+
+        return response()->json([
+            'midterm' => collect($grades)->where('period', 'midterm')->count(),
+            'final' => collect($grades)->where('period', 'final')->count(),
+            'visible' => $shown->count(),
+            // A class's midterm and final wait on the same instructor.
+            'to_evaluate' => $hidden->pluck('class.key')->unique()->count(),
+            'evaluation_open' => $open,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     private function answer(bool $needsDetails, array $semesters): JsonResponse

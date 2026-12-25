@@ -118,6 +118,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
                 // A student's grades, and evaluating their instructors, which shows a class's grade.
                 Route::get('/grades', [AppGradeController::class, 'index'])->name('grades');
+                Route::get('/grades/new', [AppGradeController::class, 'recent'])->name('grades.new');
                 Route::prefix('/evaluation')->name('evaluation.')->group(function () {
                     Route::get('/', [AppEvaluationController::class, 'index'])->name('index');
                     Route::get('/{studentSubjectId}', [AppEvaluationController::class, 'show'])

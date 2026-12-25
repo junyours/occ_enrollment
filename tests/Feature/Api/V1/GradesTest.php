@@ -129,6 +129,32 @@ class GradesTest extends TestCase
         $this->as($this->juan)->getJson('/api/v1/grades')->assertOk()->assertExactJson(['needs_details' => true, 'semesters' => []]);
     }
 
+    public function test_home_hears_only_about_newly_released_grades(): void
+    {
+        // Data Structures: midterm released long ago, final last week. Networking: midterm just now.
+        DB::table('grade_submissions')->where('year_section_subjects_id', 1)
+            ->update(['midterm_deployed_at' => '2026-10-20 08:00:00', 'final_deployed_at' => '2026-12-03 08:00:00']);
+        DB::table('grade_submissions')->where('year_section_subjects_id', 2)
+            ->update(['midterm_deployed_at' => '2026-12-09 08:00:00', 'final_deployed_at' => '2026-12-09 08:00:00']);
+        DB::table('grade_submissions')->where('year_section_subjects_id', 3)->update(['midterm_deployed_at' => '2026-12-10 08:00:00']);
+
+        // Web Development's two wait on one instructor; Capstone has nobody to evaluate.
+        $this->as($this->juan)->getJson('/api/v1/grades/new')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['midterm' => 2, 'final' => 2, 'visible' => 2, 'to_evaluate' => 1, 'evaluation_open' => true]);
+
+        DB::table('evaluation')->update(['status' => 'closed']);
+        $this->getJson('/api/v1/grades/new')->assertJsonPath('evaluation_open', false)->assertJsonPath('to_evaluate', 1);
+
+        // Two weeks later nothing is new.
+        $this->travelTo(now('Asia/Manila')->setDate(2026, 12, 25)->setTime(9, 0));
+        $this->getJson('/api/v1/grades/new')->assertExactJson(['midterm' => 0, 'final' => 0, 'visible' => 0, 'to_evaluate' => 0, 'evaluation_open' => false]);
+
+        DB::table('school_years')->update(['is_current' => false]);
+        $this->getJson('/api/v1/grades/new')->assertOk()->assertJsonPath('midterm', 0);
+        $this->as($this->ana)->getJson('/api/v1/grades/new')->assertForbidden();
+    }
+
     public function test_the_open_evaluation_lists_the_students_instructors(): void
     {
         $response = $this->as($this->juan)->getJson('/api/v1/evaluation')->assertOk()
@@ -403,6 +429,9 @@ class GradesTest extends TestCase
             $table->id();
             $table->foreignId('year_section_subjects_id');
             $table->boolean('is_deployed')->default(false);
+            foreach (['deployed_at', 'midterm_deployed_at', 'final_deployed_at'] as $column) {
+                $table->dateTime($column)->nullable();
+            }
             $table->string('midterm_status')->default('draft');
             $table->string('final_status')->default('draft');
         });

@@ -328,11 +328,13 @@ class StudentDashboardTest extends TestCase
         [$notEvaluated] = $this->takeClass('IT102');
         [$old] = $this->takeClass('IT103');
         [$draft] = $this->takeClass('IT104');
+        [$noTeacher] = $this->takeClass('NOTEACHER', ['faculty_id' => null]);
 
         DB::table('grade_submissions')->insert([
             ['year_section_subjects_id' => $evaluated, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'deployed', 'midterm_deployed_at' => '2026-12-05 09:00:00', 'final_status' => 'verified', 'final_deployed_at' => null],
             ['year_section_subjects_id' => $notEvaluated, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'deployed', 'midterm_deployed_at' => '2026-12-07 09:00:00', 'final_status' => 'draft', 'final_deployed_at' => null],
-            ['year_section_subjects_id' => $old, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'deployed', 'midterm_deployed_at' => '2026-10-01 09:00:00', 'final_status' => 'draft', 'final_deployed_at' => null],
+            ['year_section_subjects_id' => $old, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'deployed', 'midterm_deployed_at' => '2026-11-20 09:00:00', 'final_status' => 'draft', 'final_deployed_at' => null],
+            ['year_section_subjects_id' => $noTeacher, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'deployed', 'midterm_deployed_at' => '2026-12-07 09:00:00', 'final_status' => 'draft', 'final_deployed_at' => null],
             ['year_section_subjects_id' => $draft, 'is_deployed' => false, 'deployed_at' => null, 'midterm_status' => 'submitted', 'midterm_deployed_at' => null, 'final_status' => 'draft', 'final_deployed_at' => null],
         ]);
         DB::table('student_answers')->insert(['student_id' => self::STUDENT, 'student_subject_id' => $evaluatedStudent]);

@@ -17,7 +17,6 @@ import { formatFullName, cn } from '@/Lib/Utils'
 import Section from '@/Pages/InstructorDashboard/Partials/Section'
 import StatusBadge from '@/Pages/InstructorClasses/ClassComponents/Classwork/Shared/StatusBadge'
 import {
-    PERIOD_LABEL,
     daysBetween,
     formatClock,
     formatDay,
@@ -28,6 +27,7 @@ import {
     schoolHour,
 } from '@/Pages/InstructorDashboard/dashboardUtils'
 import StudentTodo from './Partials/StudentTodo'
+import { newGradesRow } from './newGrades'
 import SeasonGreeting from '@/Components/Season/SeasonGreeting'
 import { CardSeasonCorner } from '@/Components/Season/SeasonArt'
 
@@ -255,36 +255,26 @@ function HeadsUp({ absences, evaluation, dropAfter, today, className }) {
     )
 }
 
-function GradesReleased({ grades, className }) {
-    if (grades.length === 0) return null
+// Only while there are newly released grades: one row, however many there are.
+function NewGrades({ grades, evaluationOpen }) {
+    const row = newGradesRow(grades, evaluationOpen)
+
+    if (!row) return null
 
     return (
-        <Section id="grades" title="Grades released" className={className}>
-            <ul className="divide-y">
-                {grades.map((grade) => (
-                    <li key={`${grade.class.key}-${grade.period}`}>
-                        <Link
-                            href={grade.visible ? route('enrollment-record') : route('student.evaluation')}
-                            className={cn(ROW_LINK, 'items-start')}
-                        >
-                            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                                <GraduationCap aria-hidden="true" className="size-4" />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium">{PERIOD_LABEL[grade.period]} grade · {grade.class.title}</p>
-                                <p className="text-xs text-muted-foreground">
-                                    {grade.visible
-                                        ? 'View it in your enrollment record.'
-                                        : 'Evaluate your instructor to see it.'}
-                                    {grade.released_at && <> · Released {formatMoment(grade.released_at)}</>}
-                                </p>
-                            </div>
-                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                        </Link>
-                    </li>
-                ))}
-            </ul>
-        </Section>
+        <Link
+            href={row.opens === 'evaluation' ? route('student.evaluation') : route('enrollment-record')}
+            className={cn(ROW_LINK, 'rounded-xl border bg-card text-card-foreground')}
+        >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                <GraduationCap aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{row.title}</p>
+                <p className="text-xs text-muted-foreground">{row.detail}</p>
+            </div>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        </Link>
     )
 }
 
@@ -402,7 +392,7 @@ export default function Dashboard({ dashboard }) {
                             <StudentTodo schoolYearId={schoolYear?.id} />
                         </div>
                         <div className="space-y-6">
-                            <GradesReleased grades={grades} />
+                            <NewGrades grades={grades} evaluationOpen={evaluation !== null} />
                             <Announcements announcements={announcements} />
                         </div>
                     </div>

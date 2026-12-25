@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * A student's home page for the current semester: today's classes, absences
- * in a row, unread announcements, released grades and the faculty
+ * in a row, unread announcements, newly released grades and the faculty
  * evaluation. Their unfinished classwork comes from StudentTodo, which the
  * page loads on its own.
  *
@@ -24,8 +24,8 @@ class StudentDashboard
     /** How many unread announcements are listed; the rest are counted. */
     public const ANNOUNCEMENTS_SHOWN = 5;
 
-    /** Released grades stay on the dashboard this long. */
-    public const GRADES_SHOWN_DAYS = 30;
+    /** Released grades count as new, and stay on the dashboard, this long. */
+    public const GRADES_SHOWN_DAYS = 14;
 
     private CarbonImmutable $now;
 
@@ -35,11 +35,7 @@ class StudentDashboard
     {
         $this->now = CarbonImmutable::instance($now ?? now())->setTimezone(config('app.timezone'));
 
-        $schoolYear = DB::table('school_years')
-            ->leftJoin('semesters', 'semesters.id', '=', 'school_years.semester_id')
-            ->where('school_years.is_current', 1)
-            ->select('school_years.id', 'school_years.start_year', 'school_years.end_year', 'school_years.semester_id', 'semesters.semester_name')
-            ->first();
+        $schoolYear = $this->schoolYear();
 
         $dashboard = [
             'first_name' => $this->firstName($studentId),
@@ -71,8 +67,7 @@ class StudentDashboard
         }
 
         $regular = $classes->where('kind', 'regular');
-        // Summer classes have no faculty evaluation.
-        $summer = (int) $schoolYear->semester_id === 3;
+        $summer = $this->isSummer($schoolYear);
 
         $dashboard['enrolled'] = true;
         $dashboard['today'] = $this->today($classes);
@@ -83,6 +78,45 @@ class StudentDashboard
         $dashboard['evaluation'] = $summer ? null : $this->evaluation($studentId, (int) $schoolYear->id, $regular);
 
         return $dashboard;
+    }
+
+    /**
+     * Only the newly released grades, for the mobile app's Home.
+     *
+     * @return array{grades: array, evaluation_open: bool}
+     */
+    public function newGrades(int $studentId): array
+    {
+        $this->now = CarbonImmutable::now(config('app.timezone'));
+        $schoolYear = $this->schoolYear();
+
+        if (! $schoolYear) {
+            return ['grades' => [], 'evaluation_open' => false];
+        }
+
+        $summer = $this->isSummer($schoolYear);
+        $regular = $this->classes($studentId, (int) $schoolYear->id)->where('kind', 'regular');
+
+        return [
+            'grades' => $this->releasedGrades($studentId, $regular, $summer),
+            'evaluation_open' => ! $summer && $this->evaluation($studentId, (int) $schoolYear->id, $regular) !== null,
+        ];
+    }
+
+    /** The current semester. */
+    private function schoolYear(): ?object
+    {
+        return DB::table('school_years')
+            ->leftJoin('semesters', 'semesters.id', '=', 'school_years.semester_id')
+            ->where('school_years.is_current', 1)
+            ->select('school_years.id', 'school_years.start_year', 'school_years.end_year', 'school_years.semester_id', 'semesters.semester_name')
+            ->first();
+    }
+
+    /** Summer classes have no faculty evaluation. */
+    private function isSummer(object $schoolYear): bool
+    {
+        return (int) $schoolYear->semester_id === 3;
     }
 
     private function firstName(int $studentId): ?string
@@ -367,7 +401,7 @@ class StudentDashboard
     }
 
     /**
-     * Midterm and final grades released in the last few weeks, newest first.
+     * Midterm and final grades released in the last two weeks, newest first.
      * Each says whether the student can see it yet: their enrollment record
      * shows a grade only once they've evaluated the class's instructor.
      */
@@ -396,6 +430,12 @@ class StudentDashboard
 
         foreach ($submissions as $submission) {
             $class = $byId->get((int) $submission->year_section_subjects_id);
+            $visible = $summer || in_array($class['student_subject_id'], $evaluated, true);
+
+            // Nobody to evaluate, so the student can't see these at all.
+            if (! $visible && ! $class['has_teacher']) {
+                continue;
+            }
 
             foreach (['midterm', 'final'] as $period) {
                 // The enrollment record's rule: the old all-at-once deploy, or this period's.
@@ -416,7 +456,7 @@ class StudentDashboard
                     'class' => $this->ref($class),
                     'period' => $period,
                     'released_at' => $releasedAt?->toIso8601String(),
-                    'visible' => $summer || in_array($class['student_subject_id'], $evaluated, true),
+                    'visible' => $visible,
                 ];
             }
         }
