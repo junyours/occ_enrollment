@@ -11,6 +11,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover
 import StudentGrades from '../../components/StudentGrades';
 import { Dialog, DialogContent } from '@/Components/ui/dialog';
 
+// The server leaves these out for students of other departments.
+function Contact({ student, value }) {
+    return student.contacts_hidden ? <span className="text-muted-foreground">Hidden</span> : value;
+}
+
 export default function Index({ students, filters }) {
 
     const [search, setSearch] = useState(filters.search || '');
@@ -86,6 +91,9 @@ export default function Index({ students, filters }) {
                                 )}
                             </div>
                         </div>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Email and contact number are shown only for students of your department.
+                        </p>
                     </form>
                     {/* Mobile Card View */}
                     <div className="block sm:hidden space-y-3">
@@ -103,11 +111,11 @@ export default function Index({ students, filters }) {
                                         </div>
                                         <div className="flex justify-between items-start">
                                             <div className="font-medium text-sm text-gray-500">Email</div>
-                                            <div className="text-sm text-right break-all">{student.email_address}</div>
+                                            <div className="text-sm text-right break-all"><Contact student={student} value={student.email_address} /></div>
                                         </div>
                                         <div className="flex justify-between items-start">
                                             <div className="font-medium text-sm text-gray-500">Contact</div>
-                                            <div className="text-sm">{student.contact_number}</div>
+                                            <div className="text-sm"><Contact student={student} value={student.contact_number} /></div>
                                         </div>
                                     </div>
                                 </Card>
@@ -141,8 +149,8 @@ export default function Index({ students, filters }) {
                                             <TableCell className="font-medium w-72">
                                                 {formatFullName(student)}
                                             </TableCell>
-                                            <TableCell>{student.email_address}</TableCell>
-                                            <TableCell className='w-32'>{student.contact_number}</TableCell>
+                                            <TableCell><Contact student={student} value={student.email_address} /></TableCell>
+                                            <TableCell className='w-32'><Contact student={student} value={student.contact_number} /></TableCell>
                                             <TableCell className='w-20'>
                                                 <Popover>
                                                     <PopoverTrigger asChild>

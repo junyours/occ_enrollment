@@ -3,7 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { formatFullName } from '@/Lib/Utils';
 import { Badge } from '@/Components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
@@ -24,21 +24,7 @@ const FacultyList = ({ faculties, filters }) => {
     const canEdit = (faculty) => userRole === 'registrar'
         || (userRole === 'program_head' && (faculty.id === user.id || ['faculty', 'evaluator'].includes(faculty.user_role)));
 
-    const [faculty, setFaculty] = useState([]);
     const [open, setOpen] = useState(false);
-
-    const getFacultyList = async () => {
-        let url
-        if (userRole == 'registrar') {
-            url = 'get.faculty.list'
-        } else {
-            url = 'get.faculty.list.department'
-        }
-    };
-
-    useEffect(() => {
-        getFacultyList();
-    }, []);
 
     const activeOnChange = (id, value) => {
         router.patch('/set-faculty-active-status', {
@@ -93,11 +79,10 @@ const FacultyList = ({ faculties, filters }) => {
         await axios.post(`/api/faculty-info/${id}`)
             .then(response => {
                 setFacultyEdit(response.data);
-            })
-            .finally(() => {
                 setEditMode(true)
                 setOpen(true);
-            });
+            })
+            .catch(error => toast.error(error.response?.data?.errors?.id?.[0] ?? 'The details did not load. Please try again.'));
     };
 
     return (

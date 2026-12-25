@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\UserInformation;
 use App\Models\UserParents;
 use App\Models\UserPresentAddress;
+use App\Services\OwnDepartment;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -153,8 +154,32 @@ class UserController extends Controller
         }
     }
 
-    public function viewStudent(Request $request)
+    /**
+     * A program head edits, and so sees the details of, their own instructors and evaluators, and
+     * themselves. The registrar edits everyone.
+     */
+    private function ensureCanEditFaculty($id): void
     {
+        if (Auth::user()->user_role !== 'program_head') {
+            return;
+        }
+
+        $person = $this->personInOwnDepartment($id);
+
+        if (!$person->is(Auth::user())) {
+            $this->ensureInstructorOrEvaluator($person);
+        }
+    }
+
+    /**
+     * Program heads find every student here, but see the email and contact number of their own
+     * department's only.
+     */
+    public function viewStudent(Request $request, OwnDepartment $ownDepartment)
+    {
+        $user = Auth::user();
+        $ownContactsOnly = $user->user_role === 'program_head';
+
         $students = User::select(
             'users.id',
             'user_id_no',
@@ -163,12 +188,18 @@ class UserController extends Controller
             'user_information.first_name',
             'user_information.middle_name',
             'user_information.last_name',
-        )->when($request->search, function ($query, $search) {
-            $query->where(function ($q) use ($search) {
+        )->when($request->search, function ($query, $search) use ($ownContactsOnly, $ownDepartment) {
+            $query->where(function ($q) use ($search, $ownContactsOnly, $ownDepartment) {
                 $q->where('first_name', 'like', '%' . $search . '%')
                     ->orWhere('last_name', 'like', '%' . $search . '%')
-                    ->orWhere('email', 'like', '%' . $search . '%')
                     ->orWhere('user_id_no', 'like', '%' . $search . '%');
+
+                // Finding a student by an email that is hidden would still tell whose it is.
+                $ownContactsOnly
+                    ? $q->orWhereIn('users.id', $ownDepartment->studentIds(
+                        User::where('user_role', 'student')->where('email', 'like', '%' . $search . '%')->pluck('id')
+                    ))
+                    : $q->orWhere('email', 'like', '%' . $search . '%');
             });
         })
             ->leftJoin('user_information', 'user_information.user_id', '=', 'users.id')
@@ -177,7 +208,13 @@ class UserController extends Controller
             ->paginate(10) // paginate with 10 students per page
             ->withQueryString(); // preserve query params like ?page=
 
-        $user = auth::user();
+        if ($ownContactsOnly) {
+            $own = $ownDepartment->studentIds($students->pluck('id'));
+            $students->reject(fn ($student) => $own->contains($student->id))
+                ->each(fn ($student) => $student->forceFill([
+                    'email_address' => null, 'contact_number' => null, 'contacts_hidden' => true,
+                ]));
+        }
 
         return match ($user->user_role) {
             'registrar' =>  Inertia::render('UserManagement/StudentList', [
@@ -287,22 +324,26 @@ class UserController extends Controller
         ]);
     }
 
+    /**
+     * A student's name and ID number. The registrar, who edits students, also gets their
+     * personal details. Program heads and evaluators only need to see whose grades they opened
+     * in Student Grades, which finds the students of every department.
+     */
     public function studentInfo($id)
     {
-        $student = User::select(
+        $personalDetails = Auth::user()->user_role === 'registrar'
+            ? ['gender', 'birthday', 'contact_number', 'email_address', 'present_address', 'zip_code']
+            : [];
+
+        $student = User::select([
             'users.id',
             'user_id_no',
             'user_id',
             'first_name',
             'last_name',
             'middle_name',
-            'gender',
-            'birthday',
-            'contact_number',
-            'email_address',
-            'present_address',
-            'zip_code',
-        )
+            ...$personalDetails,
+        ])
             ->where('user_id_no', '=', $id)
             ->join('user_information', 'users.id', 'user_information.user_id')
             ->first();
@@ -310,9 +351,10 @@ class UserController extends Controller
         return response()->json($student, 200);
     }
 
+    /** Everything the Edit Faculty form shows, for those who may edit this person. */
     public function facultyInfo($id)
     {
-        $student = User::select(
+        $faculty = User::select(
             'users.id',
             'user_id_no',
             'user_id',
@@ -332,65 +374,9 @@ class UserController extends Controller
             ->join('faculty', 'users.id', 'faculty.faculty_id')
             ->first();
 
-        return response()->json($student, 200);
-    }
+        $this->ensureCanEditFaculty($faculty?->id);
 
-    public function getFacultyListDepartment()
-    {
-        $userId = Auth::user()->id;
-        $departmentId = Faculty::where('faculty_id', '=', $userId)->first()->department_id;
-
-        $data = Faculty::select(
-            'users.id',
-            'user_id_no',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'gender',
-            'birthday',
-            'contact_number',
-            'email_address',
-            'present_address',
-            'zip_code',
-            'email_address',
-            'faculty.active',
-            'user_role'
-        )
-            ->where('department_id', '=', $departmentId)
-            ->join('users', 'users.id', '=', 'faculty.faculty_id')
-            ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->orderBy('last_name', 'ASC')
-            ->get();
-
-        return response()->json($data);
-    }
-
-    public function getFacultyList()
-    {
-        $data = Faculty::select(
-            'users.id',
-            'user_id_no',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'gender',
-            'birthday',
-            'contact_number',
-            'email_address',
-            'present_address',
-            'zip_code',
-            'email_address',
-            'faculty.active',
-            'user_role',
-            'department_name_abbreviation'
-        )
-            ->join('users', 'users.id', '=', 'faculty.faculty_id')
-            ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->join('department', 'department.id', '=', 'faculty.department_id')
-            ->orderBy('last_name', 'ASC')
-            ->get();
-
-        return response()->json($data);
+        return response()->json($faculty, 200);
     }
 
     public function departmentFaculties($id)
@@ -686,16 +672,11 @@ class UserController extends Controller
         $isProgramHead = Auth::user()->user_role === 'program_head';
 
         // The email here is where Forgot Password sends its code, so whoever can change it can
-        // take over the account. A program head edits their own instructors and evaluators, and
-        // themselves. The registrar edits everyone.
+        // take over the account.
         if ($isProgramHead) {
             $request->validate(['id' => 'required|integer']);
-            $person = $this->personInOwnDepartment($request->id);
-
-            if (!$person->is(Auth::user())) {
-                $this->ensureInstructorOrEvaluator($person);
-            }
         }
+        $this->ensureCanEditFaculty($request->id);
 
         $facultyExist = UserInformation::where('first_name', '=', $request->first_name)
             ->where('last_name', '=', $request->last_name)

@@ -13,21 +13,21 @@ Route::middleware(['auth', 'maintenance', 'role:registrar'])->group(function () 
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,nstp_director'])->group(function () {
     Route::get('/student-list', [UserController::class, 'viewStudent'])->name('student-list');
+});
+
+// The same students for NSTP Serial Numbering, with everyone's email and contact number.
+Route::middleware(['auth', 'maintenance', 'role:registrar,nstp_director'])->group(function () {
     Route::post('/student-list', [UserController::class, 'getStudents'])->name('student-list');
 });
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator'])->group(function () {
     Route::get('/faculty-list', [UserController::class, 'viewFaculty'])->name('faculty-list');
 
-    Route::post('/api/get/faculty-list-department', [UserController::class, 'getFacultyListDepartment'])->name('get.faculty.list.department');
-    Route::post('/api/get/faculty-list', [UserController::class, 'getFacultyList'])->name('get.faculty.list');
-
     Route::post('/api/student-info/{id}', [UserController::class, 'studentInfo'])->name('student-info');
-    Route::post('/api/faculty-info/{id}', [UserController::class, 'facultyInfo'])->name('faculty-info');
-
 });
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar'])->group(function () {
+    Route::post('/api/faculty-info/{id}', [UserController::class, 'facultyInfo'])->name('faculty-info');
     Route::post('/faculty/add', [UserController::class, 'addFaculty'])->name('faculty.add');
     Route::post('/faculty/edit', [UserController::class, 'editFaculty'])->name('faculty.edit');
 });

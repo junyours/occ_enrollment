@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/** The program head's Faculty List: whose role, status and details they can change, and to what. */
+/** The program head's Faculty List: whose details they see, and whose role, status and details they can change, and to what. */
 class FacultyListPermissionsTest extends TestCase
 {
     private const CIT = 1;
@@ -93,6 +93,7 @@ class FacultyListPermissionsTest extends TestCase
         ]);
         DB::table('user_information')->insert([
             'user_id' => $user->id, 'first_name' => 'First'.$number, 'last_name' => 'Last'.$number, 'email_address' => $user->email,
+            'birthday' => '1980-01-02', 'contact_number' => '09170000001', 'present_address' => 'Private Street',
         ]);
         if ($department !== false) {
             DB::table('faculty')->insert(['faculty_id' => $user->id, 'department_id' => $department]);
@@ -114,6 +115,23 @@ class FacultyListPermissionsTest extends TestCase
             'email_address' => "edited{$person->id}@example.test", 'present_address' => 'Opol', 'zip_code' => '9016',
             'department_id' => self::CIT,
         ], $changes));
+    }
+
+    private function assertDetails(User $person): void
+    {
+        $this->postJson("/api/faculty-info/{$person->user_id_no}")->assertOk()->assertJson([
+            'id' => $person->id, 'email_address' => $person->email, 'birthday' => '1980-01-02',
+            'contact_number' => '09170000001', 'present_address' => 'Private Street',
+        ]);
+    }
+
+    private function assertNoDetails(User $person, string $reason): void
+    {
+        $response = $this->postJson("/api/faculty-info/{$person->user_id_no}")->assertJsonValidationErrors(['id' => $reason]);
+
+        foreach (['1980-01-02', '09170000001', 'Private Street', $person->email] as $detail) {
+            $this->assertStringNotContainsString($detail, $response->getContent());
+        }
     }
 
     /** Nothing about the account may change: above all the email, where Forgot Password sends its code. */
@@ -239,6 +257,55 @@ class FacultyListPermissionsTest extends TestCase
         $this->assertDatabaseMissing('faculty', ['active' => 0]);
     }
 
+    public function test_a_program_head_opens_the_details_of_the_people_they_edit(): void
+    {
+        $this->actingAs($this->head);
+
+        foreach ([$this->instructor, $this->user('evaluator', self::CIT), $this->head] as $person) {
+            $this->assertDetails($person);
+        }
+    }
+
+    public function test_a_program_head_cannot_open_the_details_of_anyone_else(): void
+    {
+        $this->actingAs($this->head);
+
+        foreach (['registrar', 'program_head', 'nstp_director', 'mis', 'super_admin'] as $role) {
+            $this->assertNoDetails($this->user($role, self::CIT), 'You can only change instructors and evaluators.');
+        }
+        foreach ([$this->user('faculty', self::CBA), $this->user('evaluator', self::CBA), $this->user('faculty', null), $this->user('student', false)] as $person) {
+            $this->assertNoDetails($person, 'This person is not in your department.');
+        }
+        $this->postJson('/api/faculty-info/NOBODY')->assertJsonValidationErrors('id');
+
+        // Without a department, not even their own instructors.
+        $this->actingAs($this->user('program_head', null));
+        $this->assertNoDetails($this->instructor, 'This person is not in your department.');
+    }
+
+    public function test_the_registrar_still_opens_everyones_details(): void
+    {
+        $this->actingAs($this->user('registrar', null));
+
+        foreach ([$this->instructor, $this->head, $this->user('faculty', self::CBA), $this->user('nstp_director', null)] as $person) {
+            $this->assertDetails($person);
+        }
+    }
+
+    public function test_nobody_else_can_open_an_instructors_details(): void
+    {
+        $this->postJson("/api/faculty-info/{$this->instructor->user_id_no}")->assertUnauthorized();
+
+        foreach (['student', 'faculty', 'evaluator', 'nstp_director', 'mis'] as $role) {
+            // CheckRole shows the "not allowed" page with a 404 status.
+            $this->actingAs($this->user($role, self::CIT));
+            $this->assertStringNotContainsString(
+                'Private Street',
+                $this->postJson("/api/faculty-info/{$this->instructor->user_id_no}")->assertNotFound()->getContent(),
+            );
+        }
+    }
+
     public function test_a_program_head_edits_their_instructors_evaluators_and_themselves(): void
     {
         $this->actingAs($this->head);
@@ -319,6 +386,9 @@ class FacultyListPermissionsTest extends TestCase
 
         $this->patchJson('/api/set-faculty-role', ['id' => $this->head->id, 'role' => 'registrar'])->assertNotFound();
         $this->patchJson('/api/set-faculty-active-status', ['id' => $this->instructor->id, 'active' => 0])->assertNotFound();
+        // These two listed everyone's birthday, address and contact number.
+        $this->postJson('/api/get/faculty-list')->assertNotFound();
+        $this->postJson('/api/get/faculty-list-department')->assertNotFound();
 
         $this->assertSame('program_head', $this->head->fresh()->user_role);
         $this->assertDatabaseMissing('faculty', ['active' => 0]);
