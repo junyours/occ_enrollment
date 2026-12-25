@@ -20,6 +20,7 @@ use App\Services\FinalRating;
 use App\Services\GradeReleaseNotices;
 use App\Services\GradeReview;
 use App\Services\GradeUploadGate;
+use App\Services\OwnDepartment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -35,18 +36,17 @@ class GradeController extends Controller
 
         if ($user->user_role === 'nstp_director') {
             return Inertia::render('Grades/Nstp/SubmittedGrades');
-        } else {
-            $departmentId = Faculty::where('faculty_id', '=', $user->id)->first()->department_id;
         }
 
-        return Inertia::render('Grades/SubmittedGrades', [
-            'departmentId' => $departmentId,
-        ]);
+        return Inertia::render('Grades/SubmittedGrades');
     }
 
     public function getFacultyListSubmittedGrades(Request $request)
     {
-        $instructors = Faculty::where('faculty.department_id', '=', $request->departmentId)
+        // The program head's own department, whichever one the page asks for.
+        $departmentIds = Faculty::where('faculty_id', Auth::id())->whereNotNull('department_id')->pluck('department_id');
+
+        $instructors = Faculty::whereIn('faculty.department_id', $departmentIds)
             ->select(
                 'faculty.faculty_id',
                 'users.user_id_no',
@@ -188,7 +188,7 @@ class GradeController extends Controller
         return response()->json($subjects);
     }
 
-    public function viewFacultySubjects($schoolYear, $semester, $facultyId, Request $request)
+    public function viewFacultySubjects($schoolYear, $semester, $facultyId, Request $request, OwnDepartment $ownDepartment)
     {
         $years = explode('-', $schoolYear);
 
@@ -260,14 +260,19 @@ class GradeController extends Controller
             ]);
         }
 
+        $ownDepartment->guardGradesOfInstructor($faculty->id);
+
         return Inertia::render('Grades/FacultySubjects', [
             'schoolYear' => $schoolYear,
             'faculty' => $faculty,
         ]);
     }
 
-    public function getFacultySubjects(Request $request)
+    public function getFacultySubjects(Request $request, OwnDepartment $ownDepartment)
     {
+        $facultyId = $request->integer('facultyId');
+        $ownDepartment->guardGradesOfInstructor($facultyId);
+
         $subjects = YearSectionSubjects::select(
             'class_code',
             'year_section_subjects.id',
@@ -293,7 +298,7 @@ class GradeController extends Controller
                 "SHA2(year_section_subjects.id, 256) as hashed_year_section_subject_id"
             )
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->where('faculty_id', '=', $request->facultyId)
+            ->where('faculty_id', '=', $facultyId)
             ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
             ->join('course', 'course.id', '=', 'year_section.course_id')
             ->join('grade_submissions', 'year_section_subjects.id', '=', 'grade_submissions.year_section_subjects_id')
@@ -303,7 +308,7 @@ class GradeController extends Controller
         return response()->json($subjects, 200);
     }
 
-    public function viewSubjectStudents($schoolYear, $semester, $facultyId, $sectionSubjectId, Request $request)
+    public function viewSubjectStudents($schoolYear, $semester, $facultyId, $sectionSubjectId, Request $request, OwnDepartment $ownDepartment)
     {
         $years = explode('-', $schoolYear);
 
@@ -375,6 +380,8 @@ class GradeController extends Controller
             ]);
         }
 
+        $ownDepartment->guardGradesOfInstructor($faculty->user_id);
+
         $subject = YearSectionSubjects::select('course_name_abbreviation', 'section', 'year_level_id', 'year_section_subjects.id', 'descriptive_title', 'submitted_at', 'verified_at', 'is_submitted', 'is_verified', 'is_rejected', 'is_deployed', 'deployed_at')
             ->whereRaw("SHA2(year_section_subjects.id, 256) = ?", [$sectionSubjectId])
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
@@ -383,6 +390,7 @@ class GradeController extends Controller
             ->join('grade_submissions', 'year_section_subjects.id', '=', 'grade_submissions.year_section_subjects_id')
             ->first();
 
+        $ownDepartment->guardGradesOfClass($subject?->id);
 
         return Inertia::render('Grades/SubjectStudentLIst', [
             'faculty' => $faculty,
@@ -547,8 +555,11 @@ class GradeController extends Controller
         );
     }
     
-    public function viewFacultySubjectStudents(Request $request)
+    public function viewFacultySubjectStudents(Request $request, OwnDepartment $ownDepartment)
     {
+        $classId = $request->integer('yearSectionSubjectsId');
+        $ownDepartment->guardGradesOfClass($classId);
+
         $students = StudentSubject::select(
             'users.id',
             'user_id_no',
@@ -558,7 +569,7 @@ class GradeController extends Controller
             'midterm_grade',
             'final_grade',
         )
-            ->where('year_section_subjects_id', '=', $request->yearSectionSubjectsId)
+            ->where('year_section_subjects_id', '=', $classId)
             ->join('enrolled_students', 'enrolled_students.id', '=', 'student_subjects.enrolled_students_id')
             ->join('users', 'users.id', '=', 'enrolled_students.student_id')
             ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
@@ -571,6 +582,9 @@ class GradeController extends Controller
     /** Takes a review step for a class. Null when it's done, otherwise back to the page with why it wasn't. */
     private function reviewGrades(string $step, $classId, string $period, array $details)
     {
+        $classId = (int) $classId;
+        app(OwnDepartment::class)->guardGradesOfClass($classId);
+
         $refusal = app(GradeReview::class)->take($step, GradeSubmission::where('year_section_subjects_id', $classId), $period, $details);
 
         return $refusal === null ? null : back()->withErrors(['grades' => $refusal]);

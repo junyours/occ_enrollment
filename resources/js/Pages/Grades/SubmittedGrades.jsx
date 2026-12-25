@@ -19,14 +19,13 @@ import { AlertCircle, BookOpen, Loader2 } from 'lucide-react';
 import { formatName } from '@/Lib/InfoUtils';
 import { Input } from '@/Components/ui/input';
 
-export default function SubmittedGrades({ departmentId }) {
+export default function SubmittedGrades() {
     const { selectedSchoolYearEntry } = useSchoolYearStore();
     const [search, setSearch] = useState('');
 
     const getFacultiesSubmittedGrades = async () => {
         const response = await axios.post(route('faculty-list.submitted-grades'), {
             schoolYearId: selectedSchoolYearEntry.id,
-            departmentId: departmentId
         });
         return response.data;
     };

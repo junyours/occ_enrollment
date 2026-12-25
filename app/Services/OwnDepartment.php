@@ -9,10 +9,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Keeps program heads to the schedules of their own department, and program
- * heads and evaluators to its students. Their menus only list their own
- * programs, but the addresses behind them take any program, section, class or
- * enrollment.
+ * Keeps program heads to the schedules and grades of their own department, and
+ * program heads and evaluators to its students. Their menus only list their own
+ * programs and instructors, but the addresses behind them take any program,
+ * section, class, instructor or enrollment.
  *
  * The other roles that share these pages are not limited here.
  */
@@ -56,6 +56,28 @@ class OwnDepartment
         $this->guardStudentsOfSection(
             DB::table('enrolled_students')->where('id', $enrolledStudentId)->value('year_section_id')
         );
+    }
+
+    /**
+     * Stops a program head from the grades of another department's instructors. The
+     * instructor's department decides, not the program the class is for: that's how
+     * Submitted Grades lists them.
+     */
+    public function guardGradesOfInstructor(?int $instructorId): void
+    {
+        $this->guard(
+            ['program_head'],
+            Faculty::where('faculty_id', $instructorId)->value('department_id'),
+            'open and review the grades'
+        );
+    }
+
+    /** The same, by class. One that no longer exists is left to the action itself. */
+    public function guardGradesOfClass(?int $classId): void
+    {
+        if ($class = DB::table('year_section_subjects')->where('id', $classId)->first(['faculty_id'])) {
+            $this->guardGradesOfInstructor($class->faculty_id);
+        }
     }
 
     /**
