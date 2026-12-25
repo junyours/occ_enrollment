@@ -9,7 +9,7 @@ import { Button } from '@/Components/ui/button';
 import { useSection } from './useSection';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { convertToAMPM, formatFullName } from '@/Lib/Utils';
+import { classLength, convertToAMPM, formatFullName } from '@/Lib/Utils';
 import Scheduling from './Scheduling';
 import RoomSchedules from './RoomSchedules';
 import InstructorSchedules from './InstructorSchedules';
@@ -53,6 +53,7 @@ export default function Index({ component }) {
     const setEditingSection = useSection(state => state.setEditingSection);
     const selectedSection = useSection(state => state.selectedSection);
     const setSelectedSectionField = useSection(state => state.setSelectedSectionField);
+    const setClassHour = useSection(state => state.setClassHour);
     const rooms = useSection(state => state.rooms);
     const setRooms = useSection(state => state.setRooms);
     const instructors = useSection(state => state.instructors);
@@ -175,6 +176,7 @@ export default function Index({ component }) {
         setSelectedSectionField('start_time', sectionData.start_time);
         setSelectedSectionField('end_time', sectionData.end_time);
         setSelectedSectionField('section', sectionData.section);
+        setClassHour(classLength(start_time, end_time));
     }
 
     const getRooms = async () => {

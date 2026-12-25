@@ -18,7 +18,6 @@ const initialState = {
     selectedSubject: { ...initialSelectedSubject },
 
     dayType: 'single',
-    meridiem: 'AM',
     classHour: '3',
 
     mainScheduleConflictList: [],
@@ -58,7 +57,6 @@ const useScheduleStore = create((set) => ({
         set({ selectedSubject: { ...initialSelectedSubject } }),
 
     setDayType: (dayType) => set({ dayType }),
-    setMeridiem: (meridiem) => set({ meridiem }),
     setClassHour: (classHour) => set({ classHour }),
 
     setMainScheduleConflictList: (conflicts) =>

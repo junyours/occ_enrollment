@@ -41,6 +41,20 @@ export function convert24HourTimeToMinutes(time) {
     return totalMinutes;
 }
 
+// how long a class is, as a value of the length picker (13:30 to 15:00 is "1.5"), or the fallback while the time is TBA
+export function classLength(startTime, endTime, fallback = '3') {
+    if (![startTime, endTime].every(time => time?.includes(':'))) return fallback;
+
+    return String((convert24HourTimeToMinutes(endTime) - convert24HourTimeToMinutes(startTime)) / 60);
+}
+
+// when a class ends (07:30 with a length of "1.5" is 09:00)
+export function classEndTime(startTime, length) {
+    const minutes = convert24HourTimeToMinutes(startTime) + Math.round(Number(length) * 60);
+
+    return convertMinutesTo24HourTime(minutes % (24 * 60));
+}
+
 // convert am pm to 24 hours
 export function convertAMPMTo24Hour(time) {
     let [timePart, modifier] = time.split(' ');

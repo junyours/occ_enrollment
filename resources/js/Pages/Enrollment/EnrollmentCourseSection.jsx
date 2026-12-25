@@ -19,7 +19,6 @@ import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
 import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
-import ScheduleLockNotice from "@/Components/ScheduleLockNotice";
 import { Lock } from "lucide-react";
 
 export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, forSchoolYear = false, semester, schoolYear }) {
@@ -184,8 +183,6 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 <HistoryButtons button='forward' />
                 <PageTitle className="w-full" align="center"> {course.course_name} {course.major && ` MAJOR IN ${course.major}`}</PageTitle>
             </div>
-
-            {sectionsLocked && <ScheduleLockNotice locked={sections.locked_parts} />}
 
             {isLoading ? (
                 <SectionsDashboardSkeleton />

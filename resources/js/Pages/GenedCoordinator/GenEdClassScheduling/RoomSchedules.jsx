@@ -17,44 +17,30 @@ function RoomSchedules({ roomId, roomName }) {
     const [mainRooms, setMainRooms] = useState([]);
     const [secondRooms, setSecondRooms] = useState([]);
 
-    const getRoomsSchedules = async () => {
-        await axios.post(route('gened-coordinator.roomSchedules'), { roomID: roomId, schoolYearID: selectedSchoolYearEntry.id })
+    useEffect(() => {
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
+        axios.post(route('gened-coordinator.roomSchedules'), { roomID: roomId, schoolYearID: selectedSchoolYearEntry.id })
             .then(response => {
+                if (!chosen) return;
                 setMainRooms(response.data.main);
                 setSecondRooms(response.data.second);
-
-                detectConflict(response.data.main, response.data.second)
             })
-    }
 
-    const detectConflict = (main, second) => {
-        if (selectedSubject.day == 'TBA' || selectedSubject.start_time == 'TBA') return setRoomConflict(false)
-
-        const mainConflict = collectMainSchedConflicts(main);
-        const secondConflict = collectSecondSchedConflicts(second);
-        setRoomConflict(mainConflict || secondConflict);
-
-    };
-
-    const collectMainSchedConflicts = (mainRooms) => {
-        return mainRooms.some((main) =>
-            detectTwoScheduleConflict(selectedSubject, main) && selectedSubject.id != main.id
-        );
-    };
-
-    const collectSecondSchedConflicts = (secondRooms) => {
-        return secondRooms.some((second) =>
-            detectTwoScheduleConflict(selectedSubject, second) && selectedSubject.id != second.id
-        );
-    };
-
-    useEffect(() => {
-        getRoomsSchedules();
+        return () => {
+            chosen = false;
+        }
     }, [roomId])
 
+    const hasConflict = [...mainRooms, ...secondRooms].some(room =>
+        detectTwoScheduleConflict(selectedSubject, room) && selectedSubject.id != room.id
+    );
+
     useEffect(() => {
-        detectConflict(mainRooms, secondRooms)
-    }, [selectedSubject.day, selectedSubject.start_time, selectedSubject.end_time])
+        setRoomConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setRoomConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

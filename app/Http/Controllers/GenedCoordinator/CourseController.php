@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YearLevel;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
+use App\Services\ScheduleConflicts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -253,7 +254,7 @@ class CourseController extends Controller
         return response()->json($instructor, 200);
     }
 
-    public function updateClass(Request $request)
+    public function updateClass(Request $request, ScheduleConflicts $conflicts)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -264,7 +265,7 @@ class CourseController extends Controller
         }
 
         // Update the record
-        $class->update([
+        $conflicts->save($class, [
             'day' => $request->day,
             'start_time' => $request->start_time,
             'end_time' => $request->end_time,

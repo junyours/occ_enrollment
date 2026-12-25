@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogAuthenticatedUserActivity;
 use App\Models\User;
+use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,9 @@ class ScheduleLocksTest extends TestCase
             DatabaseBasedMaintenance::class, EnsurePasswordChanged::class,
             HandleInertiaRequests::class, LogAuthenticatedUserActivity::class,
         ]);
+
+        // The classes here all meet at one time in one room; clashes have a test of their own.
+        $this->partialMock(ScheduleConflicts::class, fn ($mock) => $mock->shouldReceive('clashOf')->andReturnNull());
 
         $this->createTables();
         // The real migration, so the test also covers its table.

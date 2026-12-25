@@ -20,58 +20,35 @@ function RoomSchedules({ roomId, roomName }) {
 
     const setLoadingRoomSchedules = useSection(state => state.setLoadingRoomSchedules);
 
-    const getRoomsSchedules = async () => {
-        setLoadingRoomSchedules(true);
-        await axios.post(route('nstp-director.roomSchedules'), { roomID: roomId, schoolYearID: selectedSchoolYearEntry.id })
+    useEffect(() => {
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
+        setLoadingRoomSchedules(true)
+        axios.post(route('nstp-director.roomSchedules'), { roomID: roomId, schoolYearID: selectedSchoolYearEntry.id })
             .then(response => {
+                if (!chosen) return;
                 setMainRooms(response.data.main);
                 setSecondRooms(response.data.second);
                 setNstpRooms(response.data.nstp);
-
-                detectConflict(response.data.main, response.data.second, response.data.nstp)
             })
             .finally(() => {
-                setLoadingRoomSchedules(false);
+                if (chosen) setLoadingRoomSchedules(false)
             })
-    }
 
-    const detectConflict = (main, second, nstp) => {
-        if (selectedSection.day == 'TBA' || selectedSection.start_time == 'TBA') return setRoomConflict(false)
-
-        const mainConflict = collectMainSchedConflicts(main);
-        const secondConflict = collectSecondSchedConflicts(second);
-        const nstpConflict = collectNstpSchedConflicts(nstp);
-        setRoomConflict(mainConflict || secondConflict || nstpConflict);
-
-    };
-
-    const collectMainSchedConflicts = (mainRooms) => {
-        return mainRooms.some((main) =>
-            detectTwoScheduleConflict(selectedSection, main)
-        );
-    };
-
-    const collectSecondSchedConflicts = (secondRooms) => {
-        return secondRooms.some((second) =>
-            detectTwoScheduleConflict(selectedSection, second)
-        );
-    };
-
-    const collectNstpSchedConflicts = (nstpRooms) => {
-        return nstpRooms.some((nstp) => {
-            if (nstp.id === selectedSection.id) return false;
-
-            return detectTwoScheduleConflict(selectedSection, nstp);
-        });
-    };
-
-    useEffect(() => {
-        getRoomsSchedules();
+        return () => {
+            chosen = false;
+            setLoadingRoomSchedules(false)
+        }
     }, [roomId])
 
+    const hasConflict = [...mainRooms, ...secondRooms, ...nstpRooms.filter(room => room.id !== selectedSection.id)]
+        .some(room => detectTwoScheduleConflict(selectedSection, room));
+
     useEffect(() => {
-        detectConflict(mainRooms, secondRooms, nstpRooms)
-    }, [selectedSection.day, selectedSection.start_time, selectedSection.end_time])
+        setRoomConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setRoomConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

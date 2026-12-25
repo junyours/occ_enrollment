@@ -1,6 +1,6 @@
 import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
-import { convertToAMPM, formatFullName, identifyDayType } from '@/Lib/Utils';
+import { classLength, convertToAMPM, formatFullName, identifyDayType } from '@/Lib/Utils';
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import { Pencil } from 'lucide-react';
 import React from 'react'
@@ -56,9 +56,13 @@ function ClassList({ classes, scheduleType, editing }) {
             faculty_id: subject.faculty_id,
         }
         setSelectedSubject(structuredSubject)
+        setClassHour(classLength(subject.start_time, subject.end_time))
+        // Another class may still be open with its own conflicts.
+        setMainScheduleConflictList([])
+        setSecondScheduleConflictList([])
     }
 
-    const setDayType = useClassScheduleStore.getState().setDayType
+    const { setDayType, setClassHour, setMainScheduleConflictList, setSecondScheduleConflictList } = useClassScheduleStore.getState()
 
 
     const identifyAndChangeDayType = (day) => {

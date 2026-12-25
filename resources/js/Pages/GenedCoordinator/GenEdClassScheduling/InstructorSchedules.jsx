@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table'
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities'
 import { convertToAMPM } from '@/Lib/Utils'
+import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 import useScheduleStore from './useClassScheduleStore'
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore'
@@ -15,54 +16,29 @@ function InstructorSchedules({ instructorId, instructorName }) {
 
     const [facultySchedules, setFacultySchedules] = useState([])
 
-    const getInstructorSchedules = async () => {
-        await axios.post(route('gened-coordinator.instructorSchedules'), { instructorId: instructorId, schoolYearID: selectedSchoolYearEntry.id })
-            .then(response => {
-                setFacultySchedules(response.data);
-                detectConflict(response.data)
-            })
-    }
-
-    const detectConflict = (selectedSubject) => {
-        const conflict = collectSchedConflicts(selectedSubject)
-
-        setInstructorConflict(!!conflict);
-    }
-
-    const collectSchedConflicts = (facList) => {
-        if (selectedSubject.day == 'TBA' || selectedSubject.start_time == 'TBA') return setInstructorConflict(false)
-
-        let hasConflict = false;
-
-        facList.forEach((fac) => {
-            // Check primary schedule conflict
-            if (detectTwoScheduleConflict(fac, selectedSubject) && selectedSubject.id !== fac.id) {
-                hasConflict = true;
-                return; // No need to check further if conflict found
-            }
-
-            // Check secondary schedule conflict
-            if (
-                fac.secondary_schedule &&
-                fac.secondary_schedule.id !== selectedSubject.id &&
-                detectTwoScheduleConflict(selectedSubject, fac.secondary_schedule)
-            ) {
-                hasConflict = true;
-                return;
-            }
-        });
-
-        return hasConflict;
-    };
-
-
     useEffect(() => {
-        getInstructorSchedules();
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
+        axios.post(route('gened-coordinator.instructorSchedules'), { instructorId: instructorId, schoolYearID: selectedSchoolYearEntry.id })
+            .then(response => {
+                if (!chosen) return;
+                setFacultySchedules(response.data);
+            })
+
+        return () => {
+            chosen = false;
+        }
     }, [instructorId])
 
+    const hasConflict = facultySchedules
+        .flatMap(faculty => [faculty, faculty.secondary_schedule])
+        .some(schedule => schedule && detectTwoScheduleConflict(selectedSubject, schedule) && selectedSubject.id != schedule.id);
+
     useEffect(() => {
-        detectConflict(facultySchedules);
-    }, [selectedSubject.day, selectedSubject.start_time, selectedSubject.end_time])
+        setInstructorConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setInstructorConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

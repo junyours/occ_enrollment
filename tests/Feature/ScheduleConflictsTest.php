@@ -1,0 +1,297 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\DatabaseBasedMaintenance;
+use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LogAuthenticatedUserActivity;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+class ScheduleConflictsTest extends TestCase
+{
+    private const SCHOOL_YEAR = 1;
+    private const PAST_SCHOOL_YEAR = 2;
+
+    // Rooms 1 and 2, instructors 50 and 51.
+    private const FREE = ['day' => 'Monday', 'start_time' => '07:30', 'end_time' => '10:30', 'room_id' => null, 'faculty_id' => null];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Build only isolated in-memory tables; never run production migrations.
+        config([
+            'app.key' => str_repeat('a', 32),
+            'database.default' => 'sqlite',
+            'database.connections.sqlite' => [
+                'driver' => 'sqlite', 'url' => null, 'database' => ':memory:',
+                'prefix' => '', 'foreign_key_constraints' => true,
+            ],
+            'session.driver' => 'array', 'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->withoutMiddleware([
+            DatabaseBasedMaintenance::class, EnsurePasswordChanged::class,
+            HandleInertiaRequests::class, LogAuthenticatedUserActivity::class,
+        ]);
+
+        $this->createTables();
+        $this->actingAs($this->person('program_head'));
+    }
+
+    public function test_a_taken_room_instructor_or_section_is_refused_and_named(): void
+    {
+        $taken = $this->schedule('B', ['room_id' => 1, 'faculty_id' => 50, 'day' => 'Wednesday', 'start_time' => '12:08', 'end_time' => '13:38']);
+        $class = $this->schedule('A');
+        $wednesday = ['day' => 'Wednesday', 'start_time' => '13:00', 'end_time' => '14:30'];
+        $what = 'Subject 1 (BSIT-1B) on Wednesday, 12:08 PM to 1:38 PM. Nothing was saved.';
+
+        $this->refused($this->save($class, [...$wednesday, 'room_id' => 1]), "The room is already used by {$what}");
+        $this->refused($this->save($class, [...$wednesday, 'faculty_id' => 50]), "The instructor already teaches {$what}");
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::FREE]);
+
+        // Another class of the same section, in another room with another instructor.
+        $sameSection = $this->schedule('B', ['room_id' => 2, 'faculty_id' => 51]);
+        $this->refused($this->save($sameSection, [...$wednesday, 'room_id' => 2, 'faculty_id' => 51]), "This section already has {$what}");
+
+        // Free once the other class has moved.
+        DB::table('year_section_subjects')->where('id', $taken)->update(['day' => 'Friday']);
+        $this->save($class, [...$wednesday, 'room_id' => 1, 'faculty_id' => 50])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...$wednesday, 'room_id' => 1, 'faculty_id' => 50]);
+    }
+
+    public function test_only_times_that_overlap_on_a_shared_day_clash(): void
+    {
+        $other = $this->schedule('B', ['room_id' => 1]);
+        $class = $this->schedule('A', ['room_id' => 1, 'day' => 'Sunday']);
+
+        foreach ([
+            // The other class, this class, and whether they clash.
+            [['Monday', '07:30', '10:30'], ['Monday', '10:30', '12:00'], false],
+            [['Monday', '07:30', '10:30'], ['Monday', '06:00', '07:30'], false],
+            [['Monday', '07:30', '10:30'], ['Monday', '10:00', '11:30'], true],
+            [['Monday', '07:30', '10:30'], ['Monday', '08:00', '09:00'], true],
+            [['Monday', '7:30', '10:30'], ['Monday', '10:00', '11:00'], true],
+            [['Monday', '7:30', '10:30'], ['Monday', '13:00', '14:00'], false],
+            [['Mon-Fri', '07:30', '08:30'], ['Wednesday', '08:00', '09:00'], true],
+            [['Mon-Fri', '07:30', '08:30'], ['Saturday', '08:00', '09:00'], false],
+            [['Mon,Wed,Fri', '07:30', '08:30'], ['Tue,Thu', '07:30', '08:30'], false],
+            [['Mon,Wed,Fri', '07:30', '08:30'], ['Tue,Fri', '07:30', '08:30'], true],
+            [['Mon,Wed,Fri', '07:30', '08:30'], ['Tue-Thu', '07:30', '08:30'], true],
+            [['TBA', 'TBA', 'TBA'], ['Monday', '07:30', '08:30'], false],
+            [['TBA', '07:30', '08:30'], ['Monday', '07:30', '08:30'], false],
+            [['Monday', 'TBA', 'TBA'], ['Monday', '07:30', '08:30'], false],
+            [['Monday', '07:30', '08:30'], ['TBA', 'TBA', 'TBA'], false],
+        ] as [$theirs, $mine, $clash]) {
+            $columns = ['day', 'start_time', 'end_time'];
+            DB::table('year_section_subjects')->where('id', $other)->update(array_combine($columns, $theirs));
+
+            $response = $this->save($class, [...array_combine($columns, $mine), 'room_id' => 1]);
+            $case = implode(' ', $theirs).' and '.implode(' ', $mine);
+            $this->assertSame($clash, session()->has('errors'), $case);
+            $response->assertStatus($clash ? 302 : 200);
+            $this->flushSession();
+        }
+    }
+
+    public function test_a_class_does_not_clash_with_itself_or_with_another_semester(): void
+    {
+        $this->schedule('B', ['room_id' => 1, 'faculty_id' => 50], self::PAST_SCHOOL_YEAR);
+        $class = $this->schedule('A', ['room_id' => 1, 'faculty_id' => 50]);
+
+        $this->save($class, ['room_id' => 1, 'faculty_id' => 50, 'start_time' => '08:00', 'end_time' => '11:00'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'start_time' => '08:00', 'end_time' => '11:00']);
+    }
+
+    public function test_classes_without_a_room_or_an_instructor_do_not_clash_over_them(): void
+    {
+        $this->schedule('B');
+        $class = $this->schedule('A', ['day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA']);
+
+        $this->save($class, [])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::FREE]);
+    }
+
+    public function test_second_schedules_are_checked_too(): void
+    {
+        $taken = $this->schedule('B', ['room_id' => 1, 'faculty_id' => 50]);
+        $this->secondSchedule($taken, ['room_id' => 2, 'day' => 'Friday']);
+        $class = $this->schedule('A', ['day' => 'Tuesday', 'faculty_id' => 50]);
+        // The first class and the first second schedule can have the same number: they are still two schedules.
+        $second = $this->secondSchedule($class, ['day' => 'Saturday']);
+        $friday = 'Subject 1 (BSIT-1B) on Friday, 7:30 AM to 10:30 AM. Nothing was saved.';
+        $monday = 'Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.';
+
+        // A class against a second schedule, by room and by instructor.
+        $this->refused($this->save($class, ['day' => 'Friday', 'room_id' => 2]), "The room is already used by {$friday}");
+        $this->refused($this->save($class, ['day' => 'Friday', 'faculty_id' => 50]), "The instructor already teaches {$friday}");
+        // A second schedule against a class and another second schedule. Its instructor is its class's.
+        $this->refused($this->saveSecond($second, ['day' => 'Monday']), "The instructor already teaches {$monday}");
+        $this->refused($this->saveSecond($second, ['day' => 'Friday', 'room_id' => 2]), "The room is already used by {$friday}");
+        // And against its own class.
+        $this->refused(
+            $this->saveSecond($second, ['day' => 'Tuesday']),
+            'This section already has Subject 2 (BSIT-1A) on Tuesday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, 'day' => 'Saturday', 'room_id' => null]);
+
+        $this->saveSecond($second, ['day' => 'Thursday', 'room_id' => 2])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, 'day' => 'Thursday', 'room_id' => 2]);
+    }
+
+    public function test_a_new_instructor_must_be_free_for_the_second_schedule_as_well(): void
+    {
+        $this->schedule('B', ['faculty_id' => 50, 'day' => 'Friday']);
+        $class = $this->schedule('A', ['day' => 'Tuesday']);
+        $second = $this->secondSchedule($class, ['day' => 'Friday']);
+
+        $this->refused(
+            $this->save($class, ['day' => 'Tuesday', 'faculty_id' => 50]),
+            'The instructor already teaches Subject 1 (BSIT-1B) on Friday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        $this->save($class, ['day' => 'Tuesday', 'faculty_id' => 51])->assertSessionHasNoErrors();
+
+        DB::table('subject_secondary_schedule')->where('id', $second)->update(['day' => 'Thursday']);
+        $this->save($class, ['day' => 'Tuesday', 'faculty_id' => 50])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_gened_coordinators_page_is_held_to_the_same(): void
+    {
+        $this->schedule('B', ['room_id' => 1]);
+        $class = $this->schedule('A', ['day' => 'Tuesday']);
+        $this->actingAs($this->person('gened_coordinator'));
+        $save = fn (array $changes) => $this->post(route('gened-coordinator.update.class'), ['id' => $class, ...self::FREE, ...$changes]);
+
+        $this->refused($save(['room_id' => 1]), 'The room is already used by Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.');
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Tuesday', 'room_id' => null]);
+        $save(['room_id' => 2])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday', 'room_id' => 2]);
+    }
+
+    private function refused(TestResponse $response, string $message): void
+    {
+        $response->assertSessionHasErrors(['schedule_conflict' => $message]);
+    }
+
+    /** Saves the edit form of a class: Monday morning without a room or instructor, with these changes. */
+    private function save(int $id, array $changes): TestResponse
+    {
+        return $this->post(route('enrollment.update.main.class'), ['id' => $id, ...self::FREE, ...$changes]);
+    }
+
+    private function saveSecond(int $id, array $changes): TestResponse
+    {
+        return $this->post(route('enrollment.update.second.class'), ['id' => $id, ...self::FREE, ...$changes]);
+    }
+
+    private function schedule(string $section, array $values = [], int $schoolYearId = self::SCHOOL_YEAR): int
+    {
+        $of = ['school_year_id' => $schoolYearId, 'course_id' => 1, 'section' => $section];
+        $sectionId = DB::table('year_section')->where($of)->value('id') ?? DB::table('year_section')->insertGetId($of);
+        $subject = DB::table('subjects')->insertGetId(['descriptive_title' => 'Subject '.(DB::table('subjects')->count() + 1)]);
+
+        return DB::table('year_section_subjects')->insertGetId([
+            'year_section_id' => $sectionId, 'subject_id' => $subject, 'class_code' => "BSIT-1{$section}",
+            ...self::FREE, ...$values,
+        ]);
+    }
+
+    private function secondSchedule(int $classId, array $values): int
+    {
+        return DB::table('subject_secondary_schedule')->insertGetId([
+            'year_section_subjects_id' => $classId, 'start_time' => '07:30', 'end_time' => '10:30', ...$values,
+        ]);
+    }
+
+    private function person(string $role): User
+    {
+        $person = User::forceCreate(['user_id_no' => uniqid($role), 'user_role' => $role, 'password' => 'not-a-real-password']);
+        DB::table('faculty')->insert(['faculty_id' => $person->id, 'department_id' => 1]);
+
+        return $person;
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('user_id_no')->unique();
+            $table->string('user_role');
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+        Schema::create('department', function (Blueprint $table) {
+            $table->id();
+        });
+        Schema::create('course', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('department_id')->constrained('department');
+        });
+        Schema::create('faculty', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('faculty_id')->constrained('users');
+            $table->foreignId('department_id')->constrained('department');
+        });
+        Schema::create('school_years', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('semester_id');
+            $table->date('start_date');
+            $table->date('end_date');
+            $table->timestamps();
+        });
+        Schema::create('year_section', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('school_year_id')->constrained('school_years');
+            $table->foreignId('course_id')->constrained('course');
+            $table->string('section');
+        });
+        Schema::create('subjects', function (Blueprint $table) {
+            $table->id();
+            $table->string('descriptive_title');
+        });
+        Schema::create('rooms', function (Blueprint $table) {
+            $table->id();
+        });
+        Schema::create('year_section_subjects', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_id')->constrained('year_section');
+            $table->foreignId('faculty_id')->nullable()->constrained('users');
+            $table->foreignId('room_id')->nullable()->constrained('rooms');
+            $table->foreignId('subject_id')->constrained('subjects');
+            $table->string('class_code');
+            $table->string('day');
+            $table->string('start_time');
+            $table->string('end_time');
+            $table->timestamps();
+        });
+        Schema::create('subject_secondary_schedule', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects');
+            $table->foreignId('room_id')->nullable()->constrained('rooms');
+            $table->string('day');
+            $table->string('start_time');
+            $table->string('end_time');
+            $table->timestamps();
+        });
+        (require database_path('migrations/2026_12_24_100000_create_schedule_locks_table.php'))->up();
+
+        foreach ([50, 51] as $id) {
+            DB::table('users')->insert(['id' => $id, 'user_id_no' => "teacher-{$id}", 'user_role' => 'faculty', 'password' => 'x']);
+        }
+        DB::table('department')->insert(['id' => 1]);
+        DB::table('course')->insert(['id' => 1, 'department_id' => 1]);
+        DB::table('rooms')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('school_years')->insert([
+            ['id' => self::SCHOOL_YEAR, 'semester_id' => 1, 'start_date' => now()->subDay()->toDateString(), 'end_date' => now()->addDay()->toDateString()],
+            ['id' => self::PAST_SCHOOL_YEAR, 'semester_id' => 2, 'start_date' => '2020-01-01', 'end_date' => '2020-01-31'],
+        ]);
+    }
+}

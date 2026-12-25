@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Comp
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
 import { Input } from '@/Components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/Components/ui/toggle-group';
-import { cn, formatFullName } from '@/Lib/Utils';
+import { classEndTime, cn, formatFullName } from '@/Lib/Utils';
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, } from "@/Components/ui/command"
 import { router } from '@inertiajs/react';
@@ -59,8 +59,7 @@ function Scheduling({ refetch }) {
     const clearErrors = useSection(state => state.clearErrors);
 
     const dayType = useSection(state => state.dayType);
-    const setMeridiem = useSection(state => state.setMeridiem);
-    const meridiem = useSection(state => state.meridiem);
+    const meridiem = parseInt(selectedSection.start_time) >= 12 ? 'PM' : 'AM';
 
     const classHour = useSection(state => state.classHour);
     const setClassHour = useSection(state => state.setClassHour);
@@ -111,8 +110,6 @@ function Scheduling({ refetch }) {
     };
 
     const collectConflictSchedules = (editingSchedule) => {
-        if (editingSchedule.day == 'TBA' || editingSchedule.start_time == 'TBA') return
-
         const mainSchedConflicts = [];
         const secondSchedConflicts = [];
 
@@ -138,128 +135,22 @@ function Scheduling({ refetch }) {
         if (!value) return;
 
         const [sHour, sMin] = selectedSection.start_time.split(':');
-        let startTime;
-        let endTime;
+        // AM starts at 7 and PM at 12.
+        const hour = { hour: value, min: sHour, meridiem: value === 'AM' ? 7 : 12 }[type];
+        const startTime = `${String(hour).padStart(2, '0')}:${type === 'min' ? value : sMin}`;
+        const endTime = classEndTime(startTime, classHour);
 
-        // 1. First, handle the meridiem separately or build the new startTime
-        if (type === 'meridiem') {
-            const { start, end } = meridiemChange(value);
-            startTime = start;
-            endTime = end;
-        } else {
-            // Construct the new startTime based on what changed
-            if (type === 'hour') {
-                startTime = `${String(value).padStart(2, '0')}:${sMin}`;
-            } else if (type === 'min') {
-                startTime = `${sHour}:${String(value).padStart(2, '0')}`;
-            }
-
-            // 2. Extract hours and minutes from the class duration (classHour)
-            const duration = Number(classHour || 0); // fallback to 0 if undefined
-            const addedHours = Math.floor(duration);
-            // Changed to * 60 so 1.5 equates to 30 mins
-            const addedMins = Math.round((duration - addedHours) * 60);
-
-            // 3. Add the duration to the newly formed startTime
-            const [newStartHour, newStartMin] = startTime.split(':').map(Number);
-
-            let totalMins = newStartMin + addedMins;
-            let newEndHour = newStartHour + addedHours + Math.floor(totalMins / 60);
-            let newEndMin = totalMins % 60;
-
-            newEndHour = newEndHour % 24; // Optional: wraps around at midnight
-
-            // Format the calculated end time
-            endTime = `${String(newEndHour).padStart(2, '0')}:${String(newEndMin).padStart(2, '0')}`;
-
-            // Update state
-            setSelectedSectionField('start_time', startTime);
-            setSelectedSectionField('end_time', endTime);
-        }
-
-        if (selectedSection.day == 'TBA' || startTime == 'TBA') return;
-
-        const editingSchedule = {
-            start_time: startTime,
-            end_time: endTime,
-            day: selectedSection.day,
-            id: selectedSection.id,
-        };
-
-        collectConflictSchedules(editingSchedule);
-    };
-
-    const meridiemChange = (value) => {
-        if (!value) return;
-
-        const [, startMinStr] = selectedSection.start_time.split(':');
-        const startMin = Number(startMinStr);
-
-        // 1. Determine the base starting hour based on AM/PM
-        let startHour = value === 'AM' ? 7 : 12;
-
-        // 2. Construct the exact start string
-        const start = `${String(startHour).padStart(2, '0')}:${startMinStr}`;
-
-        // 3. Extract hours and minutes from the class duration
-        const duration = Number(classHour || 0);
-        const addedHours = Math.floor(duration);
-        // Changed to * 60 so 1.5 equates to 30 mins
-        const addedMins = Math.round((duration - addedHours) * 60);
-
-        // 4. Add duration to the start time
-        let totalMins = startMin + addedMins;
-        let endHour = startHour + addedHours + Math.floor(totalMins / 60);
-        let endMin = totalMins % 60;
-
-        endHour = endHour % 24; // Optional wrap around
-
-        // 5. Construct the exact end string
-        const end = `${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}`;
-
-        // 6. Update all state exactly once
-        setSelectedSectionField('start_time', start);
-        setSelectedSectionField('end_time', end);
-        setMeridiem(value);
-
-        return { start, end };
+        setSelectedSectionField('start_time', startTime);
+        setSelectedSectionField('end_time', endTime);
+        collectConflictSchedules({ day: selectedSection.day, start_time: startTime, end_time: endTime, id: selectedSection.id });
     };
 
     const classHourChange = (value) => {
+        const endTime = classEndTime(selectedSection.start_time, value);
+
         setClassHour(value);
-
-        // 1. Extract added hours and minutes from the value (e.g., 1.5 -> 1 hr, 30 mins)
-        const numericValue = Number(value);
-        const addedHours = Math.floor(numericValue);
-        // Changed to * 60 so 1.5 equates to 30 mins
-        const addedMins = Math.round((numericValue - addedHours) * 60);
-
-        // 2. Extract hours and minutes from the current start_time
-        const [startHour, startMin] = selectedSection.start_time.split(':').map(Number);
-
-        // 3. Add the times together
-        let totalMins = startMin + addedMins;
-
-        // Add base hours, added hours, and any extra hours if minutes exceed 59
-        let newHour = startHour + addedHours + Math.floor(totalMins / 60);
-        let newMin = totalMins % 60; // Keep only the remaining minutes
-
-        // Ensure the hour wraps around properly if it goes past midnight (optional, but good practice)
-        newHour = newHour % 24;
-
-        // 4. Format back to a proper "HH:mm" string
-        const newEndTime = `${String(newHour).padStart(2, '0')}:${String(newMin).padStart(2, '0')}`;
-
-        setSelectedSectionField('end_time', newEndTime);
-
-        const editingSchedule = {
-            start_time: selectedSection.start_time,
-            end_time: newEndTime,
-            day: selectedSection.day,
-            id: selectedSection.id,
-        };
-
-        collectConflictSchedules(editingSchedule);
+        setSelectedSectionField('end_time', endTime);
+        collectConflictSchedules({ day: selectedSection.day, start_time: selectedSection.start_time, end_time: endTime, id: selectedSection.id });
     };
 
     if (!editingSection) return <></>
@@ -406,7 +297,7 @@ function Scheduling({ refetch }) {
                                                             variant="outline"
                                                             className="flex flex-col w-min justify-start"
                                                             value={meridiem}
-                                                            onValueChange={(value) => meridiemChange(value)}>
+                                                            onValueChange={(value) => startTimeChange(value, 'meridiem')}>
                                                             <ToggleGroupItem className="data-[state=on]:bg-[hsl(var(--toggle-active-bg))] data-[state=on]:text-[hsl(var(--toggle-active-text))]" value='AM'>
                                                                 AM
                                                             </ToggleGroupItem>
@@ -484,11 +375,13 @@ function Scheduling({ refetch }) {
                                                 <Megaphone
                                                     onClick={() => {
                                                         if (selectedSection.start_time == 'TBA') {
+                                                            const endTime = classEndTime('07:30', classHour)
+
                                                             setSelectedSectionField('start_time', '07:30')
-                                                            setSelectedSectionField('end_time', `${String(7 + Number(classHour)).padStart(2, '0')}:30`);
+                                                            setSelectedSectionField('end_time', endTime);
                                                             collectConflictSchedules({
                                                                 start_time: '07:30',
-                                                                end_time: `${7 + Number(classHour)}:30`,
+                                                                end_time: endTime,
                                                                 day: selectedSection.day,
                                                                 id: selectedSection.id,
                                                             })

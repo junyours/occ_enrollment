@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table'
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities'
 import { convertToAMPM } from '@/Lib/Utils'
+import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 import { useSection } from './useSection'
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore'
@@ -18,59 +19,35 @@ function InstructorSchedules({ instructorId, instructorName }) {
 
     const setLoadingInstructorSchedules = useSection(state => state.setLoadingInstructorSchedules);
 
-    const getInstructorSchedules = async () => {
-        setLoadingInstructorSchedules(true);
-        await axios.post(route('nstp-director.instructorSchedules'), { instructorId: instructorId, schoolYearID: selectedSchoolYearEntry.id })
+    useEffect(() => {
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
+        setLoadingInstructorSchedules(true)
+        axios.post(route('nstp-director.instructorSchedules'), { instructorId: instructorId, schoolYearID: selectedSchoolYearEntry.id })
             .then(response => {
+                if (!chosen) return;
                 setFacultyYearSectionSubjectSchedules(response.data.yearSectionSubjectsSched);
-                setFacultyNstpSectionSchedules(response.data.nstpSched)
-                detectConflict(response.data.yearSectionSubjectsSched)
+                setFacultyNstpSectionSchedules(response.data.nstpSched);
             })
             .finally(() => {
-                setLoadingInstructorSchedules(false);
+                if (chosen) setLoadingInstructorSchedules(false)
             })
-    }
 
-    const detectConflict = (selectedSection) => {
-        const conflict = collectSchedConflicts(selectedSection)
-
-        setInstructorConflict(!!conflict);
-    }
-
-    const collectSchedConflicts = (facList) => {
-        if (selectedSection.day == 'TBA' || selectedSection.start_time == 'TBA') return setInstructorConflict(false)
-
-        let hasConflict = false;
-
-        facList.forEach((fac) => {
-            // Check primary schedule conflict
-            if (detectTwoScheduleConflict(fac, selectedSection) && selectedSection.id !== fac.id) {
-                hasConflict = true;
-                return; // No need to check further if conflict found
-            }
-
-            // Check secondary schedule conflict
-            if (
-                fac.secondary_schedule &&
-                fac.secondary_schedule.id !== selectedSection.id &&
-                detectTwoScheduleConflict(selectedSection, fac.secondary_schedule)
-            ) {
-                hasConflict = true;
-                return;
-            }
-        });
-
-        return hasConflict;
-    };
-
-
-    useEffect(() => {
-        getInstructorSchedules();
+        return () => {
+            chosen = false;
+            setLoadingInstructorSchedules(false)
+        }
     }, [instructorId])
 
+    const hasConflict = facultyYearSectionSubjectSchedules
+        .flatMap(faculty => [faculty, faculty.secondary_schedule])
+        .some(schedule => schedule && detectTwoScheduleConflict(selectedSection, schedule) && selectedSection.id != schedule.id);
+
     useEffect(() => {
-        detectConflict(facultyYearSectionSubjectSchedules);
-    }, [selectedSection.day, selectedSection.start_time, selectedSection.end_time])
+        setInstructorConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setInstructorConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

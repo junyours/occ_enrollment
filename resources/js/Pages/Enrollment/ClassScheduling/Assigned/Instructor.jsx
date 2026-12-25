@@ -2,64 +2,41 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table'
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities'
 import { convertToAMPM } from '@/Lib/Utils'
+import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 
-function Instructor({ data, instructorId, yearSectionId, instructorName, setInstructorConflict, day, start_time, end_time, setLoadingInstructors }) {
+function Instructor({ data, instructorId, yearSectionId, instructorName, setInstructorConflict, setLoadingInstructors }) {
 
     const [facultySchedules, setFacultySchedules] = useState([])
 
-    const getInstructorSchedules = async () => {
+    useEffect(() => {
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
         setLoadingInstructors(true)
-        await axios.post(route('faculty.schedules', { instructorId, yearSectionId }))
+        axios.post(route('faculty.schedules', { instructorId, yearSectionId }))
             .then(response => {
+                if (!chosen) return;
                 setFacultySchedules(response.data);
-                detectConflict(response.data)
             })
             .finally(() => {
-                setLoadingInstructors(false)
+                if (chosen) setLoadingInstructors(false)
             })
-    }
 
-    const detectConflict = (data) => {
-        const conflict = collectSchedConflicts(data)
-
-        setInstructorConflict(!!conflict);
-    }
-
-    const collectSchedConflicts = (facList) => {
-        if (data.day == 'TBA' || data.start_time == 'TBA') return setInstructorConflict(false)
-
-        let hasConflict = false;
-
-        facList.forEach((fac) => {
-            // Check primary schedule conflict
-            if (detectTwoScheduleConflict(fac, data) && data.id !== fac.id) {
-                hasConflict = true;
-                return; // No need to check further if conflict found
-            }
-
-            // Check secondary schedule conflict
-            if (
-                fac.secondary_schedule &&
-                fac.secondary_schedule.id !== data.id &&
-                detectTwoScheduleConflict(data, fac.secondary_schedule)
-            ) {
-                hasConflict = true;
-                return;
-            }
-        });
-
-        return hasConflict;
-    };
-
-
-    useEffect(() => {
-        getInstructorSchedules();
+        return () => {
+            chosen = false;
+            setLoadingInstructors(false)
+        }
     }, [instructorId])
 
+    const hasConflict = facultySchedules
+        .flatMap(faculty => [faculty, faculty.secondary_schedule])
+        .some(schedule => schedule && detectTwoScheduleConflict(data, schedule) && data.id != schedule.id);
+
     useEffect(() => {
-        detectConflict(facultySchedules);
-    }, [day, start_time, end_time])
+        setInstructorConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setInstructorConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

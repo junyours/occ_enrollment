@@ -17,7 +17,7 @@ export default function Index({ course, yearlevel, section }) {
     
     useEffect(() => {
         useScheduleStore.getState().reset();
-    }, [course, yearlevel, section]);
+    }, [course?.id, yearlevel, section]);
 
     if (!course) return <CourseSectionsSkeleton />
 

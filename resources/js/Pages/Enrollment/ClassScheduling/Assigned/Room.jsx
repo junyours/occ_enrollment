@@ -5,52 +5,39 @@ import { convertToAMPM } from '@/Lib/Utils';
 import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 
-function Room({ data, roomId, yearSectionId, roomName, setRoomConflict, day, start_time, end_time, setLoadingRooms }) {
+function Room({ data, roomId, yearSectionId, roomName, setRoomConflict, setLoadingRooms }) {
     const [mainRooms, setMainRooms] = useState([]);
     const [secondRooms, setSecondRooms] = useState([]);
 
-    const getRoomsSchedules = async () => {
+    useEffect(() => {
+        // Another one may be chosen before the answer comes: only the last one counts.
+        let chosen = true;
         setLoadingRooms(true)
-        await axios.post(route('room.schedules', { roomId, yearSectionId }))
+        axios.post(route('room.schedules', { roomId, yearSectionId }))
             .then(response => {
+                if (!chosen) return;
                 setMainRooms(response.data.main);
                 setSecondRooms(response.data.second);
-
-                detectConflict(response.data.main, response.data.second)
             })
             .finally(() => {
-                setLoadingRooms(false)
+                if (chosen) setLoadingRooms(false)
             })
-    }
 
-    const detectConflict = (main, second) => {
-        if (data.day == 'TBA' || data.start_time == 'TBA') return setRoomConflict(false)
-
-        const mainConflict = collectMainSchedConflicts(main);
-        const secondConflict = collectSecondSchedConflicts(second);
-        setRoomConflict(mainConflict || secondConflict);
-
-    };
-
-    const collectMainSchedConflicts = (mainRooms) => {
-        return mainRooms.some((main) =>
-            detectTwoScheduleConflict(data, main) && data.id != main.id
-        );
-    };
-
-    const collectSecondSchedConflicts = (secondRooms) => {
-        return secondRooms.some((second) =>
-            detectTwoScheduleConflict(data, second) && data.id != second.id
-        );
-    };
-
-    useEffect(() => {
-        getRoomsSchedules();
+        return () => {
+            chosen = false;
+            setLoadingRooms(false)
+        }
     }, [roomId])
 
+    const hasConflict = [...mainRooms, ...secondRooms].some(room =>
+        detectTwoScheduleConflict(data, room) && data.id != room.id
+    );
+
     useEffect(() => {
-        detectConflict(mainRooms, secondRooms)
-    }, [day, start_time, end_time])
+        setRoomConflict(hasConflict)
+        // Set to TBA or closed: there is nothing to clash with anymore.
+        return () => setRoomConflict(false)
+    }, [hasConflict])
 
     return (
         <Card className='w-full'>

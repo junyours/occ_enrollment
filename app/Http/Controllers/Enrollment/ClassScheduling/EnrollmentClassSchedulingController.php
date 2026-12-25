@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Enrollment\ClassScheduling;
 
 use App\Services\FinalRating;
 use App\Services\OwnDepartment;
+use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicRecord;
@@ -82,7 +83,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]);
     }
 
-    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -95,7 +96,7 @@ class EnrollmentClassSchedulingController extends Controller
         $ownDepartment->guardSection($class->year_section_id);
 
         // Update the record
-        $class->update($locks->allowedChanges($class, [
+        $conflicts->save($class, $locks->allowedChanges($class, [
             'day' => $request->day,
             'start_time' => $request->start_time,
             'end_time' => $request->end_time,
@@ -104,7 +105,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]));
     }
 
-    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
     {
         $class = SubjectSecondarySchedule::find($request->id);
         // Check if class exists
@@ -115,7 +116,7 @@ class EnrollmentClassSchedulingController extends Controller
         $ownDepartment->guardSection(YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id'));
 
         // Update the record
-        $class->update($locks->allowedChanges($class, [
+        $conflicts->save($class, $locks->allowedChanges($class, [
             'day' => $request->day,
             'start_time' => $request->start_time,
             'end_time' => $request->end_time,
@@ -406,15 +407,19 @@ class EnrollmentClassSchedulingController extends Controller
             ->get();
     }
 
-    public function getStudentType($id)
+    public function getStudentType($id, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($id);
+
         $student = EnrolledStudent::find($id);
 
         return response()->json($student->student_type_id);
     }
 
-    public function setStudentType($id, Request $request)
+    public function setStudentType($id, Request $request, OwnDepartment $ownDepartment)
     {
+        $ownDepartment->guardEnrollment($id);
+
         EnrolledStudent::where('id', '=', $id)
             ->update(['student_type_id' => $request->studentTypeId]);
     }

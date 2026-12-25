@@ -145,7 +145,8 @@ export function alternatingAndAlternating(firstSchedule, secondSchedule) {
 }
 
 export const detectTwoScheduleConflict = (firstSchedule, secondSchedule) => {
-    if ((firstSchedule.day == 'TBA' || firstSchedule.start_time == 'TBA') && (secondSchedule.day == 'TBA' || secondSchedule.start_time == 'TBA')) return
+    // A schedule without a day or a time can't clash with anything yet.
+    if ([firstSchedule, secondSchedule].some(schedule => schedule.day == 'TBA' || schedule.start_time == 'TBA')) return false
 
     const firstType = identifyDayType(firstSchedule.day);
     const secondType = identifyDayType(secondSchedule.day);

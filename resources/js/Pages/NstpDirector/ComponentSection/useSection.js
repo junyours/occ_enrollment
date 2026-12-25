@@ -52,7 +52,6 @@ export const useSection = create((set) => ({
 
     // scheduling controls
     dayType: 'single',
-    meridiem: 'AM',
     classHour: '3',
 
     // async resources (intentionally not reset)
@@ -95,17 +94,14 @@ export const useSection = create((set) => ({
     setLoadingRoomSchedules: (loadingRoomSchedules) =>
         set({ loadingRoomSchedules }),
 
-    setLoadingInstructorSchedules: (loadingRoomSchedules) =>
-        set({ loadingRoomSchedules }),
+    setLoadingInstructorSchedules: (loadingInstructorSchedules) =>
+        set({ loadingInstructorSchedules }),
 
     setMainScheduleConflictList: (conflicts) =>
         set({ mainScheduleConflictList: conflicts }),
 
     setSecondScheduleConflictList: (conflicts) =>
         set({ secondScheduleConflictList: conflicts }),
-
-    setMeridiem: (meridiem) =>
-        set({ meridiem }),
 
     setClassHour: (classHour) =>
         set({ classHour }),

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/Components/ui/toggle-group"
 import { Megaphone, Check, Lock } from 'lucide-react';
-import { formatFullName } from '@/Lib/Utils';
+import { classEndTime, formatFullName } from '@/Lib/Utils';
 import { Input } from '@/Components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { Button } from '@/Components/ui/button';
@@ -413,11 +413,13 @@ function Scheduling({
                                                 <Megaphone
                                                     onClick={() => {
                                                         if (data.start_time == 'TBA') {
+                                                            const endTime = classEndTime('07:30', classHour)
+
                                                             setData('start_time', '07:30')
-                                                            setData('end_time', `${String(7 + Number(classHour)).padStart(2, '0')}:30`);
+                                                            setData('end_time', endTime);
                                                             collectConflictSchedules({
                                                                 start_time: '07:30',
-                                                                end_time: `${7 + Number(classHour)}:30`,
+                                                                end_time: endTime,
                                                                 day: data.day,
                                                                 id: data.id,
                                                             })

@@ -1,7 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import axios from 'axios';
 import React, { useEffect, useState, useRef } from 'react'
-import { formatFullName, identifyDayType } from '@/Lib/Utils';
+import { classEndTime, classLength, formatFullName, identifyDayType } from '@/Lib/Utils';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { detectTwoScheduleConflict } from '../../../Lib/ConflictUtilities';
 import ClassList from './Partials/ClassList';
@@ -16,7 +16,6 @@ import ScheduleViewSkeleton from '../Skeleton/ScheduleViewSkeleton';
 import { useQuery } from '@tanstack/react-query';
 import BackButton from '@/Components/ui/BackButton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
-import ScheduleLockNotice from '@/Components/ScheduleLockNotice';
 
 export default function ClassScheduling({ yearSectionId }) {
     const userRole = usePage().props.auth.user.user_role;
@@ -31,7 +30,6 @@ export default function ClassScheduling({ yearSectionId }) {
     const [scheduleType, setScheduleType] = useState('tabular');
 
     const [dayType, setDayType] = useState('Single');
-    const [meridiem, setMeridiem] = useState('AM');
     const [classHour, setClassHour] = useState('3');
 
     const [rooms, setRooms] = useState([])
@@ -56,6 +54,8 @@ export default function ClassScheduling({ yearSectionId }) {
         end_time: "10:30",
     });
 
+    const meridiem = parseInt(data.start_time) >= 12 ? 'PM' : 'AM';
+
     const getCLasses = async () => {
         try {
             const response = await axios.post('/api/enrollment/get-classes', { yearSectionId: yearSectionId })
@@ -79,14 +79,12 @@ export default function ClassScheduling({ yearSectionId }) {
     }, [])
 
     const editMainSchedule = (classData) => {
-        if (classData.day != 'TBA' || classData.start_time != 'TBA') {
-            collectConflictSchedules({
-                start_time: classData.start_time,
-                end_time: classData.end_time,
-                day: classData.day,
-                id: classData.id,
-            })
-        }
+        collectConflictSchedules({
+            start_time: classData.start_time,
+            end_time: classData.end_time,
+            day: classData.day,
+            id: classData.id,
+        })
 
         identifyAndChangeDayType(classData.day)
 
@@ -104,31 +102,16 @@ export default function ClassScheduling({ yearSectionId }) {
             faculty_id: classData.faculty_id,
         }));
 
-        const [sHour,] = classData.start_time.split(":");
-        const [eHour,] = classData.end_time.split(":");
-        changeMeridiem(sHour)
-        if (classData.day == "TBA" && !locked.includes('day')) {
-            changeDayType('')
-        }
-
-        if (classData.subject.laboratory_hours && classData.start_time == 'TBA') {
-            setClassHour('2')
-        } else if (classData.start_time != 'TBA' && classData.end_time != 'TBA') {
-            setClassHour(`${Number(eHour) - Number(sHour)}`)
-        } else {
-            setClassHour('3')
-        }
+        setClassHour(classLength(classData.start_time, classData.end_time, classData.subject.laboratory_hours ? '2' : '3'))
     };
 
     const editSecondSchedule = (classData) => {
-        if (classData.day != 'TBA' || classData.start_time != 'TBA') {
-            collectConflictSchedules({
-                start_time: classData.secondary_schedule.start_time,
-                end_time: classData.secondary_schedule.end_time,
-                day: classData.secondary_schedule.day,
-                id: classData.secondary_schedule.id,
-            })
-        }
+        collectConflictSchedules({
+            start_time: classData.secondary_schedule.start_time,
+            end_time: classData.secondary_schedule.end_time,
+            day: classData.secondary_schedule.day,
+            id: classData.secondary_schedule.id,
+        })
 
         identifyAndChangeDayType(classData.secondary_schedule.day)
         setEditingSecondSchedule(true)
@@ -147,28 +130,7 @@ export default function ClassScheduling({ yearSectionId }) {
             faculty_id: classData.faculty_id,
         }));
 
-        const [sHour,] = classData.secondary_schedule.start_time.split(":");
-        const [eHour,] = classData.secondary_schedule.end_time.split(":");
-        changeMeridiem(sHour)
-        if (classData.secondary_schedule.day == "TBA" && !locked.includes('day')) {
-            changeDayType('')
-        }
-
-        if (classData.subject.laboratory_hours && classData.secondary_schedule.start_time == 'TBA') {
-            setClassHour('3')
-        } else if (classData.secondary_schedule.start_time != 'TBA' && classData.secondary_schedule.end_time != 'TBA') {
-            setClassHour(`${Number(eHour) - Number(sHour)}`)
-        } else {
-            setClassHour('3')
-        }
-    }
-
-    const changeMeridiem = (hour) => {
-        if (hour >= 12) {
-            setMeridiem('PM')
-        } else {
-            setMeridiem('AM')
-        }
+        setClassHour(classLength(classData.secondary_schedule.start_time, classData.secondary_schedule.end_time))
     }
 
     const editSchedule = (classData, type) => {
@@ -238,8 +200,6 @@ export default function ClassScheduling({ yearSectionId }) {
     }
 
     const collectConflictSchedules = (editingSchedule) => {
-        if (editingSchedule.day == 'TBA' || editingSchedule.start_time == 'TBA') return
-
         const mainSchedConflicts = [];
         const secondSchedConflicts = [];
 
@@ -264,128 +224,22 @@ export default function ClassScheduling({ yearSectionId }) {
         if (!value) return;
 
         const [sHour, sMin] = data.start_time.split(':');
-        let startTime;
-        let endTime;
+        // AM starts at 7 and PM at 12.
+        const hour = { hour: value, min: sHour, meridiem: value === 'AM' ? 7 : 12 }[type];
+        const startTime = `${String(hour).padStart(2, '0')}:${type === 'min' ? value : sMin}`;
+        const endTime = classEndTime(startTime, classHour);
 
-        // 1. First, handle the meridiem separately or build the new startTime
-        if (type === 'meridiem') {
-            const { start, end } = meridiemChange(value);
-            startTime = start;
-            endTime = end;
-        } else {
-            // Construct the new startTime based on what changed
-            if (type === 'hour') {
-                startTime = `${String(value).padStart(2, '0')}:${sMin}`;
-            } else if (type === 'min') {
-                startTime = `${sHour}:${String(value).padStart(2, '0')}`;
-            }
-
-            // 2. Extract hours and minutes from the class duration (classHour)
-            const duration = Number(classHour || 0); // fallback to 0 if undefined
-            const addedHours = Math.floor(duration);
-            // Changed to * 60 so 1.5 equates to 30 mins
-            const addedMins = Math.round((duration - addedHours) * 60);
-
-            // 3. Add the duration to the newly formed startTime
-            const [newStartHour, newStartMin] = startTime.split(':').map(Number);
-
-            let totalMins = newStartMin + addedMins;
-            let newEndHour = newStartHour + addedHours + Math.floor(totalMins / 60);
-            let newEndMin = totalMins % 60;
-
-            newEndHour = newEndHour % 24; // Optional: wraps around at midnight
-
-            // Format the calculated end time
-            endTime = `${String(newEndHour).padStart(2, '0')}:${String(newEndMin).padStart(2, '0')}`;
-
-            // Update state
-            setData('start_time', startTime);
-            setData('end_time', endTime);
-        }
-
-        if (data.day == 'TBA' || startTime == 'TBA') return;
-
-        const editingSchedule = {
-            start_time: startTime,
-            end_time: endTime,
-            day: data.day,
-            id: data.id,
-        };
-
-        collectConflictSchedules(editingSchedule);
-    };
-
-    const meridiemChange = (value) => {
-        if (!value) return;
-
-        const [, startMinStr] = data.start_time.split(':');
-        const startMin = Number(startMinStr);
-
-        // 1. Determine the base starting hour based on AM/PM
-        let startHour = value === 'AM' ? 7 : 12;
-
-        // 2. Construct the exact start string
-        const start = `${String(startHour).padStart(2, '0')}:${startMinStr}`;
-
-        // 3. Extract hours and minutes from the class duration
-        const duration = Number(classHour || 0);
-        const addedHours = Math.floor(duration);
-        // Changed to * 60 so 1.5 equates to 30 mins
-        const addedMins = Math.round((duration - addedHours) * 60);
-
-        // 4. Add duration to the start time
-        let totalMins = startMin + addedMins;
-        let endHour = startHour + addedHours + Math.floor(totalMins / 60);
-        let endMin = totalMins % 60;
-
-        endHour = endHour % 24; // Optional wrap around
-
-        // 5. Construct the exact end string
-        const end = `${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}`;
-
-        // 6. Update all state exactly once
-        setData('start_time', start);
-        setData('end_time', end);
-        setMeridiem(value);
-
-        return { start, end };
+        setData('start_time', startTime);
+        setData('end_time', endTime);
+        collectConflictSchedules({ day: data.day, start_time: startTime, end_time: endTime, id: data.id });
     };
 
     const classHourChange = (value) => {
+        const endTime = classEndTime(data.start_time, value);
+
         setClassHour(value);
-
-        // 1. Extract added hours and minutes from the value (e.g., 1.5 -> 1 hr, 30 mins)
-        const numericValue = Number(value);
-        const addedHours = Math.floor(numericValue);
-        // Changed to * 60 so 1.5 equates to 30 mins
-        const addedMins = Math.round((numericValue - addedHours) * 60);
-
-        // 2. Extract hours and minutes from the current start_time
-        const [startHour, startMin] = data.start_time.split(':').map(Number);
-
-        // 3. Add the times together
-        let totalMins = startMin + addedMins;
-
-        // Add base hours, added hours, and any extra hours if minutes exceed 59
-        let newHour = startHour + addedHours + Math.floor(totalMins / 60);
-        let newMin = totalMins % 60; // Keep only the remaining minutes
-
-        // Ensure the hour wraps around properly if it goes past midnight (optional, but good practice)
-        newHour = newHour % 24;
-
-        // 4. Format back to a proper "HH:mm" string
-        const newEndTime = `${String(newHour).padStart(2, '0')}:${String(newMin).padStart(2, '0')}`;
-
-        setData('end_time', newEndTime);
-
-        const editingSchedule = {
-            start_time: data.start_time,
-            end_time: newEndTime,
-            day: data.day,
-            id: data.id,
-        };
-
-        collectConflictSchedules(editingSchedule);
+        setData('end_time', endTime);
+        collectConflictSchedules({ day: data.day, start_time: data.start_time, end_time: endTime, id: data.id });
     };
 
     const [loadingRooms, setLoadingRooms] = useState(false);
@@ -449,6 +303,11 @@ export default function ClassScheduling({ yearSectionId }) {
                 setSecondScheduleConflictList([])
             },
             onError: async (errors) => {
+                if (errors.schedule_conflict) {
+                    // Someone else took the time while the form was open: keep it open to pick another.
+                    toast.error(errors.schedule_conflict)
+                    await refetch()
+                }
                 if (!errors.schedule_lock) return;
                 // Locked while the form was open: close it and show what is locked now.
                 toast.error(errors.schedule_lock)
@@ -470,7 +329,6 @@ export default function ClassScheduling({ yearSectionId }) {
                 <HistoryButtons button='back'/>
                 <ScheduleToolbar scheduleType={scheduleType} isDownloading={isDownloading} colorful={colorful} setColorful={setColorful} setScheduleType={setScheduleType} setIsDownloading={setIsDownloading} />
             </div>
-            <ScheduleLockNotice locked={locked} />
             <ClassList
                 locked={locked}
                 secondScheduleConflictList={secondScheduleConflictList}
@@ -545,9 +403,6 @@ export default function ClassScheduling({ yearSectionId }) {
                         roomName={rooms.find(room => room.id == data.room_id)?.room_name}
                         editingSecondSchedule={editingSecondSchedule}
                         setRoomConflict={setRoomConflict}
-                        day={data.day}
-                        start_time={data.start_time}
-                        end_time={data.end_time}
                         setLoadingRooms={setLoadingRooms}
                     />
                 ) : (
@@ -566,9 +421,6 @@ export default function ClassScheduling({ yearSectionId }) {
                                     yearSectionId={yearSectionId}
                                     instructorName={formatFullName(instructor)}
                                     setInstructorConflict={setInstructorConflict}
-                                    day={data.day}
-                                    start_time={data.start_time}
-                                    end_time={data.end_time}
                                     setLoadingInstructors={setLoadingInstructors}
                                 />
                             )
