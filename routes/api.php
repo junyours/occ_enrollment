@@ -216,6 +216,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                                     ->whereNumber('fileId')->middleware('throttle:30,1')->name('files.destroy');
                                 Route::post('/turn-in', [AppClassworkController::class, 'turnIn'])->middleware('throttle:20,1')->name('turn-in');
                             });
+                        // The teacher checking it: who turned in, one student's work, and its score and feedback.
+                        Route::prefix('/classwork/assignments/{itemId}/student-work')
+                            ->where(['itemId' => '[0-9]+', 'submissionId' => '[0-9]+'])
+                            ->middleware('throttle:120,1,app-student-work:')
+                            ->name('classwork.student-work.')
+                            ->group(function () {
+                                Route::get('/', [AppClassworkController::class, 'studentWork'])->name('index');
+                                Route::get('/{submissionId}', [AppClassworkController::class, 'oneStudentsWork'])->name('show');
+                                Route::put('/{submissionId}', [AppClassworkController::class, 'scoreWork'])->name('score');
+                            });
                     });
             });
         });

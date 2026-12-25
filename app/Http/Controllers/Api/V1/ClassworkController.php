@@ -20,8 +20,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * Classwork in the SIS mobile app: a class's assignments and materials, one
  * of them in full, a student's assignments across their classes (the Tasks
- * tab), opening attached files, and a student's own work: answers, links
- * and files saved as a draft, then turned in.
+ * tab), opening attached files, a student's own work: answers, links and
+ * files saved as a draft, then turned in; and a teacher checking it: who
+ * turned in, what they turned in, a score and feedback.
  *
  * Everything goes through the website's own ClassworkController, so the app
  * shows and enforces what the website does: students see published work
@@ -232,6 +233,157 @@ class ClassworkController extends Controller
         return $this->show($request, $directory, $classId, 'assignments', $itemId);
     }
 
+    /**
+     * GET …/assignments/{itemId}/student-work: every student in the class and
+     * where their work stands, for the teacher. Work not turned in yet stays
+     * private to the student, as on the website.
+     */
+    public function studentWork(Request $request, ClassDirectory $directory, string $classId, int $itemId): JsonResponse
+    {
+        $id = $this->teacherClassId($request, $directory, $classId);
+        [$assignment, $students] = $this->turnedIn($request, $id, $itemId);
+
+        return response()->json([
+            'assignment' => ['id' => $itemId, 'title' => $assignment->title, 'points' => $assignment->points, 'due_at' => $assignment->due_at],
+            'students' => array_map(fn (array $row) => self::studentStanding($row, $assignment->due_at), $students),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** GET …/assignments/{itemId}/student-work/{submissionId}: what one student turned in, with its score and feedback. */
+    public function oneStudentsWork(Request $request, ClassDirectory $directory, string $classId, int $itemId, int $submissionId): JsonResponse
+    {
+        $id = $this->teacherClassId($request, $directory, $classId);
+        [$assignment, $students] = $this->turnedIn($request, $id, $itemId);
+        $row = collect($students)->firstWhere('submission_id', $submissionId);
+        abort_unless($row, 404, 'This work is no longer here.');
+
+        $saved = collect($row['answers']);
+        $answers = DB::table('class_assignment_questions')->where('assignment_id', $itemId)->whereNull('deleted_at')
+            ->orderBy('position')->orderBy('id')->get(['id as question_id', 'prompt'])
+            ->map(fn ($question) => [
+                'question_id' => (int) $question->question_id,
+                'prompt' => $question->prompt,
+                'answer' => $saved->firstWhere('question_id', (int) $question->question_id)['answer'] ?? null,
+                'removed' => false,
+            ])
+            // Questions the teacher removed after this was turned in: only what was answered.
+            ->concat($saved->where('removed', true)->filter(fn (array $answer) => filled($answer['answer']))
+                ->map(fn (array $answer) => ['question_id' => $answer['question_id'], 'prompt' => $answer['prompt'], 'answer' => $answer['answer'], 'removed' => true]))
+            ->map(fn (array $answer) => [...$answer, 'answer' => filled($answer['answer']) ? trim($answer['answer']) : null]);
+
+        return response()->json([
+            'student' => self::studentStanding($row, $assignment->due_at),
+            'points' => $assignment->points,
+            'feedback' => self::feedback($row['feedback']),
+            'files' => array_map(fn (array $file) => self::file($file), app(WebClasswork::class)->files($request, $id, 'submissions', $submissionId)->getData(true)),
+            'links' => array_values($row['links'] ?? []),
+            'answers' => $answers->values()->all(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * PUT …/assignments/{itemId}/student-work/{submissionId}: saves the score
+     * (null: not graded yet) and the feedback, as the website does. `before`
+     * is what the app showed: when the score or feedback has changed since,
+     * on the website say, nothing is saved and the answer is a 409. Sending the
+     * same again (its answer got lost on the way) is fine.
+     */
+    public function scoreWork(Request $request, ClassDirectory $directory, string $classId, int $itemId, int $submissionId): JsonResponse
+    {
+        $id = $this->teacherClassId($request, $directory, $classId);
+        $request->validate(['before' => ['nullable', 'array'], 'before.score' => ['nullable', 'integer'], 'before.feedback' => ['nullable', 'string']]);
+        [$assignment, $students] = $this->turnedIn($request, $id, $itemId);
+        abort_unless(collect($students)->contains('submission_id', $submissionId), 404, 'This work is no longer here.');
+
+        DB::transaction(function () use ($request, $id, $itemId, $submissionId, $assignment) {
+            // The lock the website takes for every score, so nothing changes between the check and the save.
+            DB::table('assessments')->where('id', $assignment->assessment_id)->lockForUpdate()->first();
+            if ($request->filled('before')) {
+                self::refuseIfChanged($request->input('before'), $request->only('score', 'feedback'), $submissionId, $assignment);
+            }
+            app(WebClasswork::class)->grade($request, $id, $itemId, $submissionId);
+        });
+
+        return $this->oneStudentsWork($request, $directory, $classId, $itemId, $submissionId);
+    }
+
+    /**
+     * @param  array{score?: ?int, feedback?: ?string}  $before  what the app showed
+     * @param  array{score?: ?int, feedback?: ?string}  $new  what it sends
+     */
+    private static function refuseIfChanged(array $before, array $new, int $submissionId, object $assignment): void
+    {
+        $submission = DB::table('class_submissions')->find($submissionId);
+        $score = DB::table('assessment_scores')->where('assessment_id', $assignment->assessment_id)
+            ->where('student_subject_id', $submission->student_subject_id)->whereNull('deleted_at')->value('score');
+
+        $sameScore = fn (array $work) => ($score === null ? null : (int) $score) === (is_numeric($work['score'] ?? null) ? (int) $work['score'] : null);
+        $isSaved = fn (array $work) => $sameScore($work) && self::feedback($submission->feedback) === self::feedback(is_string($work['feedback'] ?? null) ? $work['feedback'] : null);
+        if ($isSaved($before) || $isSaved($new)) {
+            return;
+        }
+
+        throw new HttpResponseException(response()->json([
+            'code' => 'WORK_CHANGED',
+            'message' => match (true) {
+                $sameScore($before) => 'The feedback was changed somewhere else after you opened this.',
+                $score === null => 'The score was removed somewhere else after you opened this.',
+                default => 'This was graded somewhere else after you opened it. The score there is '.(int) $score." of {$assignment->points}.",
+            },
+        ], 409));
+    }
+
+    /**
+     * The assignment with its points, and the website's list of the class's
+     * students with what they turned in.
+     *
+     * @return array{0: object, 1: list<array<string, mixed>>}
+     */
+    private function turnedIn(Request $request, int $id, int $itemId): array
+    {
+        $students = app(WebClasswork::class)->submissions($request, $id, $itemId)->getData(true);
+        $assignment = DB::table('class_assignments')->join('assessments', 'assessments.id', '=', 'class_assignments.assessment_id')
+            ->where('class_assignments.id', $itemId)
+            ->first(['class_assignments.title', 'assessments.name', 'class_assignments.assessment_id', 'assessments.max_score', 'class_assignments.due_at']);
+        abort_unless($assignment, 404, 'This classwork is no longer here.');
+        $assignment->title = $assignment->title ?: $assignment->name;
+        $assignment->points = (int) $assignment->max_score;
+        $assignment->due_at = self::utc($assignment->due_at);
+
+        return [$assignment, $students];
+    }
+
+    /** A student on the teacher's list: scored once turned in, waiting for a score, or not turned in. */
+    private static function studentStanding(array $row, ?string $dueAt): array
+    {
+        $submittedAt = self::utc($row['submitted_at']);
+        $score = $row['score'] === null ? null : (int) $row['score'];
+
+        return [
+            'student_subject_id' => (int) $row['student_subject_id'],
+            'id_number' => $row['user_id_no'],
+            'first_name' => $row['first_name'],
+            'last_name' => $row['last_name'],
+            'status' => match (true) {
+                $submittedAt === null => 'not_turned_in',
+                $score === null => 'to_grade',
+                default => 'graded',
+            },
+            'submission_id' => $row['submission_id'] === null ? null : (int) $row['submission_id'],
+            'submitted_at' => $submittedAt,
+            'late' => self::late($submittedAt, $dueAt),
+            'score' => $score,
+        ];
+    }
+
+    /** The class, for checking student work: students see only their own. */
+    private function teacherClassId(Request $request, ClassDirectory $directory, string $classId): int
+    {
+        abort_unless($this->isTeacher($request), 404, "Only the class's teacher checks its work.");
+
+        return $this->regularClassId($request, $directory, $classId);
+    }
+
     /** The class, for a student's own work: teachers don't turn work in. */
     private function studentClassId(Request $request, ClassDirectory $directory, string $classId): int
     {
@@ -324,7 +476,7 @@ class ClassworkController extends Controller
                 default => 'assigned',
             },
             'submitted_at' => $submittedAt,
-            'late' => $submittedAt !== null && $due !== null && CarbonImmutable::parse($submittedAt)->greaterThan($due),
+            'late' => self::late($submittedAt, $dueAt),
             'score' => $mine['score'] ?? null,
             'has_feedback' => (bool) ($mine['has_feedback'] ?? false),
         ];
@@ -381,7 +533,7 @@ class ClassworkController extends Controller
             'submitted_at' => $item['submitted_at'],
             'late' => $item['late'],
             'score' => $data['score'] === null ? null : (int) $data['score'],
-            'feedback' => filled($submission['feedback'] ?? null) ? self::body($submission['feedback'], 'html') : null,
+            'feedback' => self::feedback($submission['feedback'] ?? null),
             'files' => array_map(fn (array $file) => self::file($file), $files),
             'links' => array_values($submission['links'] ?? []),
             'answers' => $answers,
@@ -410,6 +562,24 @@ class ClassworkController extends Controller
     private static function file(array $file): array
     {
         return ['id' => (int) $file['id'], 'name' => $file['name'], 'size' => (int) $file['size'], 'mime_type' => $file['mime_type'] ?? null];
+    }
+
+    /** Feedback is plain text, tags included ("close your <div>"). Null when there is none. */
+    private static function feedback(?string $value): ?string
+    {
+        return filled($value) ? trim($value) : null;
+    }
+
+    /** Turned in after the due time. */
+    private static function late(?string $submittedAt, ?string $dueAt): bool
+    {
+        return $submittedAt !== null && $dueAt !== null && CarbonImmutable::parse($submittedAt)->greaterThan(CarbonImmutable::parse($dueAt));
+    }
+
+    /** A time the website stores in UTC, for the app. */
+    private static function utc(?string $value): ?string
+    {
+        return $value ? CarbonImmutable::parse($value, 'UTC')->toIso8601String() : null;
     }
 
     /** Instructions and descriptions are plain text or the cleaned HTML of the editor. */

@@ -85,7 +85,7 @@ class ClassworkTest extends TestCase
             ->assertJsonPath('item.submission.type', 'files')
             ->assertJsonPath('mine.status', 'graded')
             ->assertJsonPath('mine.score', 18)
-            ->assertJsonPath('mine.feedback', 'Nice work.')
+            ->assertJsonPath('mine.feedback', 'Nice work. Close your <div> tag.')
             ->assertJsonPath('mine.files.0.name', 'juan-stack.zip')
             ->assertJsonPath('mine.late', false);
 
@@ -246,6 +246,183 @@ class ClassworkTest extends TestCase
             ->post($this->url("/classwork/assignments/{$this->ids['lab2']}/files"), ['file' => UploadedFile::fake()->create('stack.pdf', 5)])
             ->assertStatus(503)->assertJsonPath('code', 'DRIVE_UNAVAILABLE');
         Exceptions::assertReported(RuntimeException::class);
+    }
+
+    // ----------------------------------------------- checking student work
+
+    public function test_the_teacher_sees_where_each_students_work_stands(): void
+    {
+        // Pedro has started, but not turned in.
+        $this->submission('lab1', $this->pedro, null);
+
+        $lab1 = $this->as($this->ana)->getJson($this->url($this->work('lab1'), $this->ana))->assertOk();
+        $lab1->assertJsonPath('assignment', ['id' => $this->ids['lab1'], 'title' => 'Lab 1', 'points' => 20, 'due_at' => '2026-10-20T15:59:00+00:00']);
+        $this->assertSame([
+            [
+                'student_subject_id' => $this->taking($this->pedro), 'id_number' => '2023-00124', 'first_name' => 'Pedro', 'last_name' => 'Cruz',
+                'status' => 'not_turned_in', 'submission_id' => null, 'submitted_at' => null, 'late' => false, 'score' => null,
+            ],
+            [
+                'student_subject_id' => $this->taking($this->juan), 'id_number' => '2023-00123', 'first_name' => 'Juan', 'last_name' => 'Dela Cruz',
+                'status' => 'graded', 'submission_id' => $this->ids['juanLab1'], 'submitted_at' => '2026-10-19T10:00:00+00:00', 'late' => false, 'score' => 18,
+            ],
+        ], $lab1->json('students'));
+
+        // Turned in after the due time and not scored yet. Pedro was scored on the website without turning in.
+        $this->score('lab3', $this->pedro, 7);
+        $lab3 = $this->as($this->ana)->getJson($this->url($this->work('lab3'), $this->ana))->assertOk()->json('students');
+        $this->assertSame([['not_turned_in', false, 7], ['to_grade', true, null]], array_map(fn ($row) => [$row['status'], $row['late'], $row['score']], $lab3));
+    }
+
+    public function test_the_teacher_opens_one_students_work(): void
+    {
+        $this->as($this->ana)->getJson($this->url($this->work('lab1', $this->ids['juanLab1']), $this->ana))->assertOk()
+            ->assertJsonPath('student.last_name', 'Dela Cruz')
+            ->assertJsonPath('student.score', 18)
+            ->assertJsonPath('points', 20)
+            ->assertJsonPath('feedback', 'Nice work. Close your <div> tag.')
+            ->assertJsonPath('files.0.name', 'juan-stack.zip')
+            ->assertJsonPath('links', [])
+            ->assertJsonPath('answers', []);
+
+        // Answers in the order of the questions, the unanswered too; those to questions removed later come last.
+        $quiz = $this->ids['essay'] = $this->addAssignment('Essay', ['type' => 'questions']);
+        $second = $this->question($quiz, 2, 'short_answer', 'Who made it?', false);
+        $first = $this->question($quiz, 1, 'essay', 'What is a stack?', true);
+        $third = $this->question($quiz, 3, 'essay', 'Anything else?', false);
+        $removed = $this->question($quiz, 4, 'essay', 'Old question', false);
+        DB::table('class_assignment_questions')->where('id', $removed)->update(['deleted_at' => now()]);
+        $submission = $this->submission('essay', $this->juan, '2026-10-26 01:00:00', ['https://github.com/juan/stack']);
+        foreach ([$second => 'Dijkstra', $first => "Last in,\nfirst out <T>", $removed => 'Still here', $third => ' '] as $question => $answer) {
+            DB::table('class_submission_answers')->insert(['submission_id' => $submission, 'question_id' => $question, 'answer' => $answer]);
+        }
+
+        $this->as($this->ana)->getJson($this->url($this->work('essay', $submission), $this->ana))->assertOk()
+            ->assertJsonPath('links', ['https://github.com/juan/stack'])
+            ->assertJsonPath('answers', [
+                ['question_id' => $first, 'prompt' => 'What is a stack?', 'answer' => "Last in,\nfirst out <T>", 'removed' => false],
+                ['question_id' => $second, 'prompt' => 'Who made it?', 'answer' => 'Dijkstra', 'removed' => false],
+                ['question_id' => $third, 'prompt' => 'Anything else?', 'answer' => null, 'removed' => false],
+                ['question_id' => $removed, 'prompt' => 'Old question', 'answer' => 'Still here', 'removed' => true],
+            ]);
+    }
+
+    public function test_the_teacher_scores_work_and_leaves_feedback(): void
+    {
+        $work = $this->url($this->work('lab3', $this->ids['juanLab3']), $this->ana);
+
+        $this->as($this->ana)->putJson($work, ['score' => 9, 'feedback' => 'Good. Close your <div> tag.', 'before' => ['score' => null, 'feedback' => null]])->assertOk()
+            ->assertJsonPath('student.status', 'graded')->assertJsonPath('student.score', 9)->assertJsonPath('feedback', 'Good. Close your <div> tag.');
+
+        // Where the website keeps them, and what the student sees.
+        $this->assertSame(9, $this->scoreOf('lab3', $this->juan));
+        $this->assertNotNull(DB::table('class_submissions')->where('id', $this->ids['juanLab3'])->value('reviewed_at'));
+        $this->as($this->juan)->getJson($this->url("/classwork/assignments/{$this->ids['lab3']}"))
+            ->assertJsonPath('mine.status', 'graded')->assertJsonPath('mine.score', 9)->assertJsonPath('mine.feedback', 'Good. Close your <div> tag.');
+        $this->assertSame(1, DB::table('notifications')->where('notifiable_id', $this->juan->id)->count());
+
+        // 0 is a score; none puts it back to be graded. The same feedback isn't announced again.
+        $this->as($this->ana)->putJson($work, ['score' => 0, 'feedback' => 'Good. Close your <div> tag.'])->assertOk()->assertJsonPath('student.status', 'graded')->assertJsonPath('student.score', 0);
+        $this->as($this->ana)->putJson($work, ['score' => null, 'feedback' => ''])->assertOk()->assertJsonPath('student.status', 'to_grade')->assertJsonPath('feedback', null);
+        $this->assertSame(1, DB::table('notifications')->count());
+    }
+
+    public function test_a_score_given_on_the_website_meanwhile_is_not_overwritten(): void
+    {
+        $work = $this->url($this->work('lab3', $this->ids['juanLab3']), $this->ana);
+        $this->score('lab3', $this->juan, 8);
+
+        // The phone opened it before that score.
+        $this->as($this->ana)->putJson($work, ['score' => null, 'feedback' => 'Late.', 'before' => ['score' => null, 'feedback' => null]])
+            ->assertStatus(409)->assertJsonPath('code', 'WORK_CHANGED')
+            ->assertJsonPath('message', 'This was graded somewhere else after you opened it. The score there is 8 of 10.');
+        $this->assertSame(8, $this->scoreOf('lab3', $this->juan));
+        $this->assertNull(DB::table('class_submissions')->where('id', $this->ids['juanLab3'])->value('feedback'));
+
+        // Only the feedback changed.
+        DB::table('class_submissions')->where('id', $this->ids['juanLab3'])->update(['feedback' => 'See me.']);
+        $this->as($this->ana)->putJson($work, ['score' => 9, 'feedback' => 'Late.', 'before' => ['score' => 8, 'feedback' => null]])
+            ->assertStatus(409)->assertJsonPath('message', 'The feedback was changed somewhere else after you opened this.');
+
+        // Seen, and saved anyway. Sent once more, because the answer never reached the phone: it's what the SIS has already.
+        foreach ([1, 2] as $time) {
+            $this->as($this->ana)->putJson($work, ['score' => 9, 'feedback' => 'Late.', 'before' => ['score' => 8, 'feedback' => 'See me. ']])->assertOk()->assertJsonPath('student.score', 9);
+        }
+        $this->assertSame(9, $this->scoreOf('lab3', $this->juan));
+        $this->assertSame(1, DB::table('notifications')->count());
+    }
+
+    public function test_only_turned_in_work_is_scored_within_the_points(): void
+    {
+        $work = $this->url($this->work('lab3', $this->ids['juanLab3']), $this->ana);
+        $this->as($this->ana)->putJson($work, ['score' => 11])->assertUnprocessable()->assertJsonPath('errors.score.0', 'Maximum score is 10.');
+        foreach ([-1, 7.5, 'A'] as $score) {
+            $this->as($this->ana)->putJson($work, ['score' => $score])->assertUnprocessable()->assertJsonValidationErrors('score');
+        }
+        $this->as($this->ana)->putJson($work, ['feedback' => 'No score sent.'])->assertUnprocessable()->assertJsonValidationErrors('score');
+        $this->as($this->ana)->putJson($work, ['score' => 5, 'feedback' => ['a'], 'before' => ['score' => 1]])->assertStatus(409);
+        $this->as($this->ana)->putJson($work, ['score' => 5, 'feedback' => ['a']])->assertUnprocessable()->assertJsonValidationErrors('feedback');
+
+        // A draft is still the student's own, and work goes with its own assignment.
+        $draft = $this->submission('lab1', $this->pedro, null);
+        $this->as($this->ana)->getJson($this->url($this->work('lab1', $draft), $this->ana))->assertNotFound();
+        $this->as($this->ana)->putJson($this->url($this->work('lab1', $draft), $this->ana), ['score' => 5])->assertNotFound();
+        $this->as($this->ana)->getJson($this->url($this->work('lab1', $this->ids['juanLab3']), $this->ana))->assertNotFound();
+        $this->as($this->ana)->putJson($this->url($this->work('lab1', $this->ids['juanLab3']), $this->ana), ['score' => 5])->assertNotFound();
+
+        $this->assertNull($this->scoreOf('lab3', $this->juan));
+        $this->assertNull($this->scoreOf('lab1', $this->pedro));
+    }
+
+    public function test_only_the_classs_teacher_checks_its_work(): void
+    {
+        $other = $this->person('FAC-0043', 'faculty', 'Ben', 'Reyes');
+
+        foreach ([$this->work('lab1') => 'get', $this->work('lab1', $this->ids['juanLab1']) => 'get', $this->work('lab3', $this->ids['juanLab3']) => 'put'] as $path => $method) {
+            $url = $this->url($path);
+            foreach ([$this->juan, $other] as $person) {
+                $this->as($person)->json($method, $url, ['score' => 10])->assertNotFound();
+            }
+        }
+        $this->assertNull($this->scoreOf('lab3', $this->juan));
+    }
+
+    private function work(string $assignment, ?int $submission = null): string
+    {
+        return "/classwork/assignments/{$this->ids[$assignment]}/student-work".($submission ? "/{$submission}" : '');
+    }
+
+    /** The student's place in the class. */
+    private function taking(User $student): int
+    {
+        return DB::table('student_subjects')->join('enrolled_students', 'enrolled_students.id', '=', 'student_subjects.enrolled_students_id')
+            ->where('student_id', $student->id)->value('student_subjects.id');
+    }
+
+    private function submission(string $assignment, User $student, ?string $submittedUtc, array $links = []): int
+    {
+        return DB::table('class_submissions')->insertGetId([
+            'assignment_id' => $this->ids[$assignment], 'student_subject_id' => $this->taking($student), 'submitted_at' => $submittedUtc, 'links' => json_encode($links),
+        ]);
+    }
+
+    private function scores(string $assignment, User $student)
+    {
+        $assessment = DB::table('class_assignments')->where('id', $this->ids[$assignment])->value('assessment_id');
+
+        return DB::table('assessment_scores')->where(['assessment_id' => $assessment, 'student_subject_id' => $this->taking($student)]);
+    }
+
+    /** Scores it the way the website's grading sheet does. */
+    private function score(string $assignment, User $student, int $score): void
+    {
+        $assessment = DB::table('class_assignments')->where('id', $this->ids[$assignment])->value('assessment_id');
+        DB::table('assessment_scores')->insert(['assessment_id' => $assessment, 'student_subject_id' => $this->taking($student), 'score' => $score]);
+    }
+
+    private function scoreOf(string $assignment, User $student): ?int
+    {
+        return $this->scores($assignment, $student)->value('score');
     }
 
     // ------------------------------------------------------------------
@@ -455,9 +632,10 @@ class ClassworkTest extends TestCase
 
         // Juan: Lab 1 turned in on time and scored; Lab 3 turned in late, not scored yet.
         $submission = DB::table('class_submissions')->insertGetId([
-            'assignment_id' => $lab1, 'student_subject_id' => $juan, 'submitted_at' => '2026-10-19 10:00:00', 'feedback' => '<p>Nice work.</p>',
+            'assignment_id' => $lab1, 'student_subject_id' => $juan, 'submitted_at' => '2026-10-19 10:00:00', 'feedback' => 'Nice work. Close your <div> tag.',
         ]);
-        DB::table('class_submissions')->insert(['assignment_id' => $lab3, 'student_subject_id' => $juan, 'submitted_at' => '2026-10-26 01:00:00']);
+        $juanLab1 = $submission;
+        $juanLab3 = DB::table('class_submissions')->insertGetId(['assignment_id' => $lab3, 'student_subject_id' => $juan, 'submitted_at' => '2026-10-26 01:00:00']);
         DB::table('assessment_scores')->insert(['assessment_id' => $lab1Assessment, 'student_subject_id' => $juan, 'score' => 18]);
 
         $file = fn (string $column, int $owner, string $name) => DB::table('classwork_files')->insertGetId([
@@ -468,7 +646,7 @@ class ClassworkTest extends TestCase
         $juanFile = $file('submission_id', $submission, 'juan-stack.zip');
         $draftFile = $file('material_id', $draftNotes, 'draft.pdf');
 
-        $this->ids = compact('category', 'week1', 'week2', 'lab1', 'lab2', 'lab3', 'quiz', 'slides', 'archived', 'draftNotes', 'slidesFile', 'juanFile', 'draftFile');
+        $this->ids = compact('category', 'week1', 'week2', 'lab1', 'lab2', 'lab3', 'quiz', 'slides', 'archived', 'draftNotes', 'slidesFile', 'juanFile', 'draftFile', 'juanLab1', 'juanLab3');
 
         (require database_path('migrations/2026_12_01_100000_add_public_id_to_classes.php'))->up();
         PublicClassId::flush();
