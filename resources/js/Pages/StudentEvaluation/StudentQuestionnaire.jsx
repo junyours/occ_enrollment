@@ -16,10 +16,17 @@ import {
 } from "@/Components/ui/alert-dialog";
 import { Skeleton } from "@/Components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/Lib/Utils";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 
 const PAGE =
   "px-4 py-12 mx-auto space-y-6 max-w-7xl dark:bg-gray-900 dark:text-white";
+
+// A question and its five ratings: a table row on a computer. On phones and
+// tablets the ratings go under the question, each with what it means.
+const QUESTION =
+  "border-b dark:border-gray-600 py-3 lg:grid lg:grid-cols-[1fr_repeat(5,_4rem)] lg:items-center";
+const RATINGS = "grid grid-cols-5 mt-2 lg:contents";
 
 function StudentQuestionnaire() {
   const {
@@ -46,13 +53,6 @@ function StudentQuestionnaire() {
 
   const strengthsRef = useRef(null);
   const weaknessesRef = useRef(null);
-  const dragRef = useRef(null);
-  const dragOffset = useRef({ x: 0, y: 0 });
-
-  const [dragPos, setDragPos] = useState({
-    x: typeof window !== "undefined" ? window.innerWidth - 100 : 0,
-    y: typeof window !== "undefined" ? window.innerHeight - 100 : 0,
-  });
 
   const [openSections, setOpenSections] = useState(() =>
     Object.fromEntries(criteria.map((c) => [c.id, true]))
@@ -309,36 +309,6 @@ function StudentQuestionnaire() {
     setOpenSections(Object.fromEntries(criteria.map((c) => [c.id, expand])));
   };
 
-  useEffect(() => {
-    const onMouseMove = (e) => {
-      setDragPos({
-        x: e.clientX - dragOffset.current.x,
-        y: e.clientY - dragOffset.current.y,
-      });
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    };
-
-    const el = dragRef.current;
-    if (el) {
-      const onMouseDown = (e) => {
-        dragOffset.current = {
-          x: e.clientX - el.getBoundingClientRect().left,
-          y: e.clientY - el.getBoundingClientRect().top,
-        };
-        document.addEventListener("mousemove", onMouseMove);
-        document.addEventListener("mouseup", onMouseUp);
-      };
-
-      el.addEventListener("mousedown", onMouseDown);
-      return () => el.removeEventListener("mousedown", onMouseDown);
-    }
-    // The circle is on the page once the questions are.
-  }, [draftState]);
-
   const getCounterColor = (wordCount, text) => {
     if (!text.trim()) return "text-gray-500 dark:text-gray-400";
     if (wordCount < MIN_FEEDBACK_WORDS) return "text-red-600 dark:text-red-400";
@@ -374,7 +344,7 @@ function StudentQuestionnaire() {
         </p>
       </div>
 
-      <div className="relative p-4 border border-blue-200 rounded shadow dark:border-blue-700 bg-blue-50 dark:bg-blue-900">
+      <div className="relative hidden p-4 border border-blue-200 rounded shadow lg:block dark:border-blue-700 bg-blue-50 dark:bg-blue-900">
         <h2 className="absolute px-6 font-semibold text-blue-700 -top-3 left-4 bg-blue-50 dark:bg-blue-900 text-large">
           Rating Legend
         </h2>
@@ -430,12 +400,18 @@ function StudentQuestionnaire() {
       <div className={PAGE}>
         {heading}
 
-        <div className="flex flex-col items-center justify-between w-full gap-4 md:flex-row">
-          <div className="flex-1">
-            <div className="mb-1 text-sm">
-              Progress: {answeredCount} / {totalQuestions} questions,
-              {isStrengthsValid ? " ✓ Strengths," : " ✗ Strengths,"}
-              {isWeaknessesValid ? " ✓ Weaknesses" : " ✗ Weaknesses"}
+        {/* Stays under the top bar while scrolling: with the button on a
+            computer, without it on small screens. */}
+        <div className="contents lg:flex lg:items-center lg:gap-4 lg:sticky lg:top-14 lg:z-20 lg:-mx-4 lg:px-4 lg:py-3 lg:bg-background lg:dark:bg-gray-900">
+          <div className="sticky z-20 px-4 py-2 mt-4 -mx-4 top-14 bg-background dark:bg-gray-900 lg:static lg:flex-1 lg:p-0 lg:m-0">
+            <div className="flex justify-between gap-2 mb-1 text-xs lg:text-sm">
+              <span>
+                <span className="hidden lg:inline">Progress: </span>
+                {answeredCount} / {totalQuestions} questions,
+                {isStrengthsValid ? " ✓ Strengths," : " ✗ Strengths,"}
+                {isWeaknessesValid ? " ✓ Weaknesses" : " ✗ Weaknesses"}
+              </span>
+              <span className="font-semibold">{progressPercent}%</span>
             </div>
             <div className="w-full h-3 overflow-hidden bg-gray-200 rounded-full dark:bg-gray-700">
               <div
@@ -447,7 +423,7 @@ function StudentQuestionnaire() {
 
           <Button
             variant="outline"
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 mx-auto mt-4 w-fit lg:m-0"
             onClick={() => {
               const anyClosed = Object.values(openSections).some(
                 (isOpen) => !isOpen
@@ -469,46 +445,6 @@ function StudentQuestionnaire() {
           </Button>
         </div>
 
-        <div
-          ref={dragRef}
-          className="fixed z-50 cursor-move group"
-          style={{
-            left: dragPos.x,
-            top: dragPos.y,
-            width: "56px",
-            height: "56px",
-          }}
-          title={`${progressPercent}% Complete`}
-        >
-          <div className="relative w-14 h-14">
-            <svg
-              className="w-full h-full transform -rotate-90"
-              viewBox="0 0 36 36"
-            >
-              <path
-                d="M18 2.0845a15.9155 15.9155 0 1 1 0 31.831a15.9155 15.9155 0 1 1 0 -31.831"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                className="text-gray-300 dark:text-gray-700"
-              />
-              <path
-                d="M18 2.0845a15.9155 15.9155 0 1 1 0 31.831a15.9155 15.9155 0 1 1 0 -31.831"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeDasharray="100"
-                strokeDashoffset={100 - progressPercent}
-                strokeLinecap="round"
-                className="text-blue-500 transition-all duration-300"
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-blue-700 transition-transform group-hover:scale-110">
-              {progressPercent}%
-            </div>
-          </div>
-        </div>
-
         {criteria.map((c) => (
           <Card key={c.id} className="border dark:border-gray-700">
             <CardHeader
@@ -522,7 +458,7 @@ function StudentQuestionnaire() {
                 <span>{openSections[c.id] ? "−" : "+"}</span>
               </div>
 
-              <div className="grid grid-cols-[1fr_repeat(5,_4rem)] items-center bg-gray-200 dark:bg-gray-700 rounded px-2 py-1 text-sm font-semibold">
+              <div className="hidden lg:grid grid-cols-[1fr_repeat(5,_4rem)] items-center bg-gray-200 dark:bg-gray-700 rounded px-2 py-1 text-sm font-semibold">
                 <span></span>
                 {[5, 4, 3, 2, 1].map((num) => (
                   <span key={num} className="text-center">
@@ -533,11 +469,11 @@ function StudentQuestionnaire() {
             </CardHeader>
 
             {openSections[c.id] && (
-              <CardContent className="pt-4">
+              <CardContent className="px-3 pt-4 lg:px-6">
                 {c.questions.map((q, index) => (
                   <div
                     key={q.id}
-                    className={`grid grid-cols-[1fr_repeat(5,_4rem)] items-center border-b dark:border-gray-600 py-3 ${
+                    className={`${QUESTION} ${
                       !answers[q.id]
                         ? "bg-red-50 dark:bg-red-900/30 border-l-4 border-red-500 font-semibold"
                         : ""
@@ -547,19 +483,36 @@ function StudentQuestionnaire() {
                       {index + 1}. {q.question_text}
                     </p>
 
-                    {[5, 4, 3, 2, 1].map((opt) => (
-                      <div key={opt} className="flex justify-center px-2">
-                        <input
-                          type="radio"
-                          name={`question_${q.id}`}
-                          value={opt}
-                          checked={answers[q.id] === opt}
-                          onChange={() => handleAnswerChange(q.id, opt)}
-                          disabled={isPreview}
-                          title={ratingDescriptions[opt]}
-                        />
-                      </div>
-                    ))}
+                    <div className={RATINGS}>
+                      {[5, 4, 3, 2, 1].map((opt) => (
+                        <label
+                          key={opt}
+                          className={cn(
+                            "flex flex-col items-center gap-1 px-0.5 py-2 text-center rounded-md lg:flex-row lg:justify-center lg:px-2 lg:py-0",
+                            !isPreview && "cursor-pointer",
+                            answers[q.id] === opt &&
+                              "bg-blue-100 dark:bg-blue-900 lg:bg-transparent lg:dark:bg-transparent"
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            className="w-5 h-5 lg:w-auto lg:h-auto"
+                            name={`question_${q.id}`}
+                            value={opt}
+                            checked={answers[q.id] === opt}
+                            onChange={() => handleAnswerChange(q.id, opt)}
+                            disabled={isPreview}
+                            title={ratingDescriptions[opt]}
+                          />
+                          <span className="text-sm font-bold lg:hidden">
+                            {opt}
+                          </span>
+                          <span className="text-[11px] font-normal leading-tight lg:hidden">
+                            {ratingDescriptions[opt]}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </CardContent>
@@ -729,18 +682,20 @@ function QuestionsSkeleton({ criteria }) {
         <Card key={c.id} className="border dark:border-gray-700">
           <CardHeader className="px-4 py-2 space-y-2 bg-gray-100 rounded-t dark:bg-gray-800">
             <Skeleton className="w-48 h-7" />
-            <Skeleton className="w-full h-7" />
+            <Skeleton className="hidden w-full h-7 lg:block" />
           </CardHeader>
-          <CardContent className="pt-4">
+          <CardContent className="px-3 pt-4 lg:px-6">
             {c.questions.map((q) => (
-              <div
-                key={q.id}
-                className="grid grid-cols-[1fr_repeat(5,_4rem)] items-center border-b dark:border-gray-600 py-3"
-              >
+              <div key={q.id} className={QUESTION}>
                 <Skeleton className="w-3/4 h-6 ml-2" />
-                {[5, 4, 3, 2, 1].map((opt) => (
-                  <Skeleton key={opt} className="w-4 h-4 mx-auto rounded-full" />
-                ))}
+                <div className={RATINGS}>
+                  {[5, 4, 3, 2, 1].map((opt) => (
+                    <Skeleton
+                      key={opt}
+                      className="h-20 mx-1 lg:w-4 lg:h-4 lg:mx-auto lg:rounded-full"
+                    />
+                  ))}
+                </div>
               </div>
             ))}
           </CardContent>
@@ -756,7 +711,7 @@ function QuestionsSkeleton({ criteria }) {
 }
 
 StudentQuestionnaire.layout = (page) => (
-  <AuthenticatedLayout>{page}</AuthenticatedLayout>
+  <AuthenticatedLayout stickyContent>{page}</AuthenticatedLayout>
 );
 
 export default StudentQuestionnaire;
