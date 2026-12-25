@@ -226,6 +226,7 @@ occ_enrollment/
 |   |   `-- app.jsx          React/Inertia entry point
 |   `-- views/               Root Blade view, email templates, and PDF views
 |-- routes/                  Web, API, auth, console, and feature route files
+|-- scripts/                 Development helpers, such as `npm run ip`
 |-- storage/                 Runtime files, caches, logs, and stored files
 `-- tests/                   Feature and unit tests
 ```
@@ -245,6 +246,7 @@ occ_enrollment/
 | `composer dev` | Start Laravel, the queue listener, and Vite together after configuring an asynchronous queue |
 | `php artisan serve` | Start the Laravel development server |
 | `npm run dev` | Start Vite with frontend hot reload |
+| `npm run ip` | Write this computer's current IP address into the `.env` of the SIS and of the mobile app (the `sis-mobile-app` folder beside this one). Run it after changing networks, then restart both servers. Windows only |
 | `npm run build` | Generate production frontend assets in `public/build/` |
 | `php artisan route:list` | Inspect registered routes and middleware |
 | `php artisan config:clear` | Clear cached environment configuration |

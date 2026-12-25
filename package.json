@@ -4,6 +4,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
+        "ip": "powershell -NoProfile -File scripts/use-my-ip.ps1",
         "test:js": "node --test \"tests/js/*.test.mjs\""
     },
     "devDependencies": {
