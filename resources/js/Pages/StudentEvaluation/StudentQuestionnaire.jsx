@@ -14,8 +14,12 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
 } from "@/Components/ui/alert-dialog";
+import { Skeleton } from "@/Components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+
+const PAGE =
+  "px-4 py-12 mx-auto space-y-6 max-w-7xl dark:bg-gray-900 dark:text-white";
 
 function StudentQuestionnaire() {
   const {
@@ -36,6 +40,9 @@ function StudentQuestionnaire() {
   const [anonymous, setAnonymous] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  // "loading", "ready" or "failed". The questions show only once the saved
+  // draft is in, or it would replace what the student has just answered.
+  const [draftState, setDraftState] = useState(isPreview ? "ready" : "loading");
 
   const strengthsRef = useRef(null);
   const weaknessesRef = useRef(null);
@@ -100,12 +107,15 @@ function StudentQuestionnaire() {
       setAnonymous(feedback?.anonymous || false);
       return;
     }
+    if (draftState !== "loading") return;
 
+    let left = false;
     axios
       .get(
         `/student/evaluation/draft/${evaluation.evaluation_id}/${evaluation.student_subject_id}`
       )
       .then((res) => {
+        if (left) return;
         const draft = res.data;
         if (draft) {
           setAnswers(draft.answers || {});
@@ -113,13 +123,27 @@ function StudentQuestionnaire() {
           setWeaknesses(draft.weaknesses || "");
           setAnonymous(draft.anonymous || false);
         }
+        setDraftState("ready");
       })
-      .catch((err) => console.error("Failed to load draft", err));
-  }, [evaluation.evaluation_id, evaluation.student_subject_id, isPreview]);
+      .catch((err) => {
+        if (left) return;
+        console.error("Failed to load draft", err);
+        setDraftState("failed");
+      });
 
-  // Auto-save unless preview, or while it's being submitted
+    return () => {
+      left = true;
+    };
+  }, [
+    evaluation.evaluation_id,
+    evaluation.student_subject_id,
+    isPreview,
+    draftState,
+  ]);
+
+  // Auto-save unless preview, before the draft is in, or while it's being submitted
   useEffect(() => {
-    if (isPreview || submitting) return;
+    if (isPreview || submitting || draftState !== "ready") return;
 
     const timeout = setTimeout(() => {
       if (answeredCount > 0 || strengths || weaknesses) {
@@ -154,7 +178,7 @@ function StudentQuestionnaire() {
     }, 1000);
 
     return () => clearTimeout(timeout);
-  }, [answers, strengths, weaknesses, anonymous, submitting]);
+  }, [answers, strengths, weaknesses, anonymous, submitting, draftState]);
 
   const handleAnswerChange = (questionId, value) => {
     if (!isPreview) {
@@ -312,7 +336,8 @@ function StudentQuestionnaire() {
       el.addEventListener("mousedown", onMouseDown);
       return () => el.removeEventListener("mousedown", onMouseDown);
     }
-  }, []);
+    // The circle is on the page once the questions are.
+  }, [draftState]);
 
   const getCounterColor = (wordCount, text) => {
     if (!text.trim()) return "text-gray-500 dark:text-gray-400";
@@ -327,43 +352,83 @@ function StudentQuestionnaire() {
     return "border-green-500 focus:ring-green-500 focus:border-green-500";
   };
 
+  const heading = (
+    <>
+      <h1 className="mb-4 text-2xl font-bold text-blue-800 dark:text-blue-300">
+        Student Evaluation Questionnaire
+      </h1>
+
+      <div className="flex justify-between p-4 bg-white border border-gray-300 rounded shadow dark:bg-gray-800 dark:border-gray-600">
+        <p className="font-medium">
+          Faculty:{" "}
+          <span className="font-bold">
+            {evaluation.instructor_first_name}{" "}
+            {evaluation.instructor_last_name}
+          </span>
+        </p>
+        <p className="font-medium">
+          Subject:{" "}
+          <span className="font-bold">
+            {evaluation.subject_code} - {evaluation.subject_title}
+          </span>
+        </p>
+      </div>
+
+      <div className="relative p-4 border border-blue-200 rounded shadow dark:border-blue-700 bg-blue-50 dark:bg-blue-900">
+        <h2 className="absolute px-6 font-semibold text-blue-700 -top-3 left-4 bg-blue-50 dark:bg-blue-900 text-large">
+          Rating Legend
+        </h2>
+        <div className="grid grid-cols-5 gap-4 mt-2 text-sm font-bold text-center text-gray-800 dark:text-gray-200">
+          <span>5 - Strongly Agree</span>
+          <span>4 - Agree</span>
+          <span>3 - Neutral</span>
+          <span>2 - Disagree</span>
+          <span>1 - Strongly Disagree</span>
+        </div>
+      </div>
+    </>
+  );
+
+  if (draftState !== "ready") {
+    return (
+      <>
+        <Head title="Faculty Evaluation Questionnaire" />
+
+        <div className={PAGE}>
+          {heading}
+          {draftState === "loading" ? (
+            <QuestionsSkeleton criteria={criteria} />
+          ) : (
+            <Card className="border dark:border-gray-700">
+              <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+                <h2 className="text-lg font-bold">
+                  Couldn’t load your saved answers
+                </h2>
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  Check your connection, then try again.
+                </p>
+                <Button
+                  variant="outline"
+                  className="flex items-center gap-2"
+                  onClick={() => setDraftState("loading")}
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Try again
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <Head title="Faculty Evaluation Questionnaire" />
 
-      <div className="px-4 py-12 mx-auto space-y-6 max-w-7xl dark:bg-gray-900 dark:text-white">
-        <h1 className="mb-4 text-2xl font-bold text-blue-800 dark:text-blue-300">
-          Student Evaluation Questionnaire
-        </h1>
-
-        <div className="flex justify-between p-4 bg-white border border-gray-300 rounded shadow dark:bg-gray-800 dark:border-gray-600">
-          <p className="font-medium">
-            Faculty:{" "}
-            <span className="font-bold">
-              {evaluation.instructor_first_name}{" "}
-              {evaluation.instructor_last_name}
-            </span>
-          </p>
-          <p className="font-medium">
-            Subject:{" "}
-            <span className="font-bold">
-              {evaluation.subject_code} - {evaluation.subject_title}
-            </span>
-          </p>
-        </div>
-
-        <div className="relative p-4 border border-blue-200 rounded shadow dark:border-blue-700 bg-blue-50 dark:bg-blue-900">
-          <h2 className="absolute px-6 font-semibold text-blue-700 -top-3 left-4 bg-blue-50 dark:bg-blue-900 text-large">
-            Rating Legend
-          </h2>
-          <div className="grid grid-cols-5 gap-4 mt-2 text-sm font-bold text-center text-gray-800 dark:text-gray-200">
-            <span>5 - Strongly Agree</span>
-            <span>4 - Agree</span>
-            <span>3 - Neutral</span>
-            <span>2 - Disagree</span>
-            <span>1 - Strongly Disagree</span>
-          </div>
-        </div>
+      <div className={PAGE}>
+        {heading}
 
         <div className="flex flex-col items-center justify-between w-full gap-4 md:flex-row">
           <div className="flex-1">
@@ -650,6 +715,43 @@ function StudentQuestionnaire() {
         )}
       </div>
     </>
+  );
+}
+
+/** The form's shape while the saved draft loads: as many questions, without their text. */
+function QuestionsSkeleton({ criteria }) {
+  return (
+    <div role="status" className="space-y-6">
+      <span className="sr-only">Loading your saved answers…</span>
+      <Skeleton className="w-full h-10" />
+
+      {criteria.map((c) => (
+        <Card key={c.id} className="border dark:border-gray-700">
+          <CardHeader className="px-4 py-2 space-y-2 bg-gray-100 rounded-t dark:bg-gray-800">
+            <Skeleton className="w-48 h-7" />
+            <Skeleton className="w-full h-7" />
+          </CardHeader>
+          <CardContent className="pt-4">
+            {c.questions.map((q) => (
+              <div
+                key={q.id}
+                className="grid grid-cols-[1fr_repeat(5,_4rem)] items-center border-b dark:border-gray-600 py-3"
+              >
+                <Skeleton className="w-3/4 h-6 ml-2" />
+                {[5, 4, 3, 2, 1].map((opt) => (
+                  <Skeleton key={opt} className="w-4 h-4 mx-auto rounded-full" />
+                ))}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ))}
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Skeleton className="h-60" />
+        <Skeleton className="h-60" />
+      </div>
+    </div>
   );
 }
 
