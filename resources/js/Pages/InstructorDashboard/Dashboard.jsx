@@ -118,8 +118,7 @@ export default function Dashboard({ dashboard }) {
                     )}>
                         <TodayClasses
                             meetings={meetings}
-                            // Classes come soonest next meeting first.
-                            upcoming={classes.find((item) => item.next)}
+                            scheduled={meetings.length > 0 || classes.some((item) => item.next)}
                             today={today}
                             className="xl:col-start-1"
                             corner={<CardSeasonCorner />}

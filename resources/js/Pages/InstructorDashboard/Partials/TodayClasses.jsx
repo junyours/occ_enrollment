@@ -2,8 +2,9 @@ import { Link } from '@inertiajs/react'
 import { ChevronRight } from 'lucide-react'
 import { buttonVariants } from '@/Components/ui/button'
 import { cn } from '@/Lib/Utils'
+import FreeTime from './FreeTime'
 import Section from './Section'
-import { classUrl, formatClock, plural, relativeDay } from '../dashboardUtils'
+import { classUrl, formatClock, plural } from '../dashboardUtils'
 
 const WARN = 'text-amber-700 dark:text-amber-400'
 
@@ -98,44 +99,23 @@ function MeetingRow({ meeting }) {
     )
 }
 
-// The soonest class still to come, for days with no classes left.
-function NextClass({ item, today }) {
-    const { next } = item
-
-    return (
-        <Link
-            href={classUrl(item)}
-            className="flex items-center justify-between gap-3 border-t px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-        >
-            <span className="min-w-0">
-                <span className="block text-xs text-muted-foreground">Next class</span>
-                <span className="block truncate text-sm font-medium">{item.title} · {item.section}</span>
-            </span>
-            <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                <span className="block font-medium text-foreground">
-                    {relativeDay(next.date, today)}{next.start ? `, ${formatClock(next.start)}` : ''}
-                </span>
-                {next.room && <span className="block">{next.room}</span>}
-            </span>
-        </Link>
-    )
-}
-
-export default function TodayClasses({ meetings, upcoming, today, className, corner }) {
-    const allDone = meetings.length > 0 && meetings.every((meeting) => meeting.state === 'done')
+export default function TodayClasses({ meetings, scheduled, today, className, corner }) {
+    // Not done while a class still waits on its attendance: its row says so.
+    const allDone = meetings.length > 0
+        && meetings.every((meeting) => meeting.state === 'done' && !['not_taken', 'unmarked'].includes(meeting.attendance?.status))
 
     return (
         <Section id="today" title="Today" meta={meetings.length > 0 && plural(meetings.length, 'class', 'classes')} className={className} corner={corner}>
-            {meetings.length === 0 ? (
-                <p className="px-4 py-6 text-sm text-muted-foreground">No classes today.</p>
-            ) : (
+            {meetings.length > 0 && (
                 <ul className="divide-y">
                     {meetings.map((meeting, index) => (
                         <MeetingRow key={`${meeting.class.key}:${meeting.start}:${index}`} meeting={meeting} />
                     ))}
                 </ul>
             )}
-            {(meetings.length === 0 || allDone) && upcoming && <NextClass item={upcoming} today={today} />}
+            {(meetings.length === 0 || allDone) && (
+                <FreeTime done={allDone} scheduled={scheduled} today={today} className={allDone && 'border-t'} />
+            )}
         </Section>
     )
 }

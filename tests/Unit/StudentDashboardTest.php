@@ -224,19 +224,17 @@ class StudentDashboardTest extends TestCase
         $this->assertSame('08:00', $dashboard['today'][0]['start']);
         $this->assertSame('201', $dashboard['today'][0]['room']);
         $this->assertSame('santos', $dashboard['today'][0]['instructor']['last_name']);
-        $this->assertNull($dashboard['next'], 'Classes are still left today.');
     }
 
-    public function test_next_class_day_when_nothing_is_left_today(): void
+    public function test_a_free_day_is_not_the_same_as_no_schedule_yet(): void
     {
+        $this->takeClass('IT101', ['day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA']);
+        $this->assertFalse($this->build()['scheduled']);
+
         $this->takeClass('MATH', ['day' => 'Mon,Wed', 'start_time' => '08:00', 'end_time' => '09:00']);
-        $this->takeClass('IT101', ['day' => 'Tuesday', 'start_time' => '08:00', 'end_time' => '09:30']);
-        $this->takeClass('PE', ['day' => 'Wednesday', 'start_time' => '07:00', 'end_time' => '08:00']);
-
-        $next = $this->build('2026-12-08 15:00')['next'];
-
-        $this->assertSame('2026-12-09', $next['date']);
-        $this->assertSame(['PE', 'MATH'], array_map(fn($row) => $row['class']['code'], $next['classes']));
+        $dashboard = $this->build();
+        $this->assertTrue($dashboard['scheduled']);
+        $this->assertSame([], $dashboard['today']);
     }
 
     public function test_dropped_and_other_semester_classes_are_left_out(): void

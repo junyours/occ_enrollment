@@ -5,7 +5,6 @@ import {
     CalendarDays,
     ChevronRight,
     ClipboardCheck,
-    Coffee,
     GraduationCap,
     Megaphone,
     UserX,
@@ -14,6 +13,7 @@ import {
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
 import { formatFullName, cn } from '@/Lib/Utils'
+import FreeTime from '@/Pages/InstructorDashboard/Partials/FreeTime'
 import Section from '@/Pages/InstructorDashboard/Partials/Section'
 import StatusBadge from '@/Pages/InstructorClasses/ClassComponents/Classwork/Shared/StatusBadge'
 import {
@@ -129,16 +129,17 @@ function MeetingRow({ meeting, isNext }) {
     )
 }
 
-function TodayClasses({ meetings, next, today, className, corner }) {
+function TodayClasses({ meetings, scheduled, today, className, corner }) {
     const nextIndex = meetings.findIndex((meeting) => meeting.state === 'upcoming')
     const ongoing = meetings.some((meeting) => meeting.state === 'ongoing')
     const left = meetings.filter((meeting) => meeting.state === 'upcoming' || meeting.state === 'ongoing').length
+    const allDone = meetings.length > 0 && meetings.every((meeting) => meeting.state === 'done')
 
     return (
         <Section
             id="today"
             title="Today's classes"
-            meta={meetings.length > 0 && (left > 0 ? `${plural(left, 'class', 'classes')} left` : 'Done for today')}
+            meta={left > 0 && `${plural(left, 'class', 'classes')} left`}
             className={className}
             corner={corner}
         >
@@ -155,33 +156,9 @@ function TodayClasses({ meetings, next, today, className, corner }) {
                 </ul>
             )}
 
-            {meetings.length === 0 && (
-                <p className="flex items-center gap-2 px-4 pt-4 text-sm text-muted-foreground">
-                    <Coffee aria-hidden="true" className="size-4" />
-                    No classes today.
-                </p>
+            {(meetings.length === 0 || allDone) && (
+                <FreeTime done={allDone} scheduled={scheduled} today={today} className={allDone && 'border-t'} />
             )}
-
-            {next && (
-                <div className={cn('px-4 pb-4', meetings.length > 0 ? 'border-t pt-3' : 'pt-2')}>
-                    <p className="text-xs font-medium text-muted-foreground">
-                        Next class day: {relativeDay(next.date, today)}
-                        {daysBetween(today, next.date) > 1 && `, ${formatShortDay(next.date)}`}
-                    </p>
-                    <ul className="mt-2 space-y-1.5">
-                        {next.classes.map((meeting, index) => (
-                            <li key={`${meeting.class.key}-${index}`} className="flex gap-3 text-sm">
-                                <span className="w-[5.5rem] shrink-0 text-xs tabular-nums leading-5 text-muted-foreground">
-                                    {meeting.start ? formatClock(meeting.start) : 'TBA'}
-                                </span>
-                                <span className="min-w-0 truncate">{meeting.class.title}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
-
-            {meetings.length === 0 && !next && <div className="pb-4" />}
         </Section>
     )
 }
@@ -350,8 +327,8 @@ export default function Dashboard({ dashboard }) {
         now,
         drop_after: dropAfter,
         enrolled,
+        scheduled,
         today: meetings,
-        next,
         absences,
         announcements,
         grades,
@@ -388,7 +365,7 @@ export default function Dashboard({ dashboard }) {
 
                     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:items-start">
                         <div className="space-y-6">
-                            <TodayClasses meetings={meetings} next={next} today={today} corner={<CardSeasonCorner />} />
+                            <TodayClasses meetings={meetings} scheduled={scheduled} today={today} corner={<CardSeasonCorner />} />
                             <StudentTodo schoolYearId={schoolYear?.id} />
                         </div>
                         <div className="space-y-6">

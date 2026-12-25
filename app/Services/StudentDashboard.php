@@ -48,8 +48,9 @@ class StudentDashboard
             'now' => $this->now->toIso8601String(),
             'drop_after' => InstructorDashboard::DROP_AFTER,
             'enrolled' => false,
+            // Whether any class has a day set: without one, "no classes today" isn't known.
+            'scheduled' => false,
             'today' => [],
-            'next' => null,
             'absences' => [],
             'announcements' => ['total' => 0, 'items' => []],
             'grades' => [],
@@ -70,8 +71,8 @@ class StudentDashboard
         $summer = $this->isSummer($schoolYear);
 
         $dashboard['enrolled'] = true;
+        $dashboard['scheduled'] = $classes->contains(fn($class) => collect($class['meetings'])->contains(fn($meeting) => $meeting['days'] !== []));
         $dashboard['today'] = $this->today($classes);
-        $dashboard['next'] = $this->next($classes, $dashboard['today']);
         $dashboard['absences'] = $this->absences($regular);
         $dashboard['announcements'] = $this->unreadAnnouncements($studentId, $regular);
         $dashboard['grades'] = $this->releasedGrades($studentId, $regular, $summer);
@@ -268,45 +269,6 @@ class StudentDashboard
         usort($rows, fn($a, $b) => [$a['start'] ?? '99:99', $a['class']['title']] <=> [$b['start'] ?? '99:99', $b['class']['title']]);
 
         return $rows;
-    }
-
-    /**
-     * When nothing is left today: the next meeting within the coming week,
-     * with the other classes that day.
-     */
-    private function next(Collection $classes, array $today): ?array
-    {
-        $left = array_filter($today, fn($row) => in_array($row['state'], ['upcoming', 'ongoing'], true));
-
-        if ($left !== []) {
-            return null;
-        }
-
-        for ($offset = 1; $offset <= 7; $offset++) {
-            $date = $this->now->addDays($offset);
-            $rows = [];
-
-            foreach ($classes as $class) {
-                foreach ($class['meetings'] as $meeting) {
-                    if (in_array($date->dayOfWeek, $meeting['days'], true)) {
-                        $rows[] = [
-                            'class' => $this->ref($class),
-                            'start' => $meeting['start'],
-                            'end' => $meeting['end'],
-                            'room' => $meeting['room'],
-                        ];
-                    }
-                }
-            }
-
-            if ($rows !== []) {
-                usort($rows, fn($a, $b) => [$a['start'] ?? '99:99', $a['class']['title']] <=> [$b['start'] ?? '99:99', $b['class']['title']]);
-
-                return ['date' => $date->toDateString(), 'classes' => $rows];
-            }
-        }
-
-        return null;
     }
 
     /**
