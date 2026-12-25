@@ -166,6 +166,7 @@ export default function SectionStudents({ nstpSection, faculty }) {
 
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
+            refetch();
             setSubmitting(false)
             return;
         } finally {
@@ -189,6 +190,7 @@ export default function SectionStudents({ nstpSection, faculty }) {
 
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
+            refetch();
             setSubmitting(false)
             return;
         } finally {
@@ -213,6 +215,7 @@ export default function SectionStudents({ nstpSection, faculty }) {
 
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
+            refetch();
             setSubmitting(false)
             return;
         } finally {
@@ -237,6 +240,7 @@ export default function SectionStudents({ nstpSection, faculty }) {
 
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
+            refetch();
             setSubmitting(false)
             return;
         } finally {

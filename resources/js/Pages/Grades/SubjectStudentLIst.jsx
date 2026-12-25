@@ -12,6 +12,7 @@ import { computeFinalGrade } from './GradeUtility';
 import { Badge } from '@/Components/ui/badge';
 import BackButton from '@/Components/ui/BackButton';
 import { formatName } from '@/Lib/InfoUtils';
+import { toast } from 'sonner';
 
 const statusMap = {
     draft: { color: "text-gray-500", icon: FileText },
@@ -44,11 +45,18 @@ function SubjectStudentLIst({ faculty, subject }) {
         return response.data;
     };
 
-    const { data: studentList, isLoading: studentLoading, isError } = useQuery({
+    const { data: studentList, isLoading: studentLoading, isError, refetch: refetchStudents } = useQuery({
         queryKey: ['faculty.subjects.students', subject.id],
         queryFn: selectSubject,
         enabled: !!subject.id,
     });
+
+    // The grades moved on since this page loaded (say, the instructor took
+    // them back), so the list may be old too.
+    const refused = (what) => (errors) => {
+        toast.error(`Couldn’t ${what} the grades`, { description: errors.grades ?? 'Please try again.' });
+        refetchStudents();
+    }
 
     const verify = async (type) => {
         setSubimitting(true)
@@ -62,6 +70,7 @@ function SubjectStudentLIst({ faculty, subject }) {
             {},
             {
                 preserveScroll: true,
+                onError: refused('verify'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false)
@@ -82,6 +91,7 @@ function SubjectStudentLIst({ faculty, subject }) {
             {},
             {
                 preserveScroll: true,
+                onError: refused('unverify'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false)
@@ -102,6 +112,7 @@ function SubjectStudentLIst({ faculty, subject }) {
             { message: rejectionMessage },
             {
                 preserveScroll: true,
+                onError: refused('reject'),
                 onFinish: async () => {
                     await refetch()
                     setSubimitting(false)
@@ -122,6 +133,7 @@ function SubjectStudentLIst({ faculty, subject }) {
             {},
             {
                 preserveScroll: true,
+                onError: refused('unreject'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false)

@@ -18,6 +18,7 @@ use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\FinalRating;
 use App\Services\GradeReleaseNotices;
+use App\Services\GradeReview;
 use App\Services\GradeUploadGate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -416,11 +417,9 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        // Dynamically update (matches your other methods now!)
-        $submission->update([
-            "{$period}_status"      => 'verified',
-            "{$period}_verified_at" => now()
-        ]);
+        if ($refused = $this->reviewNstpGrades('verify', $sectionId, $period, ["{$period}_verified_at" => now()])) {
+            return $refused;
+        }
 
         log_activity(
             "nstp_{$period}_grades_verified",
@@ -456,10 +455,9 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        $submission->update([
-            "{$period}_status"      => 'submitted',
-            "{$period}_verified_at" => null
-        ]);
+        if ($refused = $this->reviewNstpGrades('unverify', $sectionId, $period, ["{$period}_verified_at" => null])) {
+            return $refused;
+        }
 
         log_activity(
             "nstp_{$period}_grades_unverified",
@@ -495,10 +493,9 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        $submission->update([
-            "{$period}_status"            => 'rejected',
-            "{$period}_rejection_message" => $request->message
-        ]);
+        if ($refused = $this->reviewNstpGrades('reject', $sectionId, $period, ["{$period}_rejection_message" => $request->message])) {
+            return $refused;
+        }
 
         log_activity(
             "nstp_{$period}_grades_rejected",
@@ -538,10 +535,9 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        $submission->update([
-            "{$period}_status"            => 'submitted',
-            "{$period}_rejection_message" => null
-        ]);
+        if ($refused = $this->reviewNstpGrades('unreject', $sectionId, $period, ["{$period}_rejection_message" => null])) {
+            return $refused;
+        }
 
         log_activity(
             "nstp_{$period}_grades_unrejected",
@@ -572,6 +568,22 @@ class GradeController extends Controller
         return response()->json($students, 200);
     }
 
+    /** Takes a review step for a class. Null when it's done, otherwise back to the page with why it wasn't. */
+    private function reviewGrades(string $step, $classId, string $period, array $details)
+    {
+        $refusal = app(GradeReview::class)->take($step, GradeSubmission::where('year_section_subjects_id', $classId), $period, $details);
+
+        return $refusal === null ? null : back()->withErrors(['grades' => $refusal]);
+    }
+
+    /** The same for an NSTP class, as a JSON reply. */
+    private function reviewNstpGrades(string $step, $sectionId, string $period, array $details)
+    {
+        $refusal = app(GradeReview::class)->take($step, NstpGradeSubmission::where('nstp_section_id', $sectionId), $period, $details);
+
+        return $refusal === null ? null : response()->json(['message' => $refusal], 409);
+    }
+
     // public function verifyGrades($yearSectionSubjectsId)
     // {
     //     GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
@@ -583,20 +595,12 @@ class GradeController extends Controller
 
     public function verifyMidtermGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'verified',
-                'midterm_verified_at' => now(),
-            ]);
+        return $this->reviewGrades('verify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now()]);
     }
 
     public function verifyFinalGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'verified',
-                'final_verified_at' => now(),
-            ]);
+        return $this->reviewGrades('verify', $yearSectionSubjectsId, 'final', ['final_verified_at' => now()]);
     }
 
     // public function rejectGrades($yearSectionSubjectsId, Request $request)
@@ -610,38 +614,22 @@ class GradeController extends Controller
 
     public function rejectMidtermGrades($yearSectionSubjectsId, Request $request)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'rejected',
-                'midterm_rejection_message' => $request->message,
-            ]);
+        return $this->reviewGrades('reject', $yearSectionSubjectsId, 'midterm', ['midterm_rejection_message' => $request->message]);
     }
 
     public function rejectFinalGrades($yearSectionSubjectsId, Request $request)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'rejected',
-                'final_rejection_message' => $request->message,
-            ]);
+        return $this->reviewGrades('reject', $yearSectionSubjectsId, 'final', ['final_rejection_message' => $request->message]);
     }
 
     public function unrejectMidtermGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'submitted',
-                'midterm_rejection_message' => null,
-            ]);
+        return $this->reviewGrades('unreject', $yearSectionSubjectsId, 'midterm', ['midterm_rejection_message' => null]);
     }
 
     public function unrejectFinalGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'submitted',
-                'final_rejection_message' => null,
-            ]);
+        return $this->reviewGrades('unreject', $yearSectionSubjectsId, 'final', ['final_rejection_message' => null]);
     }
 
     // public function cancelVerifyGrade($yearSectionSubjectsId)
@@ -655,19 +643,11 @@ class GradeController extends Controller
 
     public function unVerifyMidtermGrade($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'submitted',
-                'midterm_verified_at' => now(),
-            ]);
+        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now()]);
     }
     public function unVerifyFinalGrade($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'submitted',
-                'final_verified_at' => now(),
-            ]);
+        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'final', ['final_verified_at' => now()]);
     }
 
     public function instructorListSubmittion()
@@ -1002,55 +982,49 @@ class GradeController extends Controller
 
     public function deployMidtermGrades($yearSectionSubjectsId)
     {
-        $this->deployGradesFor((int) $yearSectionSubjectsId, 'midterm');
+        return $this->deployGradesFor((int) $yearSectionSubjectsId, 'midterm');
     }
 
 
     public function deployFinalGrades($yearSectionSubjectsId)
     {
-        $this->deployGradesFor((int) $yearSectionSubjectsId, 'final');
+        return $this->deployGradesFor((int) $yearSectionSubjectsId, 'final');
     }
 
     /** Releases a period's grades to the class's students, and tells them. */
-    private function deployGradesFor(int $classId, string $period): void
+    private function deployGradesFor(int $classId, string $period)
     {
-        $deployed = GradeSubmission::where('year_section_subjects_id', '=', $classId)
-            ->update([
-                "{$period}_status" => 'deployed',
-                "{$period}_deployed_at" => now(),
-            ]);
-
-        if ($deployed > 0) {
-            // Released final grades keep the rating they were released with.
-            FinalRating::syncClass($classId);
-
-            // The grades are out either way; a failed notice is only logged.
-            rescue(fn() => app(GradeReleaseNotices::class)->send($classId, $period));
+        if ($refused = $this->reviewGrades('deploy', $classId, $period, ["{$period}_deployed_at" => now()])) {
+            return $refused;
         }
+
+        // Released final grades keep the rating they were released with.
+        FinalRating::syncClass($classId);
+
+        // The grades are out either way; a failed notice is only logged.
+        rescue(fn() => app(GradeReleaseNotices::class)->send($classId, $period));
+    }
+
+    /** Takes a period's grades back from the students, to be deployed again later. */
+    private function undeployGradesFor(int $classId, string $period)
+    {
+        if ($refused = $this->reviewGrades('undeploy', $classId, $period, ["{$period}_deployed_at" => null])) {
+            return $refused;
+        }
+
+        // The saved rating goes until the final grades are released again.
+        FinalRating::syncClass($classId);
     }
 
     public function undeployMidtermGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'midterm_status' => 'verified',
-                'midterm_deployed_at' => null,
-            ]);
-
-        FinalRating::syncClass((int) $yearSectionSubjectsId);
+        return $this->undeployGradesFor((int) $yearSectionSubjectsId, 'midterm');
     }
 
 
     public function undeployFinalGrades($yearSectionSubjectsId)
     {
-        GradeSubmission::where('year_section_subjects_id', '=', $yearSectionSubjectsId)
-            ->update([
-                'final_status' => 'verified',
-                'final_deployed_at' => null,
-            ]);
-
-        // Taken back: the saved rating goes until it's released again.
-        FinalRating::syncClass((int) $yearSectionSubjectsId);
+        return $this->undeployGradesFor((int) $yearSectionSubjectsId, 'final');
     }
 
     public function programHeadName($yearSectionSubjectsId)

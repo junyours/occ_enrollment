@@ -59,12 +59,19 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
         return response.data;
     };
 
-    const { data: studentList, isLoading: studentLoading, isError } = useQuery({
+    const { data: studentList, isLoading: studentLoading, isError, refetch: refetchStudents } = useQuery({
         queryKey: ['faculty.verified.subjects.students', subject.id],
         queryFn: fetchSubjectsStudents,
         enabled: !!subject.id,
     });
 
+
+    // The grades moved on since this page loaded (say, the program head
+    // unverified them), so the list may be old too.
+    const refused = (what) => (errors) => {
+        toast.error(`Couldn’t ${what} the grades`, { description: errors.grades ?? 'Please try again.' });
+        refetchStudents();
+    }
 
     const deploy = async (type) => {
         setSubimitting(true);
@@ -81,13 +88,7 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                 onSuccess: () => {
                     toast.success("Deployed successfully");
                 },
-                onError: (errors) => {
-                    if (errors && errors.grades) {
-
-                    } else {
-                        toast.error("Failed to submit");
-                    }
-                },
+                onError: refused('deploy'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false);
@@ -108,13 +109,7 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
             {},
             {
                 preserveScroll: true,
-                onError: (errors) => {
-                    if (errors && errors.grades) {
-
-                    } else {
-                        toast.error("Failed to submit");
-                    }
-                },
+                onError: refused('undeploy'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false);
