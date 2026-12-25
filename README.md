@@ -233,7 +233,7 @@ occ_enrollment/
 
 ### Finding the code for a feature
 
-- Start at `routes/web.php` and its included feature route files for browser workflows. Token-authenticated mobile and CSG attendance endpoints are defined in `routes/api.php`. The OAuth endpoints for Continue with SIS-OCC are in `routes/oauth.php`; see [docs/oauth/server-setup.md](docs/oauth/server-setup.md#code-map).
+- Start at `routes/web.php` and its included feature route files for browser workflows. Token-authenticated mobile and CSG attendance endpoints are defined in `routes/api.php`. What the SIS mobile app sends and expects back is described in [docs/mobile-api](docs/mobile-api/README.md). The OAuth endpoints for Continue with SIS-OCC are in `routes/oauth.php`; see [docs/oauth/server-setup.md](docs/oauth/server-setup.md#code-map).
 - Follow the route to a controller under `app/Http/Controllers/`, then to its models and services.
 - Inertia page names resolve to `resources/js/Pages/<name>.jsx`. Match the spelling and capitalization used by `Inertia::render()`.
 - The `@/` frontend import alias points to `resources/js/`. Shared UI primitives are in `Components/ui/`, and role navigation is configured in `Components/Config/menuConfig.js`.
