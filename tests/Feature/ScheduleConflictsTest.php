@@ -166,6 +166,7 @@ class ScheduleConflictsTest extends TestCase
     {
         $this->schedule('B', ['room_id' => 1]);
         $class = $this->schedule('A', ['day' => 'Tuesday']);
+        $this->markAsGened($class);
         $this->actingAs($this->person('gened_coordinator'));
         $save = fn (array $changes) => $this->post(route('gened-coordinator.update.class'), ['id' => $class, ...self::FREE, ...$changes]);
 
@@ -173,6 +174,64 @@ class ScheduleConflictsTest extends TestCase
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Tuesday', 'room_id' => null]);
         $save(['room_id' => 2])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday', 'room_id' => 2]);
+    }
+
+    public function test_the_gened_coordinator_can_only_change_gened_classes(): void
+    {
+        $class = $this->schedule('A', ['day' => 'Tuesday']);
+        $this->actingAs($this->person('gened_coordinator'));
+        $save = fn () => $this->post(route('gened-coordinator.update.class'), ['id' => $class, ...self::FREE, 'room_id' => 2]);
+
+        foreach ([null, 'nstp'] as $type) {
+            DB::table('subjects')->update(['type' => $type]);
+            $save()->assertNotFound();
+            $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Tuesday', 'room_id' => null]);
+        }
+
+        $this->markAsGened($class);
+        $save()->assertOk();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday', 'room_id' => 2]);
+    }
+
+    public function test_the_form_gets_every_busy_time_of_the_semester(): void
+    {
+        $class = $this->schedule('A', ['room_id' => 1, 'faculty_id' => 50, 'day' => 'Mon,Wed']);
+        $second = $this->secondSchedule($class, ['room_id' => 2, 'day' => 'Friday', 'start_time' => '1:00 PM', 'end_time' => '14:30:00']);
+        $this->schedule('B', ['day' => 'TBA']);
+        $this->schedule('B', ['start_time' => 'TBA', 'end_time' => 'TBA']);
+        $this->schedule('B', [], self::PAST_SCHOOL_YEAR);
+        $nstp = $this->nstpSchedule(self::SCHOOL_YEAR, ['room_id' => 1, 'faculty_id' => 51]);
+        $this->nstpSchedule(self::SCHOOL_YEAR, ['day' => 'TBA']);
+        $this->nstpSchedule(self::PAST_SCHOOL_YEAR);
+
+        $class1 = ['class_id' => $class, 'section' => DB::table('year_section_subjects')->where('id', $class)->value('year_section_id'), 'instructor' => 50, 'what' => 'Subject 1 (BSIT-1A)', 'nstp' => false];
+        $expected = [
+            ['id' => "class-{$class}", 'room' => 1, 'days' => [1, 3], 'start' => '07:30', 'end' => '10:30', ...$class1],
+            ['id' => "second-{$second}", 'room' => 2, 'days' => [5], 'start' => '13:00', 'end' => '14:30', ...$class1],
+            ['id' => "nstp-{$nstp}", 'class_id' => null, 'section' => 'nstp-7', 'room' => 1, 'instructor' => 51, 'days' => [6], 'start' => '07:30', 'end' => '10:30', 'what' => 'CWTS section A', 'nstp' => true],
+        ];
+
+        foreach (['program_head', 'gened_coordinator', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role))->getJson(route('schedules.busy-times', self::SCHOOL_YEAR))->assertOk()->assertExactJson($expected);
+        }
+    }
+
+    public function test_other_roles_do_not_get_the_busy_times(): void
+    {
+        $this->schedule('A');
+
+        foreach (['student', 'faculty', 'evaluator', 'registrar', 'nstp_faculty'] as $role) {
+            $this->actingAs($this->person($role))->get(route('schedules.busy-times', self::SCHOOL_YEAR))->assertNotFound()->assertDontSee('BSIT-1A');
+        }
+    }
+
+    public function test_an_nstp_section_in_the_room_does_not_stop_a_save(): void
+    {
+        $this->nstpSchedule(self::SCHOOL_YEAR, ['room_id' => 1, 'faculty_id' => 50]);
+        $class = $this->schedule('A');
+
+        $this->save($class, ['day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50]);
     }
 
     private function refused(TestResponse $response, string $message): void
@@ -203,10 +262,25 @@ class ScheduleConflictsTest extends TestCase
         ]);
     }
 
+    private function markAsGened(int $classId): void
+    {
+        $subject = DB::table('year_section_subjects')->where('id', $classId)->value('subject_id');
+        DB::table('subjects')->where('id', $subject)->update(['type' => 'gened']);
+    }
+
     private function secondSchedule(int $classId, array $values): int
     {
         return DB::table('subject_secondary_schedule')->insertGetId([
             'year_section_subjects_id' => $classId, 'start_time' => '07:30', 'end_time' => '10:30', ...$values,
+        ]);
+    }
+
+    private function nstpSchedule(int $schoolYearId, array $values = []): int
+    {
+        $section = DB::table('nstp_sections')->insertGetId(['nstp_component_id' => 7, 'school_year_id' => $schoolYearId, 'section' => 'A']);
+
+        return DB::table('nstp_section_schedules')->insertGetId([
+            'nstp_section_id' => $section, 'day' => 'Saturday', 'start_time' => '07:30', 'end_time' => '10:30', ...$values,
         ]);
     }
 
@@ -256,6 +330,7 @@ class ScheduleConflictsTest extends TestCase
         Schema::create('subjects', function (Blueprint $table) {
             $table->id();
             $table->string('descriptive_title');
+            $table->string('type')->nullable();
         });
         Schema::create('rooms', function (Blueprint $table) {
             $table->id();
@@ -281,7 +356,27 @@ class ScheduleConflictsTest extends TestCase
             $table->string('end_time');
             $table->timestamps();
         });
+        Schema::create('nstp_components', function (Blueprint $table) {
+            $table->id();
+            $table->string('component_name');
+        });
+        Schema::create('nstp_sections', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('nstp_component_id')->constrained('nstp_components');
+            $table->foreignId('school_year_id')->constrained('school_years');
+            $table->string('section');
+        });
+        Schema::create('nstp_section_schedules', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('nstp_section_id')->constrained('nstp_sections');
+            $table->foreignId('faculty_id')->nullable()->constrained('users');
+            $table->foreignId('room_id')->nullable()->constrained('rooms');
+            $table->string('day');
+            $table->string('start_time');
+            $table->string('end_time');
+        });
         (require database_path('migrations/2026_12_24_100000_create_schedule_locks_table.php'))->up();
+        DB::table('nstp_components')->insert(['id' => 7, 'component_name' => 'cwts']);
 
         foreach ([50, 51] as $id) {
             DB::table('users')->insert(['id' => $id, 'user_id_no' => "teacher-{$id}", 'user_role' => 'faculty', 'password' => 'x']);

@@ -6,13 +6,11 @@ import SectionSkeleton from './SectionSkeleton';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { Button } from '@/Components/ui/button';
-import { useSection } from './useSection';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { classLength, convertToAMPM, formatFullName } from '@/Lib/Utils';
-import Scheduling from './Scheduling';
-import RoomSchedules from './RoomSchedules';
-import InstructorSchedules from './InstructorSchedules';
+import { convertToAMPM, formatFullName } from '@/Lib/Utils';
+import ScheduleForm from '@/Components/ScheduleForm/ScheduleForm';
+import { listItem, rowTone } from '@/Components/ScheduleForm/scheduleRows';
 import { Input } from '@/Components/ui/input';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -29,7 +27,7 @@ import DownloadTerms from '../DownloadTerms';
 
 const TableHeadTemplate = ({ children }) => {
     return (
-        <Table>
+        <Table className="schedule-rows">
             <TableHeader>
                 <TableRow>
                     <TableHead>Section</TableHead>
@@ -38,6 +36,7 @@ const TableHeadTemplate = ({ children }) => {
                     <TableHead>Time</TableHead>
                     <TableHead>Room</TableHead>
                     <TableHead>Instructor</TableHead>
+                    <TableHead className="w-20"></TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -49,20 +48,10 @@ const TableHeadTemplate = ({ children }) => {
 
 export default function Index({ component }) {
     const { selectedSchoolYearEntry } = useSchoolYearStore();
-    const setSections = useSection(state => state.setSections);
-    const setEditingSection = useSection(state => state.setEditingSection);
-    const selectedSection = useSection(state => state.selectedSection);
-    const setSelectedSectionField = useSection(state => state.setSelectedSectionField);
-    const setClassHour = useSection(state => state.setClassHour);
-    const rooms = useSection(state => state.rooms);
-    const setRooms = useSection(state => state.setRooms);
-    const instructors = useSection(state => state.instructors);
-    const setInstructors = useSection(state => state.setInstructors);
-    const mainScheduleConflictList = useSection(state => state.mainScheduleConflictList);
-    const clearSelectedSection = useSection(state => state.clearSelectedSection);
-    const clearErrors = useSection(state => state.clearErrors);
-    const setSecondScheduleConflictList = useSection(state => state.setSecondScheduleConflictList);
-    const setMainScheduleConflictList = useSection(state => state.setMainScheduleConflictList);
+
+    // The section whose schedule is in the form, and the sections in its way ("nstp-1").
+    const [editingId, setEditingId] = useState(null);
+    const [clashKeys, setClashKeys] = useState([]);
     const [enrollingStudent, setErollingStudent] = useState(false);
 
     const [submittingSectionInfo, setSubmittingSectionInfo] = useState(false);
@@ -100,7 +89,7 @@ export default function Index({ component }) {
     }
 
     useEffect(() => {
-        useSection.getState().reset();
+        setEditingId(null);
     }, [component]);
 
     const [addingSection, setAddingSection] = useState(false);
@@ -109,7 +98,6 @@ export default function Index({ component }) {
         const response = await axios.post('', {
             schoolYearId: selectedSchoolYearEntry.id,
         })
-        setSections(response.data)
         return response.data;
     };
 
@@ -119,9 +107,8 @@ export default function Index({ component }) {
         enabled: !!selectedSchoolYearEntry?.id && !!component,
     });
 
-    const selectedInstructor = selectedSection.faculty_id
-        ? instructors.find(instructor => instructor.id == selectedSection.faculty_id)
-        : undefined;
+    const edited = data?.find((section) => section.id === editingId);
+    const closeForm = () => setEditingId(null);
 
     if (!selectedSchoolYearEntry?.id) return <></>
 
@@ -145,53 +132,6 @@ export default function Index({ component }) {
                 },
             }
         );
-    };
-
-    const editSchedule = (section) => {
-        getRooms();
-        getInstructors();
-
-        const sectionName = section.section || '-';
-        const day = section.schedule.day || 'TBA';
-        const start_time = section.schedule.start_time || 'TBA';
-        const end_time = section.schedule.end_time || 'TBA';
-        const room = section.schedule.room_id || null;
-        const instructorId = section.schedule.faculty_id || null;
-
-        const sectionData = {
-            id: section.id,
-            faculty_id: instructorId,
-            room_id: room,
-            day: day,
-            start_time: start_time,
-            end_time: end_time,
-            section: sectionName,
-        }
-
-        setEditingSection(true);
-        setSelectedSectionField('id', sectionData.id);
-        setSelectedSectionField('faculty_id', sectionData.faculty_id);
-        setSelectedSectionField('room_id', sectionData.room_id);
-        setSelectedSectionField('day', sectionData.day);
-        setSelectedSectionField('start_time', sectionData.start_time);
-        setSelectedSectionField('end_time', sectionData.end_time);
-        setSelectedSectionField('section', sectionData.section);
-        setClassHour(classLength(start_time, end_time));
-    }
-
-    const getRooms = async () => {
-        if (rooms.length > 0) return;
-
-        const response = await axios.post(route('nstp-director.all-rooms'));
-        setRooms(response.data);
-
-    };
-
-    const getInstructors = async () => {
-        if (instructors.length > 0) return;
-
-        const response = await axios.post(route('nstp-director.nstp-instructors'));
-        setInstructors(response.data);
     };
 
     const deleteSection = async (id) => {
@@ -304,7 +244,7 @@ export default function Index({ component }) {
                     ) : (!data || data.length == 0) ? ( // <-- check for undefined safely
                         <TableHeadTemplate>
                             <TableRow>
-                                <TableCell colSpan={6}>
+                                <TableCell colSpan={7} className="grow">
                                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                                         <BookOpen className="w-12 h-12 mb-3 opacity-30" />
                                         <p className="text-sm font-medium">No sections</p>
@@ -326,7 +266,7 @@ export default function Index({ component }) {
                                 const room = section.schedule.room?.room_name || '-';
                                 const instructor = section.schedule.instructor?.instructor_info ? formatFullName(section.schedule.instructor?.instructor_info) : '-';
 
-                                const isEditing = selectedSection.id === section.id;
+                                const isEditing = edited?.id === section.id;
 
                                 const maxStudents = section.max_students || 0;
                                 const students = section.students_count || 0;
@@ -342,11 +282,11 @@ export default function Index({ component }) {
                                 return (
                                     <ContextMenu key={section.id}>
                                         <ContextMenuTrigger asChild>
-                                            <TableRow className={`${isEditing ? 'bg-green-500 hover:bg-green-500' : ''} ${mainScheduleConflictList.includes(section.id) ? 'bg-red-700 hover:bg-red-700 text-white' : ''}`}>
+                                            <TableRow className={rowTone(isEditing, clashKeys.includes(`nstp-${section.schedule.id}`))}>
 
                                                 {(editingSectionMaxStudnet.id > 0 && editingSectionMaxStudnet.id == section.id) ? (
                                                     <>
-                                                        <TableCell>
+                                                        <TableCell className="row-name">
                                                             <div className='flex justify-between'>
                                                                 <Input
                                                                     value={editingSectionMaxStudnet.section}
@@ -389,14 +329,14 @@ export default function Index({ component }) {
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <TableCell>{sectionName}</TableCell>
-                                                        <TableCell className={`border-r ${studentCountTextColor}`}>
-                                                            <div className='flex justify-between px-4'>
+                                                        <TableCell className="row-name">{sectionName}</TableCell>
+                                                        <TableCell className={`row-actions border-r max-sm:border-r-0 ${studentCountTextColor}`}>
+                                                            <div className='flex justify-between px-4 max-sm:gap-1.5 max-sm:px-0'>
                                                                 <p>{students}/{maxStudents}</p>
                                                                 <Pencil
                                                                     onClick={() => setEditingSectionMaxStudnet(section)}
                                                                     size={15}
-                                                                    className={` ${!!selectedSection.id ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
+                                                                    className={` ${edited ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
                                                                 />
                                                             </div>
                                                         </TableCell>
@@ -407,28 +347,31 @@ export default function Index({ component }) {
                                                 <TableCell>{time}</TableCell>
                                                 <TableCell>{room}</TableCell>
                                                 <TableCell>{instructor}</TableCell>
+                                                <TableCell className="row-actions text-end">
+                                                    {isEditing ? (
+                                                        <span className="px-3 text-xs font-medium text-primary">Editing</span>
+                                                    ) : userRole === 'nstp_director' && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="max-sm:h-10 max-sm:px-4"
+                                                            disabled={!!edited}
+                                                            onClick={() => setEditingId(section.id)}
+                                                            aria-label={`Edit the schedule of section ${sectionName}`}
+                                                        >
+                                                            Edit
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         </ContextMenuTrigger>
                                         <ContextMenuContent className="w-36">
                                             <ContextMenuItem
-                                                disabled={userRole != 'nstp_director'}
-                                                onClick={() => {
-                                                    if (isEditing) {
-                                                        clearSelectedSection()
-                                                        clearErrors()
-                                                        setMainScheduleConflictList([])
-                                                        setSecondScheduleConflictList([])
-                                                    } else {
-                                                        editSchedule(section)
-                                                    }
-                                                }}
+                                                disabled={userRole != 'nstp_director' || !!edited}
+                                                onClick={() => setEditingId(section.id)}
                                                 className={`cursor-pointer`}
                                             >
-                                                {isEditing && section.id == selectedSection.id ? (
-                                                    <>Cancel</>
-                                                ) : (
-                                                    <>Edit</>
-                                                )}
+                                                Edit
                                                 <ContextMenuShortcut>
                                                     <Pencil
                                                         size={18}
@@ -465,36 +408,40 @@ export default function Index({ component }) {
                 )}
             </Card>
 
-            {
-                !!selectedSection.id && (
-                    <Scheduling refetch={refetch} />
-                )
-            }
-
-            {!selectedSection.id ? (
-                <></>
-            ) : (
-                <div className='flex gap-4'>
-                    {(selectedSection.room_id && rooms.length > 0) ? (
-                        <RoomSchedules
-                            roomId={selectedSection.room_id}
-                            roomName={rooms.find(room => room.id == selectedSection.room_id)?.room_name}
-                        />
-                    ) : (
-                        <></>
-                    )}
-
-                    {(selectedSection.faculty_id && selectedInstructor) ? (
-                        <InstructorSchedules
-                            instructorId={selectedSection.faculty_id}
-                            instructorName={formatFullName(selectedInstructor)}
-                        />
-                    ) : null}
-                </div>
-            )}
-
-            {((selectedSection.room_id && rooms.length > 0) || (selectedSection.faculty_id && instructors.length > 0)) ? (
-                <></>
+            {edited ? (
+                <ScheduleForm
+                    key={edited.id}
+                    title={`Section ${edited.section || '-'}`}
+                    subtitle={component.toUpperCase()}
+                    schedule={{
+                        id: edited.schedule.id,
+                        key: `nstp-${edited.schedule.id}`,
+                        section: `nstp-${edited.nstp_component_id}`,
+                        day: edited.schedule.day,
+                        start_time: edited.schedule.start_time,
+                        end_time: edited.schedule.end_time,
+                        room_id: edited.schedule.room_id,
+                        room: edited.schedule.room,
+                        faculty_id: edited.schedule.faculty_id,
+                        instructor: edited.schedule.instructor && { ...edited.schedule.instructor.instructor_info, id: edited.schedule.faculty_id },
+                    }}
+                    schoolYearId={selectedSchoolYearEntry.id}
+                    roomsUrl={route('nstp-director.all-rooms')}
+                    instructorsUrl={route('nstp-director.nstp-instructors')}
+                    saveUrl={route('nstp-director.update.class')}
+                    nstp
+                    sectionLabel={component.toUpperCase()}
+                    onClash={setClashKeys}
+                    listName={component.toUpperCase()}
+                    list={data.map((section) => listItem({
+                        key: `nstp-${section.schedule.id}`,
+                        name: `Section ${section.section || '-'}`,
+                        schedule: section.schedule,
+                        open: () => setEditingId(section.id),
+                    }))}
+                    onSaved={refetch}
+                    onClose={closeForm}
+                />
             ) : (
                 <Button
                     disabled={isLoading || addingSection || isError || !data || data.length == 0} className='w-full'

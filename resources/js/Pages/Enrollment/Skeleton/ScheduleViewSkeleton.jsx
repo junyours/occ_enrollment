@@ -17,24 +17,15 @@ export default function ScheduleViewSkeleton() {
     return (
         <div className="min-h-screen flex flex-col gap-4">
 
-            {/* Top Toolbar Container */}
-            <Card className="p-2">
-                <div className="flex items-center gap-4">
-                    {/* View Toggle (Tabular / Timetable) */}
-                    <div className="flex rounded-md p-1">
-                        <Skeleton className="h-8 w-24 rounded-sm" />
-                        <Skeleton className="h-8 w-24 bg-transparent rounded-sm" />
-                    </div>
-
-                    {/* Export Buttons */}
-                    <Skeleton className="h-9 w-24 rounded-md" /> {/* Excel */}
-                    <Skeleton className="h-9 w-24 rounded-md" /> {/* Image */}
-
-                    {/* Color Toggle Switch */}
-                    <Skeleton className="h-6 w-11 rounded-full" />
-                    <Skeleton className="h-4 w-12" />
-                </div>
-            </Card>
+            {/* The back button and the bar (see ScheduleBar) */}
+            <div className="flex gap-2">
+                <Skeleton className="w-14 shrink-0 rounded-md" />
+                <Card className="flex w-full flex-wrap gap-2 p-2">
+                    <Skeleton className="h-9 w-[14.5rem] rounded-lg max-sm:h-11 max-sm:w-full" /> {/* Tabular, Timetable */}
+                    <Skeleton className="h-9 w-24 rounded-md max-sm:h-11 max-sm:flex-1" /> {/* Excel */}
+                    <Skeleton className="h-9 w-24 rounded-md max-sm:h-11 max-sm:flex-1" /> {/* Image */}
+                </Card>
+            </div>
 
             {/* Main Schedule Table Card */}
             <Card className="pt-6 pb-2">

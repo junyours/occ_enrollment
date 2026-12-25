@@ -1,15 +1,29 @@
 import React from 'react'
-import { Card, CardContent } from "@/Components/ui/card"
-import { FileDown, ImageDown, Loader2 } from 'lucide-react';
-import { Button } from '@/Components/ui/button';
-import { Label } from '@/Components/ui/label';
-import { Switch } from '@/Components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import { usePage } from '@inertiajs/react';
-import html2canvas from 'html2canvas';
+import { toast } from 'sonner';
+import ScheduleBar from '@/Components/ScheduleBar';
+import { saveExcel } from '@/Lib/saveExcel';
+import { savePicture } from '@/Lib/savePicture';
+import { convertToAMPM, formatFullName } from '@/Lib/Utils';
 
-function ScheduleToolbar({ scheduleType, isDownloading, colorful, setColorful, setScheduleType, setIsDownloading }) {
+function ScheduleToolbar({ classes, scheduleType, isDownloading, colorful, setColorful, setScheduleType, setIsDownloading }) {
     const { courseName, yearlevel, section } = usePage().props;
+    const fileName = `${courseName} - ${yearlevel}${section} classes`;
+
+    // The same as the list on the page, with a row for each schedule.
+    const downloadExcel = () => saveExcel(
+        fileName,
+        'Classes',
+        { 'Subject Code': 14, 'Descriptive Title': 50, Day: 14, Time: 22, Room: 14, Instructor: 28 },
+        classes.flatMap((cls) => [cls, cls.secondary_schedule].filter(Boolean).map((schedule) => ({
+            'Subject Code': cls.subject.subject_code,
+            'Descriptive Title': `${cls.subject.descriptive_title}${schedule === cls ? '' : ' (2nd schedule)'}`,
+            Day: schedule.day,
+            Time: schedule.start_time === 'TBA' ? 'TBA' : `${convertToAMPM(schedule.start_time)} - ${convertToAMPM(schedule.end_time)}`,
+            Room: schedule.room?.room_name ?? 'TBA',
+            Instructor: cls.instructor ? formatFullName(cls.instructor.instructor_info) : 'TBA',
+        }))),
+    );
 
     const downloadImage = async () => {
         setIsDownloading(true);
@@ -18,69 +32,29 @@ function ScheduleToolbar({ scheduleType, isDownloading, colorful, setColorful, s
             // Small delay to let the UI update and show the spinner
             await new Promise(resolve => setTimeout(resolve, 100));
 
-            const filename = `${courseName} - ${yearlevel}${section} classes.png`;
             const element = document.getElementById(`section-schedule`);
 
             if (element) {
-                const style = document.createElement("style");
-                document.head.appendChild(style);
-                style.sheet?.insertRule('body > div:last-child img { display: inline-block; }');
-                style.sheet?.insertRule('td div > svg { display: none !important; }');
-
-                const canvas = await html2canvas(element, { scale: 5 });
-                const imageUrl = canvas.toDataURL("image/png");
-
-                const link = document.createElement("a");
-                link.href = imageUrl;
-                link.download = filename;
-                link.click();
-
-                style.remove();
+                await savePicture(element, fileName, 5);
             }
         } catch (error) {
             console.error('Error downloading image:', error);
+            toast.error('The picture could not be made. Please try again.');
         } finally {
             setIsDownloading(false);
         }
     };
 
     return (
-        <Card className='w-full'>
-            <CardContent className="p-2 w-full">
-                <div className="flex gap-4 w-min">
-                    <Tabs className="w-max" value={scheduleType} onValueChange={(value) => setScheduleType(value)} defaultValue="account" >
-                        <TabsList className="grid max-w-max grid-cols-2">
-                            <TabsTrigger className="w-28" value="tabular">Tabular</TabsTrigger>
-                            <TabsTrigger className="w-28" value="timetable">Timetable</TabsTrigger>
-                        </TabsList>
-                    </Tabs>
-                    <Button className="bg-green-600 hover:bg-green-500" variant="">
-                        <FileDown />
-                        Excel
-                    </Button>
-                    <Button
-                        className="bg-blue-700 hover:bg-blue-600"
-                        onClick={downloadImage}
-                        disabled={isDownloading}
-                    >
-                        {isDownloading ? (
-                            <Loader2 className="animate-spin" />
-                        ) : (
-                            <ImageDown />
-                        )}
-                        Image
-                    </Button>
-                    <div className="flex items-center space-x-2">
-                        <Switch
-                            checked={colorful}
-                            onCheckedChange={(value) => setColorful(value)}
-                            id="color"
-                        />
-                        <Label htmlFor="airplane-mode">Color</Label>
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
+        <ScheduleBar
+            scheduleType={scheduleType}
+            setScheduleType={setScheduleType}
+            colorful={colorful}
+            setColorful={setColorful}
+            onExcel={downloadExcel}
+            onImage={downloadImage}
+            imageProgress={isDownloading && 'Image'}
+        />
     )
 }
 

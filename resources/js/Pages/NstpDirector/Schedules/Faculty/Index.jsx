@@ -2,11 +2,9 @@ import React, { useEffect, useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PreLoader from '@/Components/preloader/PreLoader';
 import { Head } from '@inertiajs/react';
-import { expandAlternatingDays, expandConsecutiveDays, formatFullName, identifyDayType } from '@/Lib/Utils';
+import { expandAlternatingDays, expandConsecutiveDays, formatFullName, hasEveryWord, identifyDayType } from '@/Lib/Utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
-import { Switch } from '@/Components/ui/switch';
-import { Label } from '@/Components/ui/label';
+import ScheduleBar from '@/Components/ScheduleBar';
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import TabularSchedule from '@/Pages/ScheduleFormats/TabularSchedule';
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
@@ -128,77 +126,59 @@ export default function Index() {
     return (
         <div className='space-y-4'>
             <Head title="Faculty schedules" />
-            <Card>
-                <CardContent className="p-2">
-                    <div className="flex gap-2 w-min">
-                        <Tabs className="w-max" value={scheduleType} onValueChange={(value) => setScheduleType(value)} defaultValue="account" >
-                            <TabsList className="grid max-w-max grid-cols-2">
-                                <TabsTrigger className="w-28" value="tabular">Tabular</TabsTrigger>
-                                <TabsTrigger className="w-28" value="timetable">Timetable</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
-
-                        <Popover open={openFacultyPopover} onOpenChange={setOpenFacultyPopover}>
-                            <PopoverTrigger asChild>
-                                {(() => {
-                                    const selectedFacultyObj = data.find(faculty => faculty.id === selectedFaculty);
-                                    return (
-                                        <Input
-                                            placeholder=""
-                                            readOnly
-                                            value={selectedFacultyObj
-                                                ? `${formatFullName(selectedFacultyObj)} | ${selectedFacultyObj.schedules.reduce((acc, sched) => { return acc + sched.lecture_hours + sched.laboratory_hours; }, 0)} hr`
-                                                : "All"}
-                                            className="cursor-pointer text-start border w-60 truncate overflow-hidden"
-                                        />
-                                    );
-                                })()}
-                            </PopoverTrigger>
-                            <PopoverContent className="w-60 p-0">
-                                <Command>
-                                    <CommandInput placeholder="Search faculty..." className="h-9 border-0 outline-none p-0" />
-                                    <CommandList>
-                                        <CommandEmpty>No faculty found.</CommandEmpty>
-                                        <CommandGroup>
-                                            <CommandItem
-                                                key="all-faculties"
-                                                value="All"
-                                                onSelect={() => {
-                                                    setSelectedFaculty("All");
-                                                    setOpenFacultyPopover(false);
-                                                }}
-                                            >
-                                                All
-                                            </CommandItem>
-                                            {data.map(faculty => (
-                                                <CommandItem
-                                                    key={`faculty-${faculty.id}`}
-                                                    value={faculty.id}
-                                                    onSelect={() => {
-                                                        setSelectedFaculty(faculty.id);
-                                                        setOpenFacultyPopover(false);
-                                                    }}
-                                                >
-                                                    {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => { return acc + sched.lecture_hours + sched.laboratory_hours; }, 0)} hr
-                                                </CommandItem>
-                                            ))}
-                                        </CommandGroup>
-                                    </CommandList>
-                                </Command>
-                            </PopoverContent>
-                        </Popover>
-
-                        <div className="flex items-center space-x-2">
-                            <Switch
-                                checked={colorful}
-                                onCheckedChange={(value) => setColorful(value)}
-                                id="color"
-                            />
-                            <Label htmlFor="airplane-mode">Color</Label>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+            <ScheduleBar scheduleType={scheduleType} setScheduleType={setScheduleType} colorful={colorful} setColorful={setColorful}>
+                <Popover open={openFacultyPopover} onOpenChange={setOpenFacultyPopover}>
+                    <PopoverTrigger asChild>
+                        {(() => {
+                            const selectedFacultyObj = data.find(faculty => faculty.id === selectedFaculty);
+                            return (
+                                <Input
+                                    placeholder=""
+                                    readOnly
+                                    value={selectedFacultyObj
+                                        ? `${formatFullName(selectedFacultyObj)} | ${selectedFacultyObj.schedules.reduce((acc, sched) => { return acc + sched.lecture_hours + sched.laboratory_hours; }, 0)} hr`
+                                        : "All"}
+                                    className="cursor-pointer truncate text-start max-sm:h-11 sm:w-60"
+                                />
+                            );
+                        })()}
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                        <Command filter={hasEveryWord}>
+                            <CommandInput placeholder="Search faculty..." className="h-9 border-0 outline-none p-0" />
+                            <CommandList>
+                                <CommandEmpty>No faculty found.</CommandEmpty>
+                                <CommandGroup>
+                                    <CommandItem
+                                        key="all-faculties"
+                                        value="All"
+                                        keywords={["All"]}
+                                        onSelect={() => {
+                                            setSelectedFaculty("All");
+                                            setOpenFacultyPopover(false);
+                                        }}
+                                    >
+                                        All
+                                    </CommandItem>
+                                    {data.map(faculty => (
+                                        <CommandItem
+                                            key={`faculty-${faculty.id}`}
+                                            value={String(faculty.id)}
+                                            keywords={[formatFullName(faculty)]}
+                                            onSelect={() => {
+                                                setSelectedFaculty(faculty.id);
+                                                setOpenFacultyPopover(false);
+                                            }}
+                                        >
+                                            {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => { return acc + sched.lecture_hours + sched.laboratory_hours; }, 0)} hr
+                                        </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                            </CommandList>
+                        </Command>
+                    </PopoverContent>
+                </Popover>
+            </ScheduleBar>
 
             {isLoading && (
                 <TimeTableSkeleton />

@@ -16,8 +16,8 @@ use Illuminate\Validation\ValidationException;
  * instructor are free at that time. The scheduling pages check the same from
  * what they loaded, so this catches what someone else has saved since.
  *
- * NSTP sections keep their schedules in a table of their own and are not
- * compared, as on those pages.
+ * NSTP sections keep their schedules in a table of their own and don't stop a
+ * save here. busyTimes() does list them, so the pages can show them.
  */
 class ScheduleConflicts
 {
@@ -88,6 +88,41 @@ class ScheduleConflicts
         return null;
     }
 
+    /**
+     * When the sections, rooms and instructors of a semester are busy, for the
+     * schedule form. Days are numbered from Sunday (0) and times are "HH:MM";
+     * schedules without a day or a time (TBA) are left out.
+     */
+    public function busyTimes(int $schoolYearId): Collection
+    {
+        return $this->schedulesOf($schoolYearId)
+            ->map(fn ($row) => $this->busyTime($row, $row->section, "{$row->descriptive_title} ({$row->class_code})"))
+            ->concat($this->nstpSchedulesOf($schoolYearId)->map(fn ($row) => $this->busyTime(
+                $row,
+                // Sections of one component are kept apart, like the classes of one section.
+                "nstp-{$row->nstp_component_id}",
+                strtoupper($row->component_name)." section {$row->section}",
+            )))
+            ->filter(fn (array $busy) => $busy['days'] && $busy['start'] && $busy['end'])
+            ->values();
+    }
+
+    private function busyTime(object $row, int|string $section, string $what): array
+    {
+        return [
+            'id' => "{$row->kind}-{$row->id}",
+            'class_id' => $row->class_id ?? null,
+            'section' => $section,
+            'room' => $row->room,
+            'instructor' => $row->instructor,
+            'days' => ClassSchedule::days($row->day),
+            'start' => ClassSchedule::clock($row->start_time),
+            'end' => ClassSchedule::clock($row->end_time),
+            'what' => $what,
+            'nstp' => $row->kind === 'nstp',
+        ];
+    }
+
     /** Whether two schedules meet at the same time. Without a day or a time (TBA) they don't yet. */
     private function overlap(object $one, object $two): bool
     {
@@ -119,6 +154,20 @@ class ScheduleConflicts
             $classes->join('subject_secondary_schedule as second', 'second.year_section_subjects_id', '=', 'class.id'),
             'second',
         ));
+    }
+
+    private function nstpSchedulesOf(int $schoolYearId): Collection
+    {
+        return DB::table('nstp_section_schedules as nstp')
+            ->join('nstp_sections as section', 'section.id', '=', 'nstp.nstp_section_id')
+            ->join('nstp_components as component', 'component.id', '=', 'section.nstp_component_id')
+            ->where('section.school_year_id', $schoolYearId)
+            ->select([
+                'nstp.id', 'nstp.room_id as room', 'nstp.faculty_id as instructor', 'nstp.day', 'nstp.start_time', 'nstp.end_time',
+                'section.section', 'section.nstp_component_id', 'component.component_name',
+            ])
+            ->selectRaw("'nstp' as kind")
+            ->get();
     }
 
     private function classOf(YearSectionSubjects|SubjectSecondarySchedule $schedule): YearSectionSubjects

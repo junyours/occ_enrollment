@@ -2,13 +2,14 @@ import React, { useState } from 'react'
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/Components/ui/table"
-import { AlarmClockPlus, LoaderCircle, Lock, Pencil, Trash } from 'lucide-react';
-import { convertToAMPM, formatFullName } from '@/Lib/Utils';
+import { AlarmClockPlus, LoaderCircle, Lock, Trash } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { rowTone } from '@/Components/ScheduleForm/scheduleRows';
+import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
 import { toast } from 'sonner';
 import { usePage } from '@inertiajs/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
-import { router } from '@inertiajs/react'
 
 function ClassList({
     locked = [],
@@ -16,15 +17,12 @@ function ClassList({
     isDownloading,
     classes,
     editing,
-    mainScheduleConflictList,
-    editSchedule,
-    data,
-    editingSecondSchedule,
+    setEditing,
+    clashKeys = [],
     setClassIdToDelete,
     colorful,
     setClassType,
     setOpenDeleteDialog,
-    secondScheduleConflictList,
     getCLasses
 }) {
     const { courseName, yearlevel, section } = usePage().props;
@@ -36,6 +34,54 @@ function ClassList({
     const [subjectId, setSubjectId] = useState(0);
 
     const canAddOrDelete = !locked.includes('classes');
+    const canEdit = !isDownloading && userRole === 'program_head';
+
+    const isInForm = (classId, type) => editing?.classId === classId && editing.type === type;
+
+    const editButton = (classInfo, type) => {
+        if (isInForm(classInfo.id, type)) return <span className="px-3 text-xs font-medium text-primary">Editing</span>;
+
+        if (!canEditSchedule(locked, type)) {
+            return (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Lock size={15} className="mx-3 text-muted-foreground" aria-label="Locked by the registrar" />
+                    </TooltipTrigger>
+                    <TooltipContent>Locked by the registrar</TooltipContent>
+                </Tooltip>
+            );
+        }
+
+        return (
+            <Button
+                size="sm"
+                variant="outline"
+                className="max-sm:h-10 max-sm:px-4"
+                disabled={!!editing}
+                onClick={() => setEditing({ classId: classInfo.id, type })}
+                aria-label={`Edit the ${type === 'second' ? 'second ' : ''}schedule of ${classInfo.subject.descriptive_title}`}
+            >
+                Edit
+            </Button>
+        );
+    };
+
+    const deleteButton = (id, type) => (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Trash
+                    onClick={() => {
+                        setClassIdToDelete(id);
+                        setClassType(type);
+                        setOpenDeleteDialog(true);
+                    }}
+                    size={15}
+                    className={cn('cursor-pointer text-red-500', editing && 'invisible')}
+                />
+            </TooltipTrigger>
+            <TooltipContent>Delete</TooltipContent>
+        </Tooltip>
+    );
 
     const addSecondSchedule = async (id) => {
         setAdding(true);
@@ -65,7 +111,7 @@ function ClassList({
             </CardHeader>
             <CardContent>
                 {scheduleType == "tabular" ? (
-                    <Table>
+                    <Table className={cn(canEdit && 'schedule-rows')}>
                         <TableHeader>
                             <TableRow>
                                 {/* <TableHead>Class Code</TableHead> */}
@@ -80,21 +126,18 @@ function ClassList({
                                 {userRole === 'registrar' && (
                                     <TableHead className="w-28 text-end">Last updated</TableHead>
                                 )}
-                                {(!isDownloading && userRole !== 'program_head') && <TableHead className="w-12"></TableHead>}
+                                {canEdit && <TableHead className="w-36"></TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {classes.map((classInfo) => {
-                                const isEditing = editing && data.id === classInfo.id && !editingSecondSchedule;
-                                const isEditingSecondary = editing && data.id === classInfo.secondary_schedule?.id && editingSecondSchedule;
-
                                 return (
                                     <React.Fragment key={classInfo.id}>
-                                        <TableRow className={`${classInfo.secondary_schedule ? 'border-b-0' : ''} ${isEditing ? 'bg-green-500 hover:bg-green-500' : ''} ${mainScheduleConflictList.includes(classInfo.id) ? 'bg-red-700 hover:bg-red-700 text-white' : ''}`}>
+                                        <TableRow className={cn(classInfo.secondary_schedule && 'border-b-0', rowTone(isInForm(classInfo.id, 'main'), clashKeys.includes(`class-${classInfo.id}`)))}>
                                             {userRole === 'program_head' && (
                                                 <TableCell>{classInfo.subject.subject_code}</TableCell>
                                             )}
-                                            <TableCell className="truncate max-w-48 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title}</TableCell>
+                                            <TableCell className="row-name truncate max-w-48 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title}</TableCell>
                                             <TableCell>{classInfo.day}</TableCell>
                                             <TableCell>
                                                 {classInfo.start_time !== "TBA"
@@ -107,82 +150,30 @@ function ClassList({
                                             <TableCell className="truncate max-w-32 overflow-hidden whitespace-nowrap">
                                                 {classInfo.instructor ? formatFullName(classInfo.instructor.instructor_info) : "TBA"}
                                             </TableCell>
-                                            {(!isDownloading && userRole === 'program_head') && (
-                                                <TableCell>
-                                                    <div className="w-full flex justify-end space-x-1 h-full">
-                                                        {userRole === 'program_head' && (
-                                                            <>
-                                                                {(canAddOrDelete && classInfo.subject.laboratory_hours && !classInfo.secondary_schedule && !editing) ? (
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger asChild>
-                                                                            {(adding && subjectId == classInfo.id) ? (
-                                                                                <LoaderCircle
-                                                                                    size={15}
-                                                                                    className='cursor-pointer animate-spin'
-                                                                                />
-                                                                            ) : (
-                                                                                <AlarmClockPlus
-                                                                                    onClick={() => { if (!adding) addSecondSchedule(classInfo.id) }}
-                                                                                    size={15}
-                                                                                    className={`${adding ? '' : 'cursor-pointer'} text-green-500`}
-                                                                                />
-                                                                            )}
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent>Add secondary schedule</TooltipContent>
-                                                                    </Tooltip>
-                                                                ) : (
-                                                                    <AlarmClockPlus
-                                                                        size={15}
-                                                                        className={`text-transparent`}
-                                                                    />
-                                                                )}
-                                                                {canEditSchedule(locked) ? (
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger asChild>
-                                                                            <Pencil
-                                                                                onClick={() => { if (!editing) editSchedule(classInfo, 'main') }}
-                                                                                size={15}
-                                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
-                                                                            />
-                                                                        </TooltipTrigger>
-                                                                        {editing ? (
-                                                                            <></>
-                                                                        ) : (
-                                                                            <TooltipContent>Edit</TooltipContent>
-                                                                        )}
-                                                                    </Tooltip>
-                                                                ) : (
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger asChild>
-                                                                            <Lock size={15} className="text-muted-foreground" aria-label="Locked by the registrar" />
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent>Locked by the registrar</TooltipContent>
-                                                                    </Tooltip>
-                                                                )}
-                                                                {canAddOrDelete && (
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger asChild>
-                                                                            <Trash
-                                                                                onClick={() => {
-                                                                                    if (!editing) {
-                                                                                        setClassIdToDelete(classInfo.id);
-                                                                                        setClassType('main');
-                                                                                        setOpenDeleteDialog(true);
-                                                                                    }
-                                                                                }}
-                                                                                size={15}
-                                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
-                                                                            />
-                                                                        </TooltipTrigger>
-                                                                        {editing ? (
-                                                                            <></>
-                                                                        ) : (
-                                                                            <TooltipContent>Delete</TooltipContent>
-                                                                        )}
-                                                                    </Tooltip>
-                                                                )}
-                                                            </>
-                                                        )}
+                                            {canEdit && (
+                                                <TableCell className="row-actions">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        {(canAddOrDelete && classInfo.subject.laboratory_hours && !classInfo.secondary_schedule && !editing) ? (
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    {(adding && subjectId == classInfo.id) ? (
+                                                                        <LoaderCircle
+                                                                            size={15}
+                                                                            className='cursor-pointer animate-spin'
+                                                                        />
+                                                                    ) : (
+                                                                        <AlarmClockPlus
+                                                                            onClick={() => { if (!adding) addSecondSchedule(classInfo.id) }}
+                                                                            size={15}
+                                                                            className={`${adding ? '' : 'cursor-pointer'} text-green-500`}
+                                                                        />
+                                                                    )}
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>Add secondary schedule</TooltipContent>
+                                                            </Tooltip>
+                                                        ) : null}
+                                                        {editButton(classInfo, 'main')}
+                                                        {canAddOrDelete && deleteButton(classInfo.id, 'main')}
                                                     </div>
                                                 </TableCell>
                                             )}
@@ -194,11 +185,11 @@ function ClassList({
                                         </TableRow>
 
                                         {classInfo.secondary_schedule && (
-                                            <TableRow className={`border-t-0 ${isEditingSecondary ? 'bg-green-500 hover:bg-green-500' : ''} ${secondScheduleConflictList.includes(classInfo.secondary_schedule.id) ? 'bg-red-700 hover:bg-red-700 text-white' : ''}`}>
+                                            <TableRow className={cn('border-t-0', rowTone(isInForm(classInfo.id, 'second'), clashKeys.includes(`second-${classInfo.secondary_schedule.id}`)))}>
                                                 {userRole === 'program_head' && (
                                                     <TableCell>{classInfo.subject.subject_code}</TableCell>
                                                 )}
-                                                <TableCell className="truncate max-w-32 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title} <span className='text-xs italic'>(2nd schedule)</span></TableCell>
+                                                <TableCell className="row-name truncate max-w-32 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title} <span className='text-xs italic'>(2nd schedule)</span></TableCell>
                                                 <TableCell>{classInfo.secondary_schedule.day}</TableCell>
                                                 <TableCell>
                                                     {classInfo.secondary_schedule.start_time !== "TBA"
@@ -211,40 +202,11 @@ function ClassList({
                                                 <TableCell className="truncate max-w-32 overflow-hidden whitespace-nowrap">
                                                     {classInfo.instructor ? formatFullName(classInfo.instructor.instructor_info) : "TBA"}
                                                 </TableCell>
-                                                {(!isDownloading && userRole === 'program_head') && (
-                                                    <TableCell>
-                                                        <div className="w-full flex justify-end space-x-1 h-full">
-                                                            <AlarmClockPlus
-                                                                size={15}
-                                                                className={`text-transparent`}
-                                                            />
-                                                            {canEditSchedule(locked, 'second') ? (
-                                                                <Pencil
-                                                                    onClick={() => { if (!editing) editSchedule(classInfo, 'second') }}
-                                                                    size={15}
-                                                                    className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
-                                                                />
-                                                            ) : (
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Lock size={15} className="text-muted-foreground" aria-label="Locked by the registrar" />
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>Locked by the registrar</TooltipContent>
-                                                                </Tooltip>
-                                                            )}
-                                                            {canAddOrDelete && (
-                                                                <Trash
-                                                                    onClick={() => {
-                                                                        if (!editing) {
-                                                                            setClassIdToDelete(classInfo.secondary_schedule.id);
-                                                                            setClassType('second');
-                                                                            setOpenDeleteDialog(true);
-                                                                        }
-                                                                    }}
-                                                                    size={15}
-                                                                    className={` ${editing ? 'text-transparent' : 'cursor-pointer text-red-500'}`}
-                                                                />
-                                                            )}
+                                                {canEdit && (
+                                                    <TableCell className="row-actions">
+                                                        <div className="flex items-center justify-end gap-2">
+                                                            {editButton(classInfo, 'second')}
+                                                            {canAddOrDelete && deleteButton(classInfo.secondary_schedule.id, 'second')}
                                                         </div>
                                                     </TableCell>
                                                 )}

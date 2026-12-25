@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { cn, expandAlternatingDays, expandConsecutiveDays, identifyDayType } from '@/Lib/Utils';
+import { cn, expandAlternatingDays, expandConsecutiveDays, hasEveryWord, identifyDayType } from '@/Lib/Utils';
 import { Head } from '@inertiajs/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
+import ScheduleBar from '@/Components/ScheduleBar';
 import { Check } from 'lucide-react';
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import TabularSchedule from '@/Pages/ScheduleFormats/TabularSchedule';
@@ -15,7 +15,6 @@ import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
 export default function SubjectsSchedules({ schoolYearId, departmentId }) {
-    const [colorful, setColorful] = useState(true);
     const [selectedSubject, setSelectedSubject] = useState("All");
     const [scheduleType, setScheduleType] = useState('timetable');
     const [openSubjectPopover, setOpenSubjectPopover] = useState(false);
@@ -113,94 +112,67 @@ export default function SubjectsSchedules({ schoolYearId, departmentId }) {
     return (
         <div className='space-y-4'>
             <Head title="Subject schedules" />
-            <Card>
-                <CardContent className="p-2">
-                    <div className="flex gap-2 w-min">
-                        <Tabs className="w-max" value={scheduleType} onValueChange={(value) => setScheduleType(value)} defaultValue="account" >
-                            <TabsList className="grid max-w-max grid-cols-2">
-                                <TabsTrigger className="w-28" value="tabular">Tabular</TabsTrigger>
-                                <TabsTrigger className="w-28" value="timetable">Timetable</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
+            <ScheduleBar scheduleType={scheduleType} setScheduleType={setScheduleType}>
+                <Popover open={openSubjectPopover} onOpenChange={setOpenSubjectPopover}>
+                    <PopoverTrigger asChild>
+                        {(() => {
+                            const selectedSubjectObj = subjects.find(subject => subject.id === selectedSubject);
+                            return (
+                                <Input
+                                    placeholder=""
+                                    readOnly
+                                    value={selectedSubjectObj
+                                        ? `${selectedSubjectObj.descriptive_title} (${selectedSubjectObj.schedLength})`
+                                        : "All"}
+                                    className="cursor-pointer truncate text-start max-sm:h-11 sm:w-60"
+                                />
+                            );
+                        })()}
+                    </PopoverTrigger>
 
-                        <Popover open={openSubjectPopover} onOpenChange={setOpenSubjectPopover}>
-                            <PopoverTrigger asChild>
-                                {(() => {
-                                    const selectedSubjectObj = subjects.find(subject => subject.id === selectedSubject);
-                                    return (
-                                        <Input
-                                            placeholder=""
-                                            readOnly
-                                            value={selectedSubjectObj
-                                                ? `${selectedSubjectObj.descriptive_title} (${selectedSubjectObj.schedLength})`
-                                                : "All"}
-                                            className="cursor-pointer text-start border w-60 truncate overflow-hidden"
-                                        />
-                                    );
-                                })()}
-                            </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                        <Command filter={hasEveryWord}>
+                            <CommandInput placeholder="Search subject..." className="h-9 border-0 outline-none p-0" />
+                            <CommandList>
+                                <CommandEmpty>No subject found.</CommandEmpty>
+                                <CommandGroup>
+                                    <CommandItem
+                                        key="all-subjects"
+                                        value="All"
+                                        keywords={["All"]}
+                                        onSelect={() => {
+                                            setSelectedSubject("All");
+                                            setOpenSubjectPopover(false);
+                                        }}
+                                    >
+                                        All
+                                    </CommandItem>
+                                    {subjects.map(subject => (
+                                        <CommandItem
+                                            key={`subject-${subject.id}`}
+                                            value={String(subject.id)}
+                                            keywords={[subject.descriptive_title]}
+                                            onSelect={() => {
+                                                setSelectedSubject(subject.id);
+                                                setOpenSubjectPopover(false);
+                                            }}
+                                        >
+                                            {subject.descriptive_title} ({subject.schedLength})
 
-                            <PopoverContent className="w-60 p-0">
-                                <Command>
-                                    <CommandInput placeholder="Search subject..." className="h-9 border-0 outline-none p-0" />
-                                    <CommandList>
-                                        <CommandEmpty>No subject found.</CommandEmpty>
-                                        <CommandGroup>
-                                            <CommandItem
-                                                key="all-subjects"
-                                                value="All"
-                                                onSelect={() => {
-                                                    setSelectedSubject("All");
-                                                    setOpenSubjectPopover(false);
-                                                }}
-                                            >
-                                                All
-                                            </CommandItem>
-                                            {subjects.map(subject => (
-                                                <CommandItem
-                                                    key={`subject-${subject.id}`}
-                                                    value={subject.id}
-                                                    onSelect={() => {
-                                                        setSelectedSubject(subject.id);
-                                                        setOpenSubjectPopover(false);
-                                                    }}
-                                                >
-                                                    {subject.descriptive_title} ({subject.schedLength})
-
-                                                    <Check
-                                                        className={cn(
-                                                            "ml-auto",
-                                                            selectedSubject == subject.id ? "opacity-100" : "opacity-0"
-                                                        )}
-                                                    />
-                                                </CommandItem>
-                                            ))}
-                                        </CommandGroup>
-                                    </CommandList>
-                                </Command>
-                            </PopoverContent>
-                        </Popover>
-
-                        {/* <Button className="bg-green-600 hover:bg-green-500" variant="">
-                            <FileDown />
-                            Excel
-                        </Button>
-                        <Button className="bg-blue-700 hover:bg-blue-600" variant="">
-                            <ImageDown />
-                            Image
-                        </Button>
-
-                        <div className="flex items-center space-x-2">
-                            <Switch
-                                checked={colorful}
-                                onCheckedChange={(value) => setColorful(value)}
-                                id="color"
-                            />
-                            <Label htmlFor="airplane-mode">Color</Label>
-                        </div> */}
-                    </div>
-                </CardContent>
-            </Card>
+                                            <Check
+                                                className={cn(
+                                                    "ml-auto",
+                                                    selectedSubject == subject.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                            />
+                                        </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                            </CommandList>
+                        </Command>
+                    </PopoverContent>
+                </Popover>
+            </ScheduleBar>
 
             {subjects.length > 0 ? (
                 <div className="space-y-4">
@@ -213,7 +185,7 @@ export default function SubjectsSchedules({ schoolYearId, departmentId }) {
                                 </CardHeader>
                                 <CardContent>
                                     {scheduleType == "timetable" ? (
-                                        <TimeTable data={subject.schedules} colorful={colorful} />
+                                        <TimeTable data={subject.schedules} />
                                     ) : (
                                         <TabularSchedule data={subject.schedules} type="subject" />
                                     )}

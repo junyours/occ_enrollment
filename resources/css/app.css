@@ -16,6 +16,49 @@
     }
 }
 
+/* On phones, each row of a schedule table with Edit buttons becomes a small
+   block: its name and buttons, then its day, time, room and instructor. */
+@media (max-width: 639px) {
+    .schedule-rows thead {
+        display: none;
+    }
+
+    .schedule-rows tbody {
+        display: block;
+    }
+
+    .schedule-rows tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.125rem 0.75rem;
+        padding: 0.625rem 0.5rem;
+    }
+
+    .schedule-rows tbody td {
+        order: 1;
+        width: auto;
+        max-width: none;
+        padding: 0;
+    }
+
+    .schedule-rows tbody td.row-name {
+        order: 0;
+        flex: 1 1 50%;
+        font-weight: 500;
+    }
+
+    .schedule-rows tbody td.row-actions {
+        order: 0;
+    }
+
+    /* The rest starts on a new line. */
+    .schedule-rows tbody tr::after {
+        content: '';
+        flex-basis: 100%;
+    }
+}
+
 @layer base {
     :root {
         --background: 0 0% 98%;

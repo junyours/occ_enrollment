@@ -13,9 +13,6 @@ Route::middleware(['auth', 'maintenance', 'GenedCoordinator'])->group(function (
     Route::post('/gened-coordinator/all-rooms', [CourseController::class, 'getAllRooms'])->name('gened-coordinator.all-rooms');
     Route::post('/gened-coordinator/all-isntructors', [CourseController::class, 'getAllInstructors'])->name('gened-coordinator.all-instructors');
 
-    Route::post('/gened-coordinator/room-schedules', [CourseController::class, 'getRoomSchedules'])->name('gened-coordinator.roomSchedules');
-    Route::post('/gened-coordinator/instructor-schedules', [CourseController::class, 'getInstructorSchedules'])->name('gened-coordinator.instructorSchedules');
-   
     Route::post('/gened-coordinator/update-class', [CourseController::class, 'updateClass'])->name('gened-coordinator.update.class');
 
     Route::get('/gened-coordinator/rooms-schedules', [CourseController::class, 'viewRoomsSchedules'])->name('gened-coordinator.rooms-schedules');

@@ -1,90 +1,17 @@
 import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
-import { classLength, convertToAMPM, formatFullName, identifyDayType } from '@/Lib/Utils';
+import { Button } from '@/Components/ui/button';
+import { rowTone } from '@/Components/ScheduleForm/scheduleRows';
+import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
-import { Pencil } from 'lucide-react';
 import React from 'react'
-import useClassScheduleStore from './useClassScheduleStore'
-import useScheduleStore from './useClassScheduleStore';
-import axios from 'axios';
 
-function ClassList({ classes, scheduleType, editing }) {
-
-    const mainScheduleConflictList = useScheduleStore(state => state.mainScheduleConflictList);
-    const secondScheduleConflictList = useScheduleStore(state => state.secondScheduleConflictList);
-
-    const rooms = useScheduleStore(state => state.rooms);
-    const setRooms = useScheduleStore(state => state.setRooms);
-    const setInstructors = useScheduleStore(state => state.setInstructors);
-    const instructors = useScheduleStore(state => state.instructors);
-
-    const getRooms = async () => {
-        if (rooms.length > 0) return
-        await axios.post(route('gened-coordinator.all-rooms'))
-            .then(response => {
-                setRooms(response.data)
-            })
-    }
-
-    const getInstructors = async () => {
-        if (instructors.length > 0) return
-        await axios.post(route('gened-coordinator.all-instructors'))
-            .then(response => {
-                setInstructors(response.data)
-            })
-    }
-
-    const selectedSubject = useClassScheduleStore.getState().selectedSubject
-    const setSelectedSubject = useClassScheduleStore.getState().setSelectedSubject
-
-    const editSchedule = (subject) => {
-
-        getRooms();
-        getInstructors();
-        identifyAndChangeDayType(subject.day);
-
-        const structuredSubject = {
-            class_code: subject.class_code || "",
-            subject_code: subject.subject?.subject_code || "",
-            subject_id: subject.subject_id || 0,
-            descriptive_title: subject.subject?.descriptive_title || "",
-            day: subject.day || "",
-            start_time: subject.start_time || "",
-            end_time: subject.end_time || "",
-            id: subject.id || "",
-            room_id: subject.room_id,
-            faculty_id: subject.faculty_id,
-        }
-        setSelectedSubject(structuredSubject)
-        setClassHour(classLength(subject.start_time, subject.end_time))
-        // Another class may still be open with its own conflicts.
-        setMainScheduleConflictList([])
-        setSecondScheduleConflictList([])
-    }
-
-    const { setDayType, setClassHour, setMainScheduleConflictList, setSecondScheduleConflictList } = useClassScheduleStore.getState()
-
-
-    const identifyAndChangeDayType = (day) => {
-        const dayType = identifyDayType(day)
-
-        switch (dayType) {
-            case 'Alternating':
-                setDayType('Alternating')
-                break;
-            case 'Consecutive':
-                setDayType('Consecutive')
-                break;
-            default:
-                setDayType('Single')
-        }
-    }
-
+function ClassList({ classes, scheduleType, editingId, setEditingId, clashKeys }) {
     return (
         <Card className='pt-6' id={`section-schedule`}>
             <CardContent>
                 {scheduleType == "tabular" ? (
-                    <Table>
+                    <Table className="schedule-rows">
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Subject</TableHead>
@@ -92,17 +19,17 @@ function ClassList({ classes, scheduleType, editing }) {
                                 <TableHead className="w-44">Time</TableHead>
                                 <TableHead className="w-16">Room</TableHead>
                                 <TableHead className="w-36">Instructor</TableHead>
-                                <TableHead></TableHead>
+                                <TableHead className="w-20"></TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {classes.map((classInfo) => {
-                                const isEditing = selectedSubject.id === classInfo.id;
+                                const isEditing = editingId === classInfo.id;
 
                                 return (
                                     <React.Fragment key={classInfo.id}>
-                                        <TableRow className={`${classInfo.secondary_schedule ? 'border-b-0' : ''} ${isEditing ? 'bg-green-500 hover:bg-green-500' : ''} ${mainScheduleConflictList.includes(classInfo.id) ? 'bg-red-700 hover:bg-red-700 text-white' : ''}`}>
-                                            <TableCell className="truncate max-w-48 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title}</TableCell>
+                                        <TableRow className={cn(classInfo.secondary_schedule && 'border-b-0', rowTone(isEditing, clashKeys.includes(`class-${classInfo.id}`)))}>
+                                            <TableCell className="row-name truncate max-w-48 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title}</TableCell>
                                             <TableCell>{classInfo.day}</TableCell>
                                             <TableCell>
                                                 {classInfo.start_time !== "TBA"
@@ -115,27 +42,28 @@ function ClassList({ classes, scheduleType, editing }) {
                                             <TableCell className="truncate max-w-40 overflow-hidden whitespace-nowrap">
                                                 {classInfo.instructor ? formatFullName(classInfo.instructor.instructor_info) : "TBA"}
                                             </TableCell>
-                                            <TableCell className='w-8'>
-                                                {selectedSubject.id ? (
-                                                    <></>
-                                                ) : (
-                                                    <>
-                                                        {classInfo.subject.type == 'gened' && (
-                                                            <Pencil
-                                                                onClick={() => { if (!editing) editSchedule(classInfo) }}
-                                                                size={15}
-                                                                className={` ${editing ? 'text-transparent' : 'cursor-pointer text-green-500'}`}
-                                                            />
-                                                        )}
-                                                    </>
+                                            <TableCell className="row-actions text-end">
+                                                {isEditing ? (
+                                                    <span className="px-3 text-xs font-medium text-primary">Editing</span>
+                                                ) : classInfo.subject.type == 'gened' && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="max-sm:h-10 max-sm:px-4"
+                                                        disabled={!!editingId}
+                                                        onClick={() => setEditingId(classInfo.id)}
+                                                        aria-label={`Edit the schedule of ${classInfo.subject.descriptive_title}`}
+                                                    >
+                                                        Edit
+                                                    </Button>
                                                 )}
                                             </TableCell>
                                         </TableRow>
 
                                         {
                                             classInfo.secondary_schedule && (
-                                                <TableRow className={`border-t-0 ${secondScheduleConflictList.includes(classInfo.secondary_schedule.id) ? 'bg-red-700 hover:bg-red-700 text-white' : ''}`}>
-                                                    <TableCell className="truncate max-w-32 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title} <span className='text-xs italic'>(2nd schedule)</span></TableCell>
+                                                <TableRow className={cn('border-t-0', rowTone(false, clashKeys.includes(`second-${classInfo.secondary_schedule.id}`)))}>
+                                                    <TableCell className="row-name truncate max-w-32 overflow-hidden whitespace-nowrap">{classInfo.subject.descriptive_title} <span className='text-xs italic'>(2nd schedule)</span></TableCell>
                                                     <TableCell>{classInfo.secondary_schedule.day}</TableCell>
                                                     <TableCell>
                                                         {classInfo.secondary_schedule.start_time !== "TBA"

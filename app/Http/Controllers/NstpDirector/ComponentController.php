@@ -12,7 +12,6 @@ use App\Models\Room;
 use App\Models\SchoolYear;
 use App\Models\StudentSubject;
 use App\Models\StudentSubjectNstpSchedule;
-use App\Models\SubjectSecondarySchedule;
 use App\Models\User;
 use App\Models\UserInformation;
 use App\Models\YearSectionSubjects;
@@ -937,120 +936,6 @@ class ComponentController extends Controller
                 "changed the schedule of section {$this->activity->section($section)}: {$this->activity->describe($changes)}",
                 ($section ? $this->activity->sectionProperties($section) : []) + ['changes' => $changes]);
         }
-    }
-
-    public function getRoomSchedules(Request $request)
-    {
-        // Primary Schedules (Main Schedule)
-        $mainSched = YearSectionSubjects::select(
-            'year_section_subjects.id',
-            'day',
-            'descriptive_title',
-            'end_time',
-            'year_section_subjects.faculty_id',
-            'year_section_subjects.id',
-            'room_id',
-            'start_time',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-            'school_year_id'
-        )
-            ->where('school_year_id', '=', $request->schoolYearID)
-            ->where('room_id', '=', $request->roomID)
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->get();
-
-        // Secondary Schedules
-        $secondSched = SubjectSecondarySchedule::select(
-            'subject_secondary_schedule.id',
-            'subject_secondary_schedule.day',
-            'subject_secondary_schedule.room_id',
-            'subject_secondary_schedule.start_time',
-            'subject_secondary_schedule.end_time',
-            'subject_secondary_schedule.year_section_subjects_id',
-            'year_section.school_year_id',
-            'descriptive_title',
-            'year_section_subjects.faculty_id',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-        )
-            ->where('school_year_id', '=', $request->schoolYearID)
-            ->where('subject_secondary_schedule.room_id', '=', $request->roomID)
-            ->join('year_section_subjects', 'year_section_subjects.id', '=', 'subject_secondary_schedule.year_section_subjects_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->get();
-
-        $nstpSched = NstpSectionSchedule::select(
-            'nstp_section_schedules.id',
-            'day',
-            'end_time',
-            'room_id',
-            'start_time',
-        )
-            ->where('school_year_id', '=', $request->schoolYearID)
-            ->where('room_id', '=', $request->roomID)
-            ->join('nstp_sections', 'nstp_sections.id', '=', 'nstp_section_schedules.id')
-            ->where('nstp_section_schedules.room_id', '=', $request->roomID)
-            ->get();
-
-        return response()->json(['main' => $mainSched, 'second' => $secondSched, 'nstp' => $nstpSched]);
-    }
-
-    public function getInstructorSchedules(Request $request)
-    {
-        $instructor = YearSectionSubjects::select(
-            'year_section_subjects.id',
-            'day',
-            'descriptive_title',
-            'end_time',
-            'year_section_subjects.faculty_id',
-            'year_section_subjects.id',
-            'room_id',
-            'start_time',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-            'school_year_id'
-        )
-            ->where('school_year_id', '=', $request->schoolYearID)
-            ->where('faculty_id', '=', $request->instructorId)
-            ->with('SecondarySchedule')
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->get();
-
-        $nstpSched = NstpSectionSchedule::select(
-            'nstp_section_schedules.id',
-            'day',
-            'end_time',
-            'faculty_id',
-            'start_time',
-        )
-            ->where('faculty_id', $request->instructorId)
-            ->join('nstp_sections', 'nstp_sections.id', '=', 'nstp_section_schedules.id')
-            ->where('school_year_id', $request->schoolYearID)
-            ->get();
-
-        return response()->json(['yearSectionSubjectsSched' => $instructor, 'nstpSched' => $nstpSched], 200);
     }
 
     public function viewRoomsSchedules()

@@ -63,9 +63,6 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::post('/api/get-enrollment-faculties-schedules/{schoolYearId}/{departmentId}', [EnrollmentClassSchedulingController::class, 'getEnrollmentFacultiesSchedules'])->name('enrollment.get.faculties-schedules');
     Route::post('/api/get-enrollment-subjects-schedules/{schoolYearId}/{departmentId}', [EnrollmentClassSchedulingController::class, 'getEnrollmentSubjectsSchedules'])->name('enrollment.get.subjects-schedules');
 
-    Route::post('/api/enrollment-room-schedules/{roomId}/{yearSectionId}', [EnrollmentClassSchedulingController::class, 'getEnrollmentRoomSchedules'])->name('room.schedules');
-    Route::post('/api/enrollment-faculty-schedules/{instructorId}/{yearSectionId}', [EnrollmentClassSchedulingController::class, 'getEnrollmentFacultySchedules'])->name('faculty.schedules');
-
     Route::post('/enrollment-get-student-type/{id}', [EnrollmentClassSchedulingController::class, 'getStudentType'])->name('enrollment.student-type');
     Route::post('/enrollment-set-student-type/{id}', [EnrollmentClassSchedulingController::class, 'setStudentType'])->name('enrollment.set-student-type');
 

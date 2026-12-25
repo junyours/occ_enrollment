@@ -2,88 +2,23 @@ import React, { useEffect, useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import PreLoader from '@/Components/preloader/PreLoader';
 import { Head } from '@inertiajs/react';
-import { convertToAMPM, expandAlternatingDays, expandConsecutiveDays, formatFullName, identifyDayType } from '@/Lib/Utils';
+import { convertToAMPM, expandAlternatingDays, expandConsecutiveDays, formatFullName, hasEveryWord, identifyDayType } from '@/Lib/Utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
-import { Button } from '@/Components/ui/button';
-import { FileDown, ImageDown, Loader2, Check } from 'lucide-react';
-import { Switch } from '@/Components/ui/switch';
-import { Label } from '@/Components/ui/label';
+import ScheduleBar from '@/Components/ScheduleBar';
+import { Check } from 'lucide-react';
+import { toast } from 'sonner';
+import { saveExcel } from '@/Lib/saveExcel';
+import { savePicture } from '@/Lib/savePicture';
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import TabularSchedule from '@/Pages/ScheduleFormats/TabularSchedule';
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
 import { Input } from '@/Components/ui/input';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/Components/ui/command';
-import html2canvas from "html2canvas";
-import * as XLSX from 'xlsx'
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import TimetableSkeleton from '@/Components/Skeletons/TimTableSckeleton';
 
 export default function FacultySchedules({ schoolYearId, departmentId }) {
-    // const [isLoading, setIsLoading] = useState(false);
-
-    const donwloadExcel = () => {
-        if (!faculties || faculties.length === 0) return;
-
-        // setIsLoading(true);
-
-        setTimeout(() => {
-            const excelData = faculties.flatMap(faculty =>
-                faculty.schedules.flatMap(schedule => {
-                    const baseRow = {
-                        Name: formatName(faculty),
-                        ClassCode: schedule.class_code,
-                        Subject: schedule.descriptive_title,
-                        Day: schedule.day,
-                        StartTime: convertToAMPM(schedule.start_time),
-                        EndTime: convertToAMPM(schedule.end_time),
-                        Room: schedule.room_name,
-                        StudentCount: schedule.student_count,
-                    };
-
-                    if (schedule.secondary_schedule) {
-                        const second = schedule.secondary_schedule;
-                        const secondRow = {
-                            Name: formatName(faculty),
-                            ClassCode: schedule.class_code,
-                            Subject: `${schedule.descriptive_title} (2nd schedule)`,
-                            Day: second.day,
-                            StartTime: convertToAMPM(second.start_time),
-                            EndTime: convertToAMPM(second.end_time),
-                            Room: second.room_name,
-                            StudentCount: schedule.student_count,
-                        };
-                        return [baseRow, secondRow];
-                    }
-
-                    return [baseRow];
-                })
-            );
-
-
-            const ws = XLSX.utils.json_to_sheet(excelData);
-
-            // widen columns
-            ws['!cols'] = [
-                { wch: 25 },
-                { wch: 12 },
-                { wch: 50 },
-                { wch: 12 },
-                { wch: 10 },
-                { wch: 10 },
-                { wch: 12 },
-                { wch: 14 },
-            ];
-
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Faculty Schedules');
-            XLSX.writeFile(wb, 'faculty_schedules.xlsx');
-
-            // setIsLoading(false);
-        }, 300);
-    };
-
     const formatName = (faculty) => {
         const formatWord = (word) =>
             word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
@@ -109,9 +44,7 @@ export default function FacultySchedules({ schoolYearId, departmentId }) {
         return `${last}, ${first} ${middle}`.trim();
     };
 
-    const [loading, setLoading] = useState(true);
     const [colorful, setColorful] = useState(true);
-    const [selectedFaculty, setSelectedFaculty] = useState("All");
     const [selectedFaculties, setSelectedFaculties] = useState([]);
     const [scheduleType, setScheduleType] = useState('timetable');
     const [isDownloadingAll, setIsDownloadingAll] = useState(false);
@@ -224,50 +157,48 @@ export default function FacultySchedules({ schoolYearId, departmentId }) {
         ))
     )
 
+    // The chosen faculty, or all of them.
+    const shown = faculties.filter((faculty) => selectedFaculties.length === 0 || selectedFaculties.includes(faculty.id));
+
+    const downloadExcel = () => saveExcel(
+        'faculty_schedules',
+        'Faculty Schedules',
+        { Name: 25, ClassCode: 12, Subject: 50, Day: 12, StartTime: 10, EndTime: 10, Room: 12, StudentCount: 14 },
+        shown.flatMap((faculty) => faculty.schedules.flatMap((schedule) => [schedule, schedule.secondary_schedule].filter(Boolean).map((one) => ({
+            Name: formatName(faculty),
+            ClassCode: schedule.class_code,
+            Subject: `${schedule.descriptive_title}${one === schedule ? '' : ' (2nd schedule)'}`,
+            Day: one.day,
+            StartTime: convertToAMPM(one.start_time),
+            EndTime: convertToAMPM(one.end_time),
+            Room: one.room_name,
+            StudentCount: schedule.student_count,
+        })))),
+    );
+
     const downloadAllFacultyImagesWithProgress = async () => {
         setIsDownloadingAll(true);
 
         try {
             await new Promise(resolve => setTimeout(resolve, 100));
 
-            const filteredFaculties = faculties.filter((faculty) =>
-                faculty.id == selectedFaculty || selectedFaculty == "All"
-            );
-
-            setDownloadProgress({ current: 0, total: filteredFaculties.length });
-
-            for (let i = 0; i < filteredFaculties.length; i++) {
-                const faculty = filteredFaculties[i];
-                setDownloadProgress({ current: i + 1, total: filteredFaculties.length });
+            for (let i = 0; i < shown.length; i++) {
+                const faculty = shown[i];
+                setDownloadProgress({ current: i + 1, total: shown.length });
 
                 const element = document.getElementById(faculty.id);
 
                 if (element) {
-                    const style = document.createElement("style");
-                    document.head.appendChild(style);
-                    style.sheet?.insertRule('body > div:last-child img { display: inline-block; }');
-                    style.sheet?.insertRule('td div > svg { display: none !important; }');
+                    await savePicture(element, `${formatFullName(faculty)} - Schedule`, 3);
 
-                    try {
-                        const canvas = await html2canvas(element, { scale: 3 });
-                        const imageUrl = canvas.toDataURL("image/png");
-
-                        const filename = `${formatFullName(faculty)} - Schedule.png`;
-                        const link = document.createElement("a");
-                        link.href = imageUrl;
-                        link.download = filename;
-                        link.click();
-
-                        if (i < filteredFaculties.length - 1) {
-                            await new Promise(resolve => setTimeout(resolve, 500));
-                        }
-                    } finally {
-                        style.remove();
+                    if (i < shown.length - 1) {
+                        await new Promise(resolve => setTimeout(resolve, 500));
                     }
                 }
             }
         } catch (error) {
-            console.error('Error downloading room images:', error);
+            console.error('Error downloading faculty images:', error);
+            toast.error('The pictures could not be made. Please try again.');
         } finally {
             setIsDownloadingAll(false);
             setDownloadProgress({ current: 0, total: 0 });
@@ -277,159 +208,117 @@ export default function FacultySchedules({ schoolYearId, departmentId }) {
     return (
         <div className='space-y-4'>
             <Head title="Faculty schedules" />
-            <Card>
-                <CardContent className="p-2">
-                    <div className="flex gap-2 w-min">
-                        <Tabs className="w-max" value={scheduleType} onValueChange={(value) => setScheduleType(value)} defaultValue="account" >
-                            <TabsList className="grid max-w-max grid-cols-2">
-                                <TabsTrigger className="w-28" value="tabular">Tabular</TabsTrigger>
-                                <TabsTrigger className="w-28" value="timetable">Timetable</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
+            <ScheduleBar
+                scheduleType={scheduleType}
+                setScheduleType={setScheduleType}
+                colorful={colorful}
+                setColorful={setColorful}
+                onExcel={downloadExcel}
+                onImage={downloadAllFacultyImagesWithProgress}
+                imageProgress={isDownloadingAll && `${downloadProgress.current}/${downloadProgress.total}`}
+            >
+                <Popover open={openFacultyPopover} onOpenChange={setOpenFacultyPopover}>
+                    <PopoverTrigger asChild>
+                        {(() => {
+                            // Determine what text to show in the input box
+                            let displayText = "All";
+                            if (selectedFaculties.length > 0) {
+                                if (selectedFaculties.length === 1) {
+                                    const selectedObj = faculties.find(f => f.id === selectedFaculties[0]);
+                                    displayText = selectedObj ? formatFullName(selectedObj) : "1 selected";
+                                } else {
+                                    displayText = `${selectedFaculties.length} faculties selected`;
+                                }
+                            }
 
-                        <Popover open={openFacultyPopover} onOpenChange={setOpenFacultyPopover}>
-                            <PopoverTrigger asChild>
-                                {(() => {
-                                    // Determine what text to show in the input box
-                                    let displayText = "All";
-                                    if (selectedFaculties.length > 0) {
-                                        if (selectedFaculties.length === 1) {
-                                            const selectedObj = faculties.find(f => f.id === selectedFaculties[0]);
-                                            displayText = selectedObj ? formatFullName(selectedObj) : "1 selected";
-                                        } else {
-                                            displayText = `${selectedFaculties.length} faculties selected`;
-                                        }
-                                    }
-
-                                    return (
-                                        <Input
-                                            placeholder=""
-                                            readOnly
-                                            value={displayText}
-                                            className="cursor-pointer text-start border w-60 truncate overflow-hidden"
+                            return (
+                                <Input
+                                    placeholder=""
+                                    readOnly
+                                    value={displayText}
+                                    className="cursor-pointer truncate text-start max-sm:h-11 sm:w-60"
+                                />
+                            );
+                        })()}
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                        <Command filter={hasEveryWord}>
+                            <CommandInput placeholder="Search faculty..." className="h-9 border-0 outline-none p-0" />
+                            <CommandList>
+                                <CommandEmpty>No faculty found.</CommandEmpty>
+                                <CommandGroup>
+                                    {/* "All" Option */}
+                                    <CommandItem
+                                        key="all-faculties"
+                                        value="All"
+                                        keywords={["All"]}
+                                        onSelect={() => {
+                                            setSelectedFaculties([]); // Clear array to select "All"
+                                            // Optional: setOpenFacultyPopover(false); if you want it to close when clicking All
+                                        }}
+                                    >
+                                        <Check
+                                            className={`mr-2 h-4 w-4 ${selectedFaculties.length === 0 ? "opacity-100" : "opacity-0"
+                                                }`}
                                         />
-                                    );
-                                })()}
-                            </PopoverTrigger>
-                            <PopoverContent className="w-60 p-0">
-                                <Command>
-                                    <CommandInput placeholder="Search faculty..." className="h-9 border-0 outline-none p-0" />
-                                    <CommandList>
-                                        <CommandEmpty>No faculty found.</CommandEmpty>
-                                        <CommandGroup>
-                                            {/* "All" Option */}
+                                        All
+                                    </CommandItem>
+
+                                    {/* Individual Faculty Options */}
+                                    {faculties.map((faculty) => {
+                                        const isSelected = selectedFaculties.includes(faculty.id);
+                                        const hasClasses = faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0) > 0;
+                                        return (
                                             <CommandItem
-                                                key="all-faculties"
-                                                value="All"
+                                                key={`faculty-${faculty.id}`}
+                                                value={String(faculty.id)}
+                                                keywords={[formatFullName(faculty)]}
                                                 onSelect={() => {
-                                                    setSelectedFaculties([]); // Clear array to select "All"
-                                                    // Optional: setOpenFacultyPopover(false); if you want it to close when clicking All
+                                                    // Toggle selection logic
+                                                    setSelectedFaculties((prev) =>
+                                                        prev.includes(faculty.id)
+                                                            ? prev.filter((id) => id !== faculty.id) // Remove if already selected
+                                                            : [...prev, faculty.id] // Add if not selected
+                                                    );
+                                                    // Notice: We removed setOpenFacultyPopover(false) so the user can select multiple
                                                 }}
                                             >
                                                 <Check
-                                                    className={`mr-2 h-4 w-4 ${selectedFaculties.length === 0 ? "opacity-100" : "opacity-0"
+                                                    className={`mr-2 h-4 w-4 ${isSelected ? "opacity-100" : "opacity-0"
                                                         }`}
                                                 />
-                                                All
+
+                                                <span className={hasClasses ? "self-start" : "text-gray-500"}>
+                                                    {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0)} hr
+                                                </span>
                                             </CommandItem>
-
-                                            {/* Individual Faculty Options */}
-                                            {faculties.map((faculty) => {
-                                                const isSelected = selectedFaculties.includes(faculty.id);
-                                                const hasClasses = faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0) > 0;
-                                                return (
-                                                    <CommandItem
-                                                        key={`faculty-${faculty.id}`}
-                                                        value={faculty.id.toString()} // Ensure this is a string for CommandItem
-                                                        onSelect={() => {
-                                                            // Toggle selection logic
-                                                            setSelectedFaculties((prev) =>
-                                                                prev.includes(faculty.id)
-                                                                    ? prev.filter((id) => id !== faculty.id) // Remove if already selected
-                                                                    : [...prev, faculty.id] // Add if not selected
-                                                            );
-                                                            // Notice: We removed setOpenFacultyPopover(false) so the user can select multiple
-                                                        }}
-                                                    >
-                                                        <Check
-                                                            className={`mr-2 h-4 w-4 ${isSelected ? "opacity-100" : "opacity-0"
-                                                                }`}
-                                                        />
-
-                                                        <span className={hasClasses ? "self-start" : "text-gray-500"}>
-                                                            {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0)} hr
-                                                        </span>
-                                                    </CommandItem>
-                                                );
-                                            })}
-                                        </CommandGroup>
-                                    </CommandList>
-                                </Command>
-                            </PopoverContent>
-                        </Popover>
-
-                        <Button
-                            // disabled={isLoading}
-                            onClick={() => donwloadExcel()}
-                            className="bg-green-600 hover:bg-green-500"
-                            variant=""
-                        >
-                            <FileDown />
-                            Excel
-                        </Button>
-                        <Button
-                            className="bg-blue-700 hover:bg-blue-600"
-                            variant=""
-                            onClick={downloadAllFacultyImagesWithProgress}
-                            disabled={isDownloadingAll}
-                        >
-                            {isDownloadingAll ? (
-                                <>
-                                    <Loader2 className="animate-spin w-4 h-4 mr-2" />
-                                    {downloadProgress.current}/{downloadProgress.total}
-                                </>
-                            ) : (
-                                <>
-                                    <ImageDown />
-                                    Image
-                                </>
-                            )}
-                        </Button>
-
-                        <div className="flex items-center space-x-2">
-                            <Switch
-                                checked={colorful}
-                                onCheckedChange={(value) => setColorful(value)}
-                                id="color"
-                            />
-                            <Label htmlFor="airplane-mode">Color</Label>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
+                                        );
+                                    })}
+                                </CommandGroup>
+                            </CommandList>
+                        </Command>
+                    </PopoverContent>
+                </Popover>
+            </ScheduleBar>
 
             {faculties.length > 0 ? (
                 <div className="space-y-4">
-                    {faculties
-                        // Updated filter logic: Show if array is empty ("All") OR if the faculty's ID is in the array
-                        .filter((faculty) => selectedFaculties.length === 0 || selectedFaculties.includes(faculty.id))
-                        .map((faculty) => (
-                            <Card id={faculty.id} className="w-full" key={faculty.id}>
-                                <CardHeader>
-                                    <CardTitle className="text-4xl">
-                                        {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0)} hr
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    {scheduleType == "timetable" ? (
-                                        <TimeTable data={faculty.schedules} colorful={colorful} />
-                                    ) : (
-                                        <TabularSchedule data={faculty.schedules} type="faculty" />
-                                    )}
-                                </CardContent>
-                            </Card>
-                        ))}
+                    {shown.map((faculty) => (
+                        <Card id={faculty.id} className="w-full" key={faculty.id}>
+                            <CardHeader>
+                                <CardTitle className="text-4xl">
+                                    {formatFullName(faculty)} | {faculty.schedules.reduce((acc, sched) => acc + sched.lecture_hours + sched.laboratory_hours, 0)} hr
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                {scheduleType == "timetable" ? (
+                                    <TimeTable data={faculty.schedules} colorful={colorful} />
+                                ) : (
+                                    <TabularSchedule data={faculty.schedules} type="faculty" />
+                                )}
+                            </CardContent>
+                        </Card>
+                    ))}
                 </div>
             ) : (
                 <p className="text-center text-gray-500">No room schedules available.</p>

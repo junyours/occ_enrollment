@@ -3,6 +3,12 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ScheduleContoller;
 use App\Http\Controllers\AcademicDean\GradeSubmissionController;
+use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingController;
+
+Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator,nstp_director'])->group(function () {
+    Route::get('/api/schedule-busy-times/{schoolYearId}', [EnrollmentClassSchedulingController::class, 'getBusyTimes'])
+        ->whereNumber('schoolYearId')->name('schedules.busy-times');
+});
 
 Route::middleware(['auth', 'maintenance', 'role:academic_dean'])->group(function () {
     Route::get('/academic-dean/grade-submissions', [GradeSubmissionController::class, 'index'])->name('academic-dean.grade-submissions.index');

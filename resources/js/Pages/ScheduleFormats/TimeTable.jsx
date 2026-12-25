@@ -19,7 +19,7 @@ function TimeTable({ data, colorful = true }) {
 
     return (
         <div
-            className={`grid w-full border-2 border-[hsl(var(--timetable-outside-border))]  grid-cols-[120px_repeat(7,_1fr)] grid-rows-[30px_repeat(${timeSlots.length},_25px)]`}
+            className={`grid w-full overflow-x-auto border-2 border-[hsl(var(--timetable-outside-border))]  grid-cols-[120px_repeat(7,_1fr)] grid-rows-[30px_repeat(${timeSlots.length},_25px)]`}
         >
             {/* Header Row */}
             <div className="bg-[hsl(var(--timetable-header-bg))] font-bold flex items-center justify-center border border-t-0 border-l-0 border-r-[hsl(var(--timetable-outside-border))]  border-b-[hsl(var(--timetable-outside-border))]">

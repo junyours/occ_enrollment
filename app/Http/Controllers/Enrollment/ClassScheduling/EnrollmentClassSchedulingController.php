@@ -80,7 +80,14 @@ class EnrollmentClassSchedulingController extends Controller
             'classes' => $classes,
             // What the program head can't change here (see App\Services\ScheduleLocks).
             'locked_parts' => $locks->forSection($request->yearSectionId),
+            'school_year_id' => YearSection::whereKey($request->yearSectionId)->value('school_year_id'),
         ]);
+    }
+
+    /** What the schedule form of the program head, GenEd and NSTP pages checks against. */
+    public function getBusyTimes(int $schoolYearId, ScheduleConflicts $conflicts)
+    {
+        return response()->json($conflicts->busyTimes($schoolYearId));
     }
 
     public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
@@ -188,99 +195,6 @@ class EnrollmentClassSchedulingController extends Controller
         return response()->json($rooms);
     }
 
-    public function getEnrollmentRoomSchedules($roomId, $yearSectionId)
-    {
-        $schoolYearId = YearSection::find($yearSectionId)->school_year_id;
-
-        // Primary Schedules (Main Schedule)
-        $mainSched = YearSectionSubjects::select(
-            'year_section_subjects.id',
-            'day',
-            'descriptive_title',
-            'end_time',
-            'year_section_subjects.faculty_id',
-            'year_section_subjects.id',
-            'room_id',
-            'start_time',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-            'school_year_id'
-        )
-            ->where('school_year_id', '=', $schoolYearId)
-            ->where('room_id', '=', $roomId)
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->get();
-
-        // Secondary Schedules
-        $secondSched = SubjectSecondarySchedule::select(
-            'subject_secondary_schedule.id',
-            'subject_secondary_schedule.day',
-            'subject_secondary_schedule.room_id',
-            'subject_secondary_schedule.start_time',
-            'subject_secondary_schedule.end_time',
-            'subject_secondary_schedule.year_section_subjects_id',
-            'year_section.school_year_id',
-            'descriptive_title',
-            'year_section_subjects.faculty_id',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-        )
-            ->where('school_year_id', '=', $schoolYearId)
-            ->where('subject_secondary_schedule.room_id', '=', $roomId)
-            ->join('year_section_subjects', 'year_section_subjects.id', '=', 'subject_secondary_schedule.year_section_subjects_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->get();
-
-        return response()->json(['main' => $mainSched, 'second' => $secondSched]);
-    }
-
-
-    public function getEnrollmentFacultySchedules($instructorId, $yearSectionId)
-    {
-        $schoolYearId = YearSection::find($yearSectionId)->school_year_id;
-
-        $instructor = YearSectionSubjects::select(
-            'year_section_subjects.id',
-            'day',
-            'descriptive_title',
-            'end_time',
-            'year_section_subjects.faculty_id',
-            'year_section_subjects.id',
-            'room_id',
-            'start_time',
-            'subject_id',
-            'year_section_id',
-            'first_name',
-            'middle_name',
-            'last_name',
-            'class_code',
-            'school_year_id'
-        )
-            ->where('school_year_id', '=', $schoolYearId)
-            ->where('faculty_id', '=', $instructorId)
-            ->with('SecondarySchedule')
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
-            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
-            ->get();
-
-        return response()->json($instructor, 200);
-    }
 
     public function getEnrollmentFacultiesSchedules($schoolYearId, $departmentId)
     {

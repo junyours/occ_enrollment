@@ -3,10 +3,10 @@ import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import axios from "axios";
 import { Head } from "@inertiajs/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/Components/ui/tabs"
+import ScheduleBar from "@/Components/ScheduleBar";
 import TimeTable from "@/Pages/ScheduleFormats/TimeTable";
 import { Check } from "lucide-react";
-import { cn, expandAlternatingDays, expandConsecutiveDays, identifyDayType } from "@/Lib/Utils";
+import { cn, expandAlternatingDays, expandConsecutiveDays, hasEveryWord, identifyDayType } from "@/Lib/Utils";
 import TabularSchedule from "@/Pages/ScheduleFormats/TabularSchedule";
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
 import { Input } from '@/Components/ui/input';
@@ -115,74 +115,65 @@ export default function Index() {
     return (
         <div className="space-y-4">
             <Head title="Room Schedules" />
-            <Card>
-                <CardContent className="p-2">
-                    <div className="flex gap-2 w-min">
-                        <Tabs className="w-max" value={scheduleType} onValueChange={(value) => setScheduleType(value)} defaultValue="account" >
-                            <TabsList className="grid max-w-max grid-cols-2">
-                                <TabsTrigger className="w-28" value="tabular">Tabular</TabsTrigger>
-                                <TabsTrigger className="w-28" value="timetable">Timetable</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
-
-                        <Popover open={openRoomPopover} onOpenChange={setOpenRoomPopover}>
-                            <PopoverTrigger asChild>
-                                {(() => {
-                                    const selectedRoomObj = data.find(room => room.id === selectedRoom);
-                                    return (
-                                        <Input
-                                            placeholder=""
-                                            readOnly
-                                            value={selectedRoomObj
-                                                ? `${selectedRoomObj.room_name} (${selectedRoomObj.schedLength})`
-                                                : "All"}
-                                            className="cursor-pointer text-start border w-60 truncate overflow-hidden"
-                                        />
-                                    );
-                                })()}
-                            </PopoverTrigger>
-                            <PopoverContent className="w-60 p-0">
-                                <Command>
-                                    <CommandInput placeholder="Search room..." className="h-9 border-0 outline-none p-0" />
-                                    <CommandList>
-                                        <CommandEmpty>No room found.</CommandEmpty>
-                                        <CommandGroup>
-                                            <CommandItem
-                                                key="all-rooms"
-                                                value="All"
-                                                onSelect={() => {
-                                                    setSelectedRoom("All");
-                                                    setOpenRoomPopover(false);
-                                                }}
-                                            >
-                                                All
-                                            </CommandItem>
-                                            {data.map(room => (
-                                                <CommandItem
-                                                    key={`room-${room.id}`}
-                                                    value={room.id}
-                                                    onSelect={() => {
-                                                        setSelectedRoom(room.id);
-                                                        setOpenRoomPopover(false);
-                                                    }}
-                                                >
-                                                    {room.room_name} ({room.schedLength})
-                                                    <Check
-                                                        className={cn(
-                                                            "ml-auto",
-                                                            selectedRoom == room.id ? "opacity-100" : "opacity-0"
-                                                        )}
-                                                    />
-                                                </CommandItem>
-                                            ))}
-                                        </CommandGroup>
-                                    </CommandList>
-                                </Command>
-                            </PopoverContent>
-                        </Popover>
-                    </div>
-                </CardContent>
-            </Card>
+            <ScheduleBar scheduleType={scheduleType} setScheduleType={setScheduleType}>
+                <Popover open={openRoomPopover} onOpenChange={setOpenRoomPopover}>
+                    <PopoverTrigger asChild>
+                        {(() => {
+                            const selectedRoomObj = data.find(room => room.id === selectedRoom);
+                            return (
+                                <Input
+                                    placeholder=""
+                                    readOnly
+                                    value={selectedRoomObj
+                                        ? `${selectedRoomObj.room_name} (${selectedRoomObj.schedLength})`
+                                        : "All"}
+                                    className="cursor-pointer truncate text-start max-sm:h-11 sm:w-60"
+                                />
+                            );
+                        })()}
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                        <Command filter={hasEveryWord}>
+                            <CommandInput placeholder="Search room..." className="h-9 border-0 outline-none p-0" />
+                            <CommandList>
+                                <CommandEmpty>No room found.</CommandEmpty>
+                                <CommandGroup>
+                                    <CommandItem
+                                        key="all-rooms"
+                                        value="All"
+                                        keywords={["All"]}
+                                        onSelect={() => {
+                                            setSelectedRoom("All");
+                                            setOpenRoomPopover(false);
+                                        }}
+                                    >
+                                        All
+                                    </CommandItem>
+                                    {data.map(room => (
+                                        <CommandItem
+                                            key={`room-${room.id}`}
+                                            value={String(room.id)}
+                                            keywords={[room.room_name]}
+                                            onSelect={() => {
+                                                setSelectedRoom(room.id);
+                                                setOpenRoomPopover(false);
+                                            }}
+                                        >
+                                            {room.room_name} ({room.schedLength})
+                                            <Check
+                                                className={cn(
+                                                    "ml-auto",
+                                                    selectedRoom == room.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                            />
+                                        </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                            </CommandList>
+                        </Command>
+                    </PopoverContent>
+                </Popover>
+            </ScheduleBar>
 
             {data.length > 0 ? (
                 <div className="space-y-4">
