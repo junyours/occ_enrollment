@@ -46,6 +46,18 @@ class AppServiceProvider extends ServiceProvider
                 ->by($limiter.'|'.Str::lower((string) $request->input('user_id_no')).'|'.$request->ip()));
         }
 
+        // School apps swap codes and renew tokens from their own server, so an app's whole crowd comes
+        // from one address. 600 a minute lets about 3,000 people into an election in ten minutes while
+        // the ones already in are renewed. Counted for each app; the second limit is for made-up client IDs.
+        RateLimiter::for('oauth-token', function (Request $request) {
+            $clientId = $request->post('client_id') ?? $request->getUser();
+
+            return [
+                Limit::perMinute(600)->by('app|'.(is_string($clientId) ? Str::lower($clientId) : '').'|'.$request->ip()),
+                Limit::perMinute(1200)->by('address|'.$request->ip()),
+            ];
+        });
+
         $this->configureOAuth();
 
         // Share authentication data globally with Inertia
@@ -111,23 +123,27 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
-        // When a person's status changes, end the app sessions they no longer qualify for.
-        // /api/oauth/me re-checks the rules on every call as well, so a failure here is
-        // reported but never blocks the change itself.
+        // When a person's status changes, end the app sessions they no longer qualify for. When their
+        // password changes, end them all: whoever knew the old one may be signed in to an app.
+        // /api/oauth/me re-checks the rules on every call as well (but not the password). A failure
+        // here is reported but never blocks the change itself, so this waits until it's saved.
         User::updated(function (User $user) {
-            if (! $user->wasChanged(['active', 'user_role'])) {
+            $deactivated = $user->wasChanged('active') && ! $user->active;
+            $newPassword = $user->wasChanged('password');
+
+            if (! $newPassword && ! $user->wasChanged(['active', 'user_role'])) {
                 return;
             }
 
-            rescue(function () use ($user) {
+            $user->getConnection()->afterCommit(fn () => rescue(function () use ($user, $deactivated, $newPassword) {
                 $revoker = app(TokenRevoker::class);
 
-                if ($user->wasChanged('active') && ! $user->active) {
-                    $revoker->revokeForUser($user, null, 'account deactivated');
-                } else {
-                    $revoker->revokeWhereNoLongerAllowed($user, 'role changed to '.$user->user_role);
-                }
-            });
+                match (true) {
+                    $deactivated => $revoker->revokeForUser($user, null, 'account deactivated'),
+                    $newPassword => $revoker->revokeForUser($user, null, 'password changed'),
+                    default => $revoker->revokeWhereNoLongerAllowed($user, 'role changed to '.$user->user_role),
+                };
+            }));
         });
 
         EnrolledStudent::deleted(function (EnrolledStudent $enrollment) {

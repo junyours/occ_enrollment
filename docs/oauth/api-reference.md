@@ -39,9 +39,15 @@ An app can only receive the scopes MIS ticked for it. Ask for scopes separated b
 | Code | 10 minutes | Works once |
 | Access token | 15 minutes | Sent as `Authorization: Bearer …` |
 | Refresh token | 7 days | Works once; each refresh returns a new one and ends the previous access token |
-| `/oauth/token` | 60 requests a minute | Per calling IP address |
+| `/oauth/token` | 600 requests a minute | Per app and calling IP address; 1,200 for all apps on one address |
 | `/api/oauth/me` | 120 requests a minute | Per person |
 | `/api/oauth/classes/{id}/students` | 120 requests a minute | Per person |
+
+SIS-OCC ends codes and tokens early when the person's password changes, when they stop meeting the
+app's rules, or when MIS switches the app off.
+
+Over a limit, the answer is `429` with a `Retry-After` header: how many seconds to wait. Everyone
+who uses your app shares its `/oauth/token` limit, because the requests come from your server.
 
 ---
 
@@ -69,11 +75,12 @@ https://sis.example/oauth/authorize
 | `state` | Yes, by our rules | A random value the app stores and checks on the callback |
 | `code_challenge` | Yes for apps without a secret; recommended for all | `BASE64URL(SHA256(code_verifier))`, without `=` padding |
 | `code_challenge_method` | With `code_challenge` | `S256` |
-| `prompt` | No | `login`: sign in again even if already signed in. `consent`: always show the "allow access?" screen. `none`: show no screens at all and answer with an error instead. |
+| `prompt` | No | `login`: sign in again even if already signed in (always the case for apps used on shared computers). `consent`: always show the "allow access?" screen. `none`: show no screens at all and answer with an error instead. |
 
 ### What the person may see
 
 1. **The SIS-OCC sign-in page**, unless they're already signed in to SIS-OCC in that browser.
+   Apps that MIS marked as used on shared computers always show it.
 2. **A password change**, if their new account still has its first password. Afterwards they
    continue automatically.
 3. **"Continue to {app}?"**, only for apps MIS didn't mark as school-owned.
@@ -94,7 +101,7 @@ https://library.example/auth/sis/callback?code=def50200a1…&state=Zq3…random�
 |---|---|
 | `access_denied` | The person doesn't meet the app's rules (after pressing **Back to {app}**), pressed **Cancel** on the "allow access?" screen, or the app is switched off |
 | `invalid_scope` | The app asked for a scope that doesn't exist |
-| `login_required` | `prompt=none` and the person isn't signed in to SIS-OCC |
+| `login_required` | `prompt=none` and the person isn't signed in to SIS-OCC, or the app is marked as used on shared computers |
 | `consent_required` | `prompt=none` and the app needs the "allow access?" screen |
 
 **Errors that don't go back to the app.** If SIS-OCC can't trust the callback URL, it shows a
@@ -165,7 +172,7 @@ Errors are JSON with `error`, `error_description` and sometimes `hint`:
 | 400 | `invalid_grant` | Code or refresh token already used, expired or revoked, or `redirect_uri` / `code_verifier` doesn't match | Start the sign-in again |
 | 401 | `invalid_client` | Wrong client ID or secret | Check the app's configuration; the secret may have been replaced |
 | 400 | `invalid_request` | A required field is missing | Fix the request |
-| 429 | | Too many requests | Wait and retry |
+| 429 | | Too many requests | Wait as long as `Retry-After` says, then retry. Don't sign anyone out. |
 
 ---
 
@@ -286,7 +293,7 @@ support it.
 | 401 | `{"error": "invalid_token", "error_description": "This person can no longer use OCC Library.", "failed_checks": ["enrollment"]}` | The person no longer meets the app's rules. SIS-OCC has revoked the token. | Sign the person out |
 | 401 | `{"error": "invalid_token", "error_description": "OCC Library is switched off in SIS-OCC."}` | MIS switched the app off | Sign the person out and say the app is unavailable |
 | 403 | `{"code": "PASSWORD_CHANGE_REQUIRED", …}` | The person must change their SIS-OCC password first | Ask them to sign in to SIS-OCC and change it |
-| 429 | | Too many requests | Wait and retry |
+| 429 | | Too many requests | Wait as long as `Retry-After` says, then retry. Don't sign anyone out. |
 
 `failed_checks` can contain `role`, `active` and `enrollment`.
 
@@ -341,7 +348,7 @@ Accept: application/json
 | 401 | Same as `/api/oauth/me` | Token missing, expired or revoked; the person no longer meets the app's rules; or the app is switched off | Same as `/api/oauth/me` |
 | 403 | `{"error": "insufficient_scope", …}` | The token doesn't have `rosters` | Ask MIS to allow `rosters`, then sign the person in again with `scope=… classes rosters` |
 | 404 | `{"error": "not_found", …}` | No such class this semester, or the person doesn't teach it | Refresh the class list from `/api/oauth/me` |
-| 429 | | Too many requests | Wait and retry |
+| 429 | | Too many requests | Wait as long as `Retry-After` says, then retry. Don't sign anyone out. |
 
 A class from an earlier semester returns `404`: class lists cover the current school year only.
 

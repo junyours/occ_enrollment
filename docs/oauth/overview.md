@@ -74,6 +74,10 @@ reason, issues no code, and the app only receives `error=access_denied` if they 
   is refused from then on, even if the app still holds a token.
 - **Status changes end sessions.** Deactivating an account, changing a role, removing an
   enrollment or switching an app off revokes the affected tokens.
+- **So does a new password.** It revokes all of the person's tokens, so someone who knew the old
+  password loses their app sign-ins too.
+- **Shared computers don't remember anyone**, for apps MIS marked as used on them. SIS-OCC asks for
+  the password every time and doesn't stay signed in.
 - **Apps never receive** passwords, grades, addresses, billing records or parents' details.
 - **Every sign-in, blocked attempt and change is recorded** in the SIS-OCC activity log.
 
@@ -89,5 +93,6 @@ reason, issues no code, and the app only receives `error=access_denied` if they 
    person (the client credentials grant isn't enabled).
 4. **No OpenID Connect.** There's no ID token or discovery document; apps call `/api/oauth/me`.
 5. **Signing out doesn't spread.** Signing out of SIS-OCC doesn't sign people out of other apps,
-   and signing out of an app doesn't sign them out of SIS-OCC.
+   and signing out of an app doesn't sign them out of SIS-OCC. Only for apps used on shared
+   computers does SIS-OCC sign itself out, right after the sign-in.
 6. **Apps can be switched off but not deleted** from the registry.

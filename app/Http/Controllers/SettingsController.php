@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use App\Models\User;
+use App\Services\AccountPasswordChange;
 use App\Services\OwnActivity;
 
 class SettingsController extends Controller
@@ -46,17 +46,14 @@ class SettingsController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function updatePassword(Request $request)
+    public function updatePassword(Request $request, AccountPasswordChange $passwords)
     {
         $validated = $request->validate([
             'current_password' => 'required|current_password',
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
-        $request->user()->update([
-            'password' => Hash::make($validated['password']),
-            'password_change' => true,
-        ]);
+        $passwords->change($request, $request->user(), $validated['password'], ['password_change' => true]);
 
         return back()->with('success', 'Password updated successfully!');
     }

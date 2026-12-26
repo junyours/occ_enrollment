@@ -25,6 +25,7 @@ Ask the MIS office to register the app under **Connected apps**. They need:
 | Does the app have its own server? | Yes: you get a client secret. No (mobile or browser-only app): no secret, PKCE required. |
 | Who may sign in | Students and faculty |
 | Must students be enrolled this semester? | No |
+| Is it used on shared computers (labs, library, kiosks)? | Yes: SIS-OCC asks for the password every time |
 | What data the app needs | `profile`, `enrollment` |
 
 You get a **client ID** and, for apps with a server, a **client secret**. The secret is shown once.
@@ -75,7 +76,8 @@ GET https://sis.example/oauth/authorize
 - `redirect_uri` must match a registered callback URL exactly.
 - PKCE (`code_challenge`) is required for apps without a secret and recommended for every app.
 - Optional `prompt`: `login` forces a fresh SIS-OCC sign-in, `none` returns an error instead of
-  showing any screen, `consent` always shows the "allow access?" screen.
+  showing any screen, `consent` always shows the "allow access?" screen. Apps that MIS marked as
+  used on shared computers don't need `login`: SIS-OCC asks for the password every time.
 
 SIS-OCC signs the person in (or reuses their SIS-OCC session) and checks the app's rules.
 
@@ -173,8 +175,8 @@ grant_type=refresh_token
 1. **Link accounts by `sub`.** It's the SIS-OCC account ID and never changes. Show `user_id_no`,
    but don't use it as the link.
 2. **Treat a `401` from `/api/oauth/me` as "sign this person out".** SIS-OCC checks the app's
-   rules on every call. A deactivated account, a removed enrollment, or an app MIS switched off
-   all return `401` with `"error": "invalid_token"`.
+   rules on every call. A deactivated account, a new password, a removed enrollment, or an app MIS
+   switched off all return `401`.
 3. **Call `/api/oauth/me` at every sign-in** and again whenever you need fresh enrollment data.
    Don't keep enrollment status for longer than a session.
 4. **Keep the client secret on the server**, in `.env`. If it leaks, a maintainer issues a new one
@@ -189,6 +191,7 @@ grant_type=refresh_token
 | `/oauth/authorize` | `401 invalid_client` error, no redirect back | The `client_id` or `redirect_uri` isn't registered. Check the app's configuration. |
 | `/oauth/token` | `400 invalid_grant` | Code already used, expired, or `redirect_uri` / `code_verifier` doesn't match. Start the sign-in again. |
 | `/oauth/token` | `401 invalid_client` | Wrong client ID or secret. |
+| `/oauth/token` | `429` | More than 600 requests in a minute from your app. Wait as long as the `Retry-After` header says, then try again. |
 | `/api/oauth/me` | `401 invalid_token` | Token expired, revoked, or the person no longer qualifies. Refresh once; if it fails, sign the person out. |
 | `/api/oauth/me` | `403 PASSWORD_CHANGE_REQUIRED` | The person must change their SIS-OCC password first. |
 
@@ -298,7 +301,8 @@ Add a `sis_user_id` column (unique) to the app's own `users` table.
 **Connected apps** in the MIS menu:
 
 - **Register app**: name, callback URLs, whether it has a server, who may sign in, enrollment
-  requirement, data it may read, and whether it's school-owned (skips the "allow access?" screen).
+  requirement, data it may read, whether it's used on shared computers (asks for the password every
+  time and doesn't stay signed in), and whether it's school-owned (skips the "allow access?" screen).
 - The client secret is shown once after registering. Give it to the app's developer securely.
 - **Maintainers**: add people by ID number. They see the app under **My apps** and can issue a
   new secret. Only MIS can change who may sign in or the callback URLs.
@@ -315,7 +319,7 @@ with `oauth.`) and shown on the app's page.
 |---|---|
 | `/oauth/authorize` | App switched on; role allowed; account active; for apps that require it, enrolled in the school year marked current. No code is issued if any check fails. |
 | Every `/api/oauth/me` call | The same checks again. A failure revokes the token and returns `401`. |
-| Account deactivated | All the person's app tokens are revoked. |
+| Account deactivated or password changed | All the person's app tokens are revoked. |
 | Role changed, enrollment deleted | Tokens for apps the person no longer qualifies for are revoked. |
 
 ### Code map

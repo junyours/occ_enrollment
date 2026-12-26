@@ -31,7 +31,7 @@ class RequiredPasswordController extends Controller
         $user = $passwords->updateRequired(
             $request->user(), $validated['password'], $request->session()->getId(),
         );
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
         event(new PasswordReset($user));
 
         return redirect()->intended('/')->with('status', 'Your password has been updated.');

@@ -26,6 +26,7 @@ class ClientSetting extends Model
         'role_names',
         'requires_enrollment',
         'skips_consent',
+        'shared_computers',
         'status',
         'created_by',
     ];
@@ -35,22 +36,35 @@ class ClientSetting extends Model
         'role_names' => 'array',
         'requires_enrollment' => 'boolean',
         'skips_consent' => 'boolean',
+        'shared_computers' => 'boolean',
     ];
 
     /** A name: lowercase letters, digits and underscores, starting with a letter. */
     public const ROLE_NAME_PATTERN = '/^[a-z][a-z0-9_]{0,29}$/';
 
-    private static ?bool $hasRoleNames = null;
+    /** @var array<string, bool> */
+    private static array $columns = [];
 
     /** Whether the role_names column exists yet (the migration may not have run). */
     public static function supportsRoleNames(): bool
     {
-        return self::$hasRoleNames ??= Schema::hasColumn('oauth_client_settings', 'role_names');
+        return self::hasColumn('role_names');
+    }
+
+    /** Whether the shared_computers column exists yet (the migration may not have run). */
+    public static function supportsSharedComputers(): bool
+    {
+        return self::hasColumn('shared_computers');
+    }
+
+    private static function hasColumn(string $column): bool
+    {
+        return self::$columns[$column] ??= Schema::hasColumn('oauth_client_settings', $column);
     }
 
     public static function flushColumnCache(): void
     {
-        self::$hasRoleNames = null;
+        self::$columns = [];
     }
 
     /**

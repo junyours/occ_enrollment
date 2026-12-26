@@ -31,6 +31,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Mail\NstpFacultyCredentialsMail;
 use Illuminate\Support\Facades\Log;
+use App\Services\AccountPasswordChange;
 use App\Services\FinalRating;
 use App\Services\NstpActivityLog;
 
@@ -1739,7 +1740,7 @@ class ComponentController extends Controller
         ]);
     }
 
-    public function changeFacultyPassword(Request $request)
+    public function changeFacultyPassword(Request $request, AccountPasswordChange $passwords)
     {
         $this->authorizeNstpFacultyManagement($request);
         $validated = $request->validate([
@@ -1747,16 +1748,13 @@ class ComponentController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
         ]);
 
-        DB::transaction(function () use ($validated) {
-            $user = $this->lockNstpFaculty((int) $validated['id']);
-            DB::table('users')->where('id', $user->id)->update([
-                'password' => Hash::make($validated['password']),
-                'remember_token' => null,
-                'updated_at' => now(),
-            ]);
+        $user = DB::transaction(function () use ($request, $validated, $passwords) {
+            $user = User::findOrFail($this->lockNstpFaculty((int) $validated['id'])->id);
+            $passwords->change($request, $user, $validated['password']);
+
+            return $user;
         }, 3);
 
-        $user = User::find($validated['id']);
         $this->activity->record('nstp_faculty.password_changed', $user,
             "changed the password of NSTP faculty {$this->activity->person($user)}");
 
@@ -2280,7 +2278,7 @@ class ComponentController extends Controller
         }
     }
 
-    public function changeEvaluatorPassword(Request $request)
+    public function changeEvaluatorPassword(Request $request, AccountPasswordChange $passwords)
     {
         $request->validate([
             'evaluator_id' => 'required|integer',
@@ -2292,9 +2290,7 @@ class ComponentController extends Controller
 
         try {
             // Update password
-            $evaluator->update([
-                'password' => Hash::make($request->password),
-            ]);
+            $passwords->change($request, $evaluator, $request->password);
 
             $this->activity->record('nstp_evaluators.password_changed', $evaluator,
                 "changed the password of {$this->activity->person($evaluator)}");

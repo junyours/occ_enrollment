@@ -19,6 +19,7 @@ Ask the app's developer for:
 | Does the app have its own server? | Yes | Decides whether it gets a client secret |
 | Who should be able to sign in | Students and faculty | You set this, not the developer |
 | Must students be enrolled this semester? | No | |
+| Is it used on shared computers? | Yes, in the library | SIS-OCC then asks for the password every time |
 | What data the app needs | Name and enrollment | Give the least it needs |
 | Who will maintain it | ID numbers | They get access to **My apps** |
 
@@ -49,6 +50,7 @@ These are easy to mix up:
    | **Description**, **Website** | Optional |
    | **Callback URLs** | Up to five, copied exactly from the developer. They must start with `https://`. Plain `http://` is accepted only for development addresses: `localhost`, `127.0.0.1`, `[::1]` and names ending in `.test`. |
    | **How the app runs** | **Has its own server** for almost every app: it gets a client secret. **No server** only for apps without any backend; they get no secret and must use PKCE. |
+   | **Used on shared computers** | Turn it on for apps people open in computer labs, the library or on kiosks. SIS-OCC then asks for the password every time and doesn't stay signed in, so nobody continues as the person before them. The app still needs its own sign-out button. Leave it off for apps people mostly use on their own devices, because it signs them out of SIS-OCC there too. |
    | **Who can sign in** | Tick every role allowed. Everyone else is refused before the app learns anything. |
    | **What the app calls them** | Optional. A one-word name for each allowed role, sent to the app as `app_role`, for example `teacher` for faculty, program heads and NSTP faculty (the **Teaching staff → teacher** button fills those in). Leave a box empty to send the SIS role. Renaming doesn't sign anyone out. |
    | **Students must be enrolled this semester** | Requires an enrollment record in the school year marked current. Only applies to students. |
@@ -88,6 +90,8 @@ The same events are in the SIS-OCC activity log, with actions starting with `oau
   requirement) signs everyone out of the app. Each person is checked against the new rules the
   next time they sign in.
 - **Loosening the rules** or editing names and URLs doesn't sign anyone out.
+- **Used on shared computers** applies from the next sign-in and signs nobody out of the app. If you
+  try it yourself, use a private window: it signs you out of SIS-OCC in that browser.
 - Callback URL changes take effect immediately. If the app is still using an old URL, its
   sign-ins fail until the developer updates it.
 
@@ -149,8 +153,9 @@ Ask what the screen says, then check the app's **Recent activity**: blocked atte
 | A password change page | Their new account still has its first password | They change it and are taken back automatically |
 | The maintenance page | SIS-OCC is in maintenance mode for their role | Sign-ins to other apps pause with SIS-OCC |
 | A plain error mentioning `invalid_client` | The app's client ID or callback URL doesn't match its registration | The developer compares the app's configuration with the app's page |
-| They're signed in to the app as someone else | A shared computer still had another person signed in to SIS-OCC, and school-owned apps sign in without showing a screen | Sign out of SIS-OCC in that browser and try again (or choose **Use another account** if a SIS-OCC screen appears). Apps used on shared computers should ask for a fresh sign-in; see [Web apps](web-apps.md#shared-computers). |
-| The app says their access ended | Their status changed (deactivated, role changed, enrollment removed) or the app's rules were tightened | Check the reason in Recent activity |
+| They're signed in to the app as someone else | A shared computer still had another person signed in to SIS-OCC, and school-owned apps sign in without showing a screen | Sign out of SIS-OCC in that browser and try again (or choose **Use another account** if a SIS-OCC screen appears). If the app is used on shared computers, turn on **Used on shared computers** in its settings. |
+| They have to type their password every time, and SIS-OCC is signed out afterwards | The app is marked as used on shared computers | Nothing is wrong. Turn the setting off only if the app isn't used on shared computers. |
+| The app says their access ended | Their password or status changed (deactivated, role changed, enrollment removed), or the app's rules were tightened | They sign in again. If they're refused, check the reason in Recent activity. |
 
 ### When the semester changes
 
@@ -164,4 +169,7 @@ next time those apps check. They get access again as soon as their enrollment is
 - Keep **School-owned app** off for anything run outside the school.
 - Review each app's maintainers every semester.
 - Switch off apps nobody uses.
+- If someone else may know a person's password, have them change it in **Settings**, or with
+  **Forgot password** on the sign-in page. A new password signs them out of SIS-OCC on every other
+  browser and phone, and out of every school app the next time that app checks with SIS-OCC.
 - Keep one registration per environment: development and production never share credentials.

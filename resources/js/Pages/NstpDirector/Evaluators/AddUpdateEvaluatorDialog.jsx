@@ -360,7 +360,7 @@ function AddUpdateEvaluatorDialog({
 
                             <div className="bg-blue-50 border border-blue-200 rounded px-3 py-2">
                                 <p className="text-xs text-blue-700 font-medium">
-                                    Password must be at least 8 characters long.
+                                    Password must be at least 8 characters long. Changing it signs them out everywhere.
                                 </p>
                             </div>
                         </FieldGroup>

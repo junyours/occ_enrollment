@@ -14,7 +14,10 @@ use App\Models\YearSectionSubjects;
 use App\Services\OAuth\ClientRegistrar;
 use App\Support\PublicClassId;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -65,11 +68,13 @@ class ContinueWithSisOccTest extends TestCase
 
         PublicClassId::flush();
         $this->createSchoolTables();
+        (require database_path('migrations/2019_12_14_000001_create_personal_access_tokens_table.php'))->up();
         foreach (glob(database_path('migrations/2026_11_20_1702*_create_oauth_*.php')) as $file) {
             (require $file)->up();
         }
         (require database_path('migrations/2026_11_20_170300_create_oauth_client_settings_tables.php'))->up();
         (require database_path('migrations/2026_12_01_110000_add_role_names_to_oauth_client_settings.php'))->up();
+        (require database_path('migrations/2026_12_26_100000_add_shared_computers_to_oauth_client_settings.php'))->up();
         ClientSetting::flushColumnCache();
 
         $this->seedSchool();
@@ -289,6 +294,290 @@ class ContinueWithSisOccTest extends TestCase
         $this->actingAs($this->faculty)
             ->post(route('oauth.my-apps.secret', $other))
             ->assertNotFound();
+    }
+
+    /* ------------------------------------------------------------ new passwords */
+
+    public function test_a_new_password_ends_every_app_sign_in(): void
+    {
+        $classmate = $this->enroll($this->makePerson('2023-00124', 'student', 'Pedro', 'Cruz'));
+        $classmatesToken = $this->signIn($classmate);
+
+        $this->setPassword($this->enrolledStudent, 'OldPassword1');
+        $tokens = $this->exchange($this->authorizationCode($this->enrolledStudent))->assertOk()->json();
+        $unusedCode = $this->authorizationCode($this->enrolledStudent);
+
+        $this->actingAs($this->enrolledStudent, 'web')->put('/password', [
+            'current_password' => 'OldPassword1',
+            'password' => 'NewPassword1',
+            'password_confirmation' => 'NewPassword1',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->app['auth']->forgetGuards();
+
+        $this->me($tokens['access_token'])->assertUnauthorized();
+        $this->renew($tokens['refresh_token'])->assertStatus(400)->assertJson(['error' => 'invalid_grant']);
+        $this->exchange($unusedCode)->assertStatus(400)->assertJson(['error' => 'invalid_grant']);
+        $this->assertSame('password changed', ActivityLog::where('action', 'oauth.tokens_revoked')->sole()->properties['reason']);
+
+        // Only theirs.
+        $this->app['auth']->forgetGuards();
+        $this->me($classmatesToken)->assertOk();
+    }
+
+    public function test_a_password_set_by_an_admin_ends_app_sign_ins_too(): void
+    {
+        // NSTP teachers get theirs from the NSTP director.
+        $this->useApp(['allowed_roles' => ['student', 'nstp_faculty']]);
+        $teacher = $this->makePerson('NSTP-0001', 'nstp_faculty', 'Jose', 'Garcia');
+        $director = $this->makePerson('DIR-0001', 'nstp_director', 'Dina', 'Ramos');
+        $token = $this->signIn($teacher, 'profile');
+
+        $this->actingAs($director, 'web')->postJson(route('nstp-director.change-faculty-password'), [
+            'id' => $teacher->id, 'password' => 'NewPassword1', 'password_confirmation' => 'NewPassword1',
+        ])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->me($token)->assertUnauthorized();
+        $this->assertTrue(Hash::check('NewPassword1', $teacher->fresh()->password));
+
+        $token = $this->signIn($this->enrolledStudent, 'profile');
+        $this->actingAs($this->makePerson('SA-0001', 'super_admin', 'Sam', 'Uy'), 'web')
+            ->post(route('super-admin.change-user-password'), ['user_id' => $this->enrolledStudent->id, 'password' => 'NewPassword1'])
+            ->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->me($token)->assertUnauthorized();
+    }
+
+    public function test_a_password_change_that_was_undone_ends_nothing(): void
+    {
+        $token = $this->signIn($this->enrolledStudent);
+
+        DB::beginTransaction();
+        $this->enrolledStudent->update(['password' => Hash::make('NewPassword1')]);
+        DB::rollBack();
+
+        $this->me($token)->assertOk();
+    }
+
+    /* ------------------------------------------------------------ sign-in limit */
+
+    public function test_an_app_has_room_for_an_election_and_its_own_limit(): void
+    {
+        $library = app(ClientRegistrar::class)->register($this->appData('OCC Library'), $this->mis);
+        $code = $this->authorizationCode($this->enrolledStudent);
+
+        // The app's server makes these requests for everyone, so they all come from one address.
+        $this->countTokenRequests($this->election->getKey(), 599);
+        $this->exchange($code)->assertOk();
+        $this->exchange('another-code')->assertTooManyRequests()->assertHeader('Retry-After');
+
+        // The same app with its ID in the Authorization header instead.
+        $this->post('/oauth/token', ['grant_type' => 'authorization_code', 'code' => 'another-code'], [
+            'Authorization' => 'Basic '.base64_encode($this->election->getKey().':'.$this->secret),
+        ])->assertTooManyRequests();
+
+        // Another app on the same server still gets its answer.
+        $this->post('/oauth/token', [
+            'grant_type' => 'refresh_token', 'client_id' => $library->getKey(), 'client_secret' => $library->plainSecret, 'refresh_token' => 'x',
+        ])->assertStatus(400)->assertJson(['error' => 'invalid_grant']);
+    }
+
+    public function test_made_up_client_ids_do_not_get_around_the_limit(): void
+    {
+        foreach (range(1, 4) as $number) {
+            $this->countTokenRequests("made-up-{$number}", 300);
+        }
+
+        $request = ['grant_type' => 'authorization_code', 'client_id' => 'made-up-5', 'code' => 'x'];
+        $this->post('/oauth/token', $request)->assertTooManyRequests();
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.9'])->post('/oauth/token', $request)->assertUnauthorized();
+    }
+
+    /* -------------------------------------------- the rules can't be skipped */
+
+    public function test_no_prompt_lets_a_blocked_person_through(): void
+    {
+        $blocked = fn (string $prompt, ?string $body = null) => $this->actingAs($this->unenrolledStudent, 'web')
+            ->call('GET', $this->authorizeUrl(['prompt' => $prompt]), server: ['CONTENT_TYPE' => $body ? 'application/json' : ''], content: $body);
+
+        // `none` wins over the other words: no screens, only an answer for the app.
+        foreach (['none', 'none login', 'login none', ' none  login ', 'none consent login'] as $prompt) {
+            $this->assertStringContainsString('error=access_denied', (string) $blocked($prompt)->headers->get('Location'), $prompt);
+        }
+
+        // Passport reads a JSON body before the address, even on a GET.
+        $this->assertStringContainsString('error=access_denied', (string) $blocked('login', '{"prompt":"none"}')->headers->get('Location'));
+
+        $this->assertSame(0, DB::table('oauth_auth_codes')->count());
+    }
+
+    public function test_a_request_for_only_the_headers_follows_the_rules_too(): void
+    {
+        $this->actingAs($this->unenrolledStudent, 'web')->call('HEAD', $this->authorizeUrl())->assertForbidden();
+
+        $this->assertSame(0, DB::table('oauth_auth_codes')->count());
+    }
+
+    public function test_an_app_can_ask_for_a_fresh_sign_in(): void
+    {
+        $this->actingAs($this->enrolledStudent, 'web')->get($this->authorizeUrl(['prompt' => 'login']))->assertRedirect(route('login'));
+        $this->assertGuest('web');
+
+        $back = $this->typePassword($this->enrolledStudent);
+        $this->assertStringContainsString('code=', $this->get($back)->assertRedirect()->headers->get('Location'));
+
+        // Without the shared computer switch they stay signed in to SIS-OCC.
+        $this->assertAuthenticated('web');
+    }
+
+    /* -------------------------------------------------------- shared computers */
+
+    public function test_on_shared_computers_everyone_types_their_own_password(): void
+    {
+        $this->useApp(['shared_computers' => true]);
+        $pedro = $this->enroll($this->makePerson('2023-00124', 'student', 'Pedro', 'Cruz'));
+
+        // Juan left SIS-OCC open on the lab computer. Pedro presses "Continue with SIS-OCC".
+        $this->actingAs($this->enrolledStudent, 'web')->get($this->authorizeUrl())->assertRedirect(route('login'));
+        $this->assertGuest('web');
+
+        // After his own password he isn't asked again, and SIS-OCC isn't left open for the next person.
+        $location = $this->get($this->typePassword($pedro))->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith(self::CALLBACK.'?code=', $location);
+        $this->assertGuest('web');
+        $this->get($this->authorizeUrl())->assertRedirect(route('login'));
+
+        parse_str(parse_url($location, PHP_URL_QUERY), $query);
+        $this->me($this->exchange($query['code'])->assertOk()->json('access_token'))
+            ->assertOk()->assertJsonPath('user_id_no', '2023-00124');
+    }
+
+    public function test_a_new_student_on_a_shared_computer_types_their_first_password_only_once(): void
+    {
+        $this->useApp(['shared_computers' => true]);
+        $this->enrolledStudent->update(['password_change' => false]);
+
+        $this->get($this->authorizeUrl())->assertRedirect(route('login'));
+        $this->assertSame(route('password.required'), $this->typePassword($this->enrolledStudent));
+        $back = $this->put(route('password.required.update'), ['password' => 'NewPassword1', 'password_confirmation' => 'NewPassword1'])
+            ->assertRedirect()->assertSessionHasNoErrors()->headers->get('Location');
+
+        $this->assertStringContainsString('/oauth/authorize?', $back);
+        $this->app['auth']->guard('web')->user()->refresh(); // Every real request loads the account again.
+        $this->assertStringContainsString('code=', $this->get($back)->assertRedirect()->headers->get('Location'));
+        $this->assertGuest('web');
+    }
+
+    public function test_an_unfinished_sign_in_does_not_let_the_next_person_in(): void
+    {
+        // Whether MIS marked the app, or the app itself asks for a fresh sign-in.
+        foreach ([[['shared_computers' => true], []], [[], ['prompt' => 'login']]] as [$settings, $parameters]) {
+            $this->useApp($settings);
+
+            // Juan presses "Continue", but then opens another SIS-OCC page and signs in from there.
+            $this->get($this->authorizeUrl($parameters + ['state' => 'juan']))->assertRedirect(route('login'));
+            session()->put('url.intended', url('/settings'));
+            $this->assertSame(url('/settings'), $this->typePassword($this->enrolledStudent));
+
+            // He leaves it open. The next person presses "Continue" in the app.
+            $this->get($this->authorizeUrl($parameters + ['state' => 'pedro']))->assertRedirect(route('login'));
+            $this->assertGuest('web');
+        }
+
+        $this->assertSame(0, DB::table('oauth_auth_codes')->count());
+    }
+
+    public function test_the_allow_access_screen_works_on_shared_computers(): void
+    {
+        $this->useApp(['shared_computers' => true, 'skips_consent' => false]);
+
+        foreach (['post' => 'code=', 'delete' => 'error=access_denied'] as $answer => $expected) {
+            $this->get($this->authorizeUrl())->assertRedirect(route('login'));
+            $screen = $this->get($this->typePassword($this->enrolledStudent))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->component('OAuth/Authorize'));
+            $this->assertAuthenticated('web');
+
+            $form = $screen->viewData('page')['props']['form'];
+            $response = $this->{$answer}('/oauth/authorize', [
+                'state' => $form['state'], 'client_id' => $form['client_id'], 'auth_token' => $form['auth_token'],
+            ])->assertRedirect();
+
+            $this->assertStringContainsString($expected, $response->headers->get('Location'));
+            $this->assertGuest('web');
+        }
+    }
+
+    public function test_a_refused_person_is_not_left_signed_in_on_a_shared_computer(): void
+    {
+        $this->useApp(['shared_computers' => true, 'requires_enrollment' => true]);
+
+        $this->get($this->authorizeUrl())->assertRedirect(route('login'));
+        $this->get($this->typePassword($this->unenrolledStudent))->assertForbidden()
+            ->assertInertia(fn (Assert $page) => $page->component('OAuth/Denied')->where('account.user_id_no', '2022-00456'));
+
+        $this->assertGuest('web');
+    }
+
+    public function test_a_shared_computer_never_signs_in_without_a_screen(): void
+    {
+        $this->useApp(['shared_computers' => true]);
+
+        $location = $this->actingAs($this->enrolledStudent, 'web')
+            ->get($this->authorizeUrl(['prompt' => 'none']))->assertRedirect()->headers->get('Location');
+
+        $this->assertStringStartsWith(self::CALLBACK.'?', $location);
+        $this->assertStringContainsString('error=login_required', $location);
+        $this->assertStringContainsString('state=state-123', $location);
+        $this->assertSame(0, DB::table('oauth_auth_codes')->count());
+        $this->assertAuthenticated('web');
+    }
+
+    public function test_mis_marks_an_app_as_used_on_shared_computers(): void
+    {
+        $token = $this->signIn($this->enrolledStudent);
+        $form = [
+            'name' => 'CSG Election',
+            'redirect_uris' => [self::CALLBACK],
+            'scopes' => ['profile', 'enrollment'],
+            'allowed_roles' => ['student'],
+            'requires_enrollment' => true,
+            'skips_consent' => true,
+        ];
+
+        $this->actingAs($this->mis, 'web')->put(route('mis.oauth-apps.update', $this->election), [...$form, 'shared_computers' => true])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('activity_logs', ['action' => 'oauth.app_updated', 'description' => 'Changed CSG Election: shared_computers']);
+
+        // A save without the field leaves it as it is.
+        $this->put(route('mis.oauth-apps.update', $this->election), $form)->assertSessionHasNoErrors();
+        $this->get(route('mis.oauth-apps.show', $this->election))->assertInertia(fn (Assert $page) => $page
+            ->where('app.shared_computers', true)
+            ->where('options.shared_computers', true));
+
+        // People already signed in to the app stay signed in.
+        $this->app['auth']->forgetGuards();
+        $this->me($token)->assertOk();
+
+        $this->app['auth']->shouldUse('web');
+        $this->actingAs($this->mis, 'web')->post(route('mis.oauth-apps.store'), [
+            ...$form, 'name' => 'Library Kiosk', 'confidential' => true, 'shared_computers' => true,
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(Client::where('name', 'Library Kiosk')->sole()->settings->shared_computers);
+    }
+
+    public function test_the_shared_computer_switch_waits_for_its_migration(): void
+    {
+        Schema::table('oauth_client_settings', fn (Blueprint $table) => $table->dropColumn('shared_computers'));
+        ClientSetting::flushColumnCache();
+
+        $this->useApp(['shared_computers' => true]);
+        $this->actingAs($this->mis, 'web')->get(route('mis.oauth-apps.show', $this->election))->assertInertia(fn (Assert $page) => $page
+            ->where('app.shared_computers', false)
+            ->where('options.shared_computers', false));
+        $this->put(route('mis.oauth-apps.update', $this->election), [
+            ...$this->appData('CSG Election'), 'confidential' => null, 'redirect_uris' => [self::CALLBACK], 'shared_computers' => true,
+        ])->assertRedirect();
+
+        $this->me($this->signIn($this->enrolledStudent))->assertOk();
     }
 
     /* ------------------------------------------------------------ role names */
@@ -686,14 +975,7 @@ class ContinueWithSisOccTest extends TestCase
 
     private function authorizationCode(User $user, string $scope = 'profile enrollment'): string
     {
-        // An earlier API call in the same test leaves `api` as the default guard;
-        // the browser sign-in is always the web one.
-        // Routes also keep their controllers between requests, and Passport's
-        // authorize controller holds on to the guard of the first sign-in.
-        $this->app['auth']->shouldUse('web');
-        foreach ($this->app['router']->getRoutes() as $route) {
-            $route->flushController();
-        }
+        $this->asBrowser();
         $response = $this->actingAs($user, 'web')->get($this->authorizeUrl(['scope' => $scope]));
 
         // The "allow access?" screen: press Allow, as the person would.
@@ -724,6 +1006,72 @@ class ContinueWithSisOccTest extends TestCase
             'client_secret' => $this->secret,
             'redirect_uri' => self::CALLBACK,
             'code' => $code,
+        ]);
+    }
+
+    /** Registers another app with these settings for signIn() and the rest of the test to use. */
+    private function useApp(array $settings): void
+    {
+        $this->asBrowser();
+        $this->election = app(ClientRegistrar::class)->register([
+            ...$this->appData('CSG Election'), 'redirect_uris' => [self::CALLBACK], 'requires_enrollment' => false, ...$settings,
+        ], $this->mis);
+        $this->secret = $this->election->plainSecret;
+    }
+
+    private function enroll(User $student): User
+    {
+        DB::table('enrolled_students')->insert(['student_id' => $student->id, 'year_section_id' => 1]);
+
+        return $student;
+    }
+
+    /** Straight into the table, so no model event notices. */
+    private function setPassword(User $user, string $password): void
+    {
+        DB::table('users')->where('id', $user->id)->update(['password' => Hash::make($password)]);
+        $user->refresh();
+    }
+
+    /** Signs in on the SIS-OCC sign-in page and returns where it sends the browser. */
+    private function typePassword(User $user): string
+    {
+        $this->setPassword($user, 'Password1');
+
+        return $this->post('/login', ['user_id_no' => $user->user_id_no, 'password' => 'Password1'])
+            ->assertRedirect()->assertSessionHasNoErrors()->headers->get('Location');
+    }
+
+    /** As if this app had made this many token requests in the last minute. */
+    private function countTokenRequests(string $clientId, int $times): void
+    {
+        $request = Request::create('/oauth/token', 'POST', ['client_id' => $clientId]);
+
+        foreach (RateLimiter::limiter('oauth-token')($request) as $limit) {
+            RateLimiter::increment(md5('oauth-token'.$limit->key), 60, $times);
+        }
+    }
+
+    /**
+     * The next requests come from a browser. An earlier API call in the same test leaves `api` as
+     * the default guard, and routes keep their controllers between requests: Passport's authorize
+     * controller holds on to the guard of the first sign-in.
+     */
+    private function asBrowser(): void
+    {
+        $this->app['auth']->shouldUse('web');
+        foreach ($this->app['router']->getRoutes() as $route) {
+            $route->flushController();
+        }
+    }
+
+    private function renew(string $refreshToken): TestResponse
+    {
+        return $this->post('/oauth/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => $this->election->getKey(),
+            'client_secret' => $this->secret,
+            'refresh_token' => $refreshToken,
         ]);
     }
 

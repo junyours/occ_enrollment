@@ -173,6 +173,7 @@ class OAuthAppController extends Controller
             'role_names.*' => ['string', 'regex:'.ClientSetting::ROLE_NAME_PATTERN],
             'requires_enrollment' => ['required', 'boolean'],
             'skips_consent' => ['required', 'boolean'],
+            'shared_computers' => ['sometimes', 'required', 'boolean'],
         ], [
             'redirect_uris.required' => 'Add at least one callback URL.',
             'redirect_uris.min' => 'Add at least one callback URL.',

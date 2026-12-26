@@ -33,6 +33,12 @@ function Rules({ app }) {
                 <dt className="text-muted-foreground">Signed in now</dt>
                 <dd className="tabular-nums">{app.stats.active_sessions}</dd>
             </div>
+            {app.shared_computers && (
+                <div className="sm:col-span-2">
+                    <dt className="text-muted-foreground">Used on shared computers</dt>
+                    <dd>SIS-OCC asks for the password every time and doesn't stay signed in.</dd>
+                </div>
+            )}
         </dl>
     );
 }

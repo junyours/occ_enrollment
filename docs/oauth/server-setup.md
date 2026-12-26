@@ -72,14 +72,16 @@ What changing a key does:
 |---|---|
 | `/oauth/authorize`, after sign-in | Checks that the app is switched on, the role is allowed, the account is active and, if required, the student has an enrollment record in the school year marked current. No code is issued if any check fails. |
 | "Allow" on the consent screen | Checks the same rules again |
+| Signing in to an app marked as used on shared computers | Asks for the password even if someone is signed in to SIS-OCC in that browser, and signs them out of SIS-OCC there once the app has its answer |
 | Every `/api/oauth/me` call | Checks the same rules again. On failure it revokes the token and answers `401`. |
-| An account is deactivated | Revokes all of that person's tokens and codes |
+| An account is deactivated, or its password changes | Revokes all of that person's tokens and codes |
 | A role changes, or an enrollment is deleted | Revokes that person's tokens for apps they no longer qualify for |
 | MIS switches an app off, or tightens its rules | Revokes all of the app's tokens |
 
 Revocation runs from model events, so a change made directly in the database (outside Eloquent)
 doesn't revoke anything. The re-check on `/api/oauth/me` still refuses the person the next time
-the app asks.
+the app asks. A new password is the exception: the re-check can't see it, so always change
+passwords in SIS-OCC, never directly in the database.
 
 When SIS-OCC is in maintenance mode, `/oauth/authorize` follows the same rules as the rest of
 SIS-OCC: roles blocked by maintenance mode can't sign in to other apps either.
@@ -97,8 +99,13 @@ SIS-OCC: roles blocked by maintenance mode can't sign in to other apps either.
 
 | Endpoint | Limit |
 |---|---|
-| `POST /oauth/token` | 60 requests a minute per calling IP address |
+| `POST /oauth/token` | 600 requests a minute for each app from one IP address, and 1,200 a minute from one IP address for all apps together |
 | `GET /api/oauth/me` | 120 requests a minute per person |
+
+An app's server calls `/oauth/token` for everyone who uses the app, so they all share its limit.
+600 a minute lets about 3,000 people sign in within ten minutes while the ones already in are
+renewed. The limits are in `AppServiceProvider::boot()` (`oauth-token`). Checking a client secret
+takes about 0.2 seconds of processor time, so think of the server before raising them.
 
 ## Code map
 
@@ -109,7 +116,7 @@ SIS-OCC: roles blocked by maintenance mode can't sign in to other apps either.
 | MIS **Connected apps** routes | `routes/MisRoute.php` |
 | **My apps** routes | `routes/OAuthAppsRoute.php` |
 | Passport settings, revocation hooks | `AppServiceProvider::configureOAuth()` |
-| Rules check on `/oauth/authorize` | `app/Http/Middleware/EnforceOAuthClientPolicy.php` |
+| Rules check and shared computers on `/oauth/authorize` | `app/Http/Middleware/EnforceOAuthClientPolicy.php` |
 | The rules | `app/Services/OAuth/AccessPolicy.php` |
 | `/api/oauth/me` | `app/Http/Controllers/OAuth/UserInfoController.php`, `app/Services/OAuth/UserInfo.php` |
 | Scopes | `app/Services/OAuth/Scopes.php` |
@@ -118,7 +125,7 @@ SIS-OCC: roles blocked by maintenance mode can't sign in to other apps either.
 | MIS and My apps controllers | `app/Http/Controllers/Mis/OAuthAppController.php`, `app/Http/Controllers/OAuth/MyAppsController.php` |
 | Models | `app/Models/OAuth/` (`Client`, `ClientSetting`, `OAuthUser`) |
 | Pages | `resources/js/Pages/Mis/OAuthApps/`, `resources/js/Pages/OAuth/`, `resources/js/Components/OAuth/` |
-| Tables | `database/migrations/2026_11_20_1702*_create_oauth_*` and `..._170300_create_oauth_client_settings_tables.php` |
+| Tables | `database/migrations/2026_11_20_1702*_create_oauth_*` and `..._170300_create_oauth_client_settings_tables.php`; later columns in `..._to_oauth_client_settings.php` |
 | Tests | `tests/Feature/OAuth/ContinueWithSisOccTest.php` |
 
 ### Why there are two user models

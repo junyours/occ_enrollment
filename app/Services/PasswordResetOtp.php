@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -138,18 +137,10 @@ class PasswordResetOtp
                 return ['password_error' => 'Choose a different password from your current password.'];
             }
 
-            $user->forceFill([
+            AccountPasswordChange::saveAndSignOut($user, [
                 'password' => Hash::make($password),
-                'remember_token' => Str::random(60),
                 'password_change' => true,
-            ])->save();
-
-            // Revoke existing mobile tokens and database-backed web sessions.
-            $user->tokens()->delete();
-            if (config('session.driver') === 'database') {
-                DB::connection(config('session.connection'))
-                    ->table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
-            }
+            ]);
 
             // Retain delivery counters so starting over cannot bypass the send limit.
             $this->clearCode($user);

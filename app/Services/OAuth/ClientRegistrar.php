@@ -21,7 +21,7 @@ class ClientRegistrar
     }
 
     /**
-     * @param  array{name: string, description?: ?string, homepage_url?: ?string, redirect_uris: string[], confidential: bool, scopes: string[], allowed_roles: string[], requires_enrollment: bool, skips_consent: bool}  $data
+     * @param  array{name: string, description?: ?string, homepage_url?: ?string, redirect_uris: string[], confidential: bool, scopes: string[], allowed_roles: string[], requires_enrollment: bool, skips_consent: bool, shared_computers?: bool}  $data
      * @return Client with ->plainSecret set (null for public clients); show it once.
      */
     public function register(array $data, User $by): Client
@@ -41,6 +41,7 @@ class ClientRegistrar
             $settings = $client->settings()->create([
                 ...Arr::only($data, ['description', 'homepage_url', 'allowed_roles', 'requires_enrollment', 'skips_consent']),
                 ...$this->roleNames($data),
+                ...$this->sharedComputers($data),
                 'status' => ClientSetting::STATUS_ACTIVE,
                 'created_by' => $by->id,
             ]);
@@ -63,7 +64,7 @@ class ClientRegistrar
      * Tightening who may use the app or what it may read ends its current sessions,
      * so everyone is checked against the new rules the next time they sign in.
      *
-     * @param  array{name: string, description?: ?string, homepage_url?: ?string, redirect_uris: string[], scopes: string[], allowed_roles: string[], requires_enrollment: bool, skips_consent: bool}  $data
+     * @param  array{name: string, description?: ?string, homepage_url?: ?string, redirect_uris: string[], scopes: string[], allowed_roles: string[], requires_enrollment: bool, skips_consent: bool, shared_computers?: bool}  $data
      */
     public function update(Client $client, array $data): void
     {
@@ -77,6 +78,7 @@ class ClientRegistrar
                 'role_names' => $settings->role_names,
                 'requires_enrollment' => $settings->requires_enrollment,
                 'skips_consent' => $settings->skips_consent,
+                'shared_computers' => $settings->shared_computers,
             ];
 
             $client->forceFill([
@@ -88,6 +90,7 @@ class ClientRegistrar
             $settings->update([
                 ...Arr::only($data, ['description', 'homepage_url', 'allowed_roles', 'requires_enrollment', 'skips_consent']),
                 ...$this->roleNames($data),
+                ...$this->sharedComputers($data),
             ]);
 
             $after = [
@@ -98,6 +101,7 @@ class ClientRegistrar
                 'role_names' => $settings->role_names,
                 'requires_enrollment' => $settings->requires_enrollment,
                 'skips_consent' => $settings->skips_consent,
+                'shared_computers' => $settings->shared_computers,
             ];
 
             $changed = array_keys(array_filter($after, fn ($value, $key) => $value != $before[$key], ARRAY_FILTER_USE_BOTH));
@@ -134,6 +138,17 @@ class ClientRegistrar
         }
 
         return ['role_names' => ClientSetting::cleanRoleNames($data['role_names'], $data['allowed_roles'] ?? [])];
+    }
+
+    /**
+     * Whether the app is used on shared computers. Turning it on signs nobody out:
+     * it applies from the next sign-in.
+     *
+     * @return array{shared_computers?: bool}
+     */
+    private function sharedComputers(array $data): array
+    {
+        return ClientSetting::supportsSharedComputers() ? Arr::only($data, ['shared_computers']) : [];
     }
 
     /**

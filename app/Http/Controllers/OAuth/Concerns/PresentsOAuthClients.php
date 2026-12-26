@@ -34,6 +34,7 @@ trait PresentsOAuthClients
             'role_names' => (object) ($settings?->role_names ?? []),
             'requires_enrollment' => (bool) $settings?->requires_enrollment,
             'skips_consent' => (bool) $settings?->skips_consent,
+            'shared_computers' => (bool) $settings?->shared_computers,
             'status' => $settings?->status ?? ClientSetting::STATUS_SUSPENDED,
             'created_at' => $client->created_at?->toIso8601String(),
             'created_by' => $settings?->creator ? $this->personName($settings->creator) : null,
@@ -124,6 +125,8 @@ trait PresentsOAuthClients
                 'group' => AccessPolicy::roleGroup($role),
             ])->values(),
             'teaching_roles' => AccessPolicy::TEACHING_ROLES,
+            // Off until the migration has run, so the form doesn't show a switch that can't be saved.
+            'shared_computers' => ClientSetting::supportsSharedComputers(),
         ];
     }
 

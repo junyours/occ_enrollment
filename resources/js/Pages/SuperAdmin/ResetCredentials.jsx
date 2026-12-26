@@ -164,9 +164,9 @@ function ResetCredentials() {
                                     <Key className="h-5 w-5 text-blue-500" />
                                     Manual Password Update
                                 </CardTitle>
-                                <CardDescription>Directly overwrite the user's current password.</CardDescription>
+                                <CardDescription>Directly overwrite the user's current password. This signs them out everywhere.</CardDescription>
                             </CardHeader>
-                            <CardContent className="space-y-4 mt-auto">
+                            <CardContent className="mt-auto space-y-4 pt-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="new-password">New Password</Label>
                                     <Input
@@ -201,10 +201,10 @@ function ResetCredentials() {
                                     Account Reset
                                 </CardTitle>
                                 <CardDescription>
-                                    Wipe login credentials. The user will need to re-verify via email.
+                                    Wipe login credentials. The user will need to re-verify via email. This signs them out everywhere.
                                 </CardDescription>
                             </CardHeader>
-                            <CardContent className="mt-auto">
+                            <CardContent className="mt-auto pt-4">
                                 <Alert variant="destructive" className="bg-white/50 dark:bg-black/20 border-destructive/20 mb-4">
                                     <AlertDescription className="text-xs">
                                         This action is irreversible. Use only if the account is compromised or lost.

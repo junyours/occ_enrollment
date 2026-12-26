@@ -334,9 +334,12 @@ browser and `react-native-keychain` to store the token. The backend stays the sa
 ### Shared devices
 
 On a phone or tablet several people use, the next person would be signed in as the previous one.
-Either have the backend add `'prompt' => 'login'` to the authorize URL for those devices, or, on
-iOS, pass `{ preferEphemeralSession: true }` as the third argument to `openAuthSessionAsync` so
-that the browser forgets the SIS-OCC sign-in after each use.
+Ask MIS to turn on **Used on shared computers** for the app: SIS-OCC then asks for the password
+every time and doesn't stay signed in.
+
+If only some of the devices are shared, have the backend add `'prompt' => 'login'` to the authorize
+URL for those, or, on iOS, pass `{ preferEphemeralSession: true }` as the third argument to
+`openAuthSessionAsync` so that the browser forgets the SIS-OCC sign-in after each use.
 
 ## 4. Testing on a phone
 

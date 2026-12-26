@@ -81,10 +81,9 @@ class AuthController extends Controller
         $validated = $request->validate([
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
-        $user->update([
-            'password' => Hash::make($validated['password']),
-            'password_change' => true,
-        ]);
+        app(\App\Services\AccountPasswordChange::class)->change(
+            $request, $user, $validated['password'], ['password_change' => true],
+        );
 
         return response()->json(['message' => 'Your password has been updated.', 'password_change_required' => false]);
     }

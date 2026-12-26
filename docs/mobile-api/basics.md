@@ -35,9 +35,9 @@ The app waits 20 seconds for an answer, and 5 minutes for a file upload.
 ## Tokens
 
 Signing in returns a `token`. Any text works: the app keeps it on the phone and sends it with
-every request. It should work until the person signs out, changes a forgotten password, or can no
-longer use the app. Answer `401` for a token that doesn't work anymore; the app then goes back to
-its sign-in screen.
+every request. It should work until the person signs out, their password is changed somewhere else,
+or they can no longer use the app. Answer `401` for a token that doesn't work anymore; the app then
+goes back to its sign-in screen.
 
 **Check every request on your server.** Look up the person from the token, then check that the
 class, post, assignment or grade is really theirs. Never trust an ID because the app sent it.

@@ -319,7 +319,7 @@ export default function ChangePassword() {
                             Change password
                         </CardTitle>
                         <CardDescription className="text-sm leading-relaxed">
-                            Choose a new password for your account.
+                            Choose a new password for your account. You will be signed out on your other browsers and phones.
                         </CardDescription>
                     </div>
                 </div>
@@ -335,7 +335,7 @@ export default function ChangePassword() {
                             <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
                             <AlertTitle>Password updated</AlertTitle>
                             <AlertDescription className="text-emerald-800/80 dark:text-emerald-300/90">
-                                Your new password is ready to use.
+                                Your new password is ready to use. Your other browsers and phones were signed out.
                             </AlertDescription>
                         </Alert>
                     )}

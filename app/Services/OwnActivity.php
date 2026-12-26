@@ -108,6 +108,10 @@ class OwnActivity
             'account.information_updated' => 'Updated your profile information',
             'oauth.sign_in_allowed' => "Used your SIS-OCC account for {$app}",
             'oauth.sign_in_blocked' => "Was not allowed into {$app}",
+            // The log is about someone else when MIS deactivated them, for example.
+            'oauth.tokens_revoked' => (int) $log->subject_id === $user->id
+                ? 'Was signed out of school apps: ' . ($log->properties['reason'] ?? 'access ended')
+                : $this->withoutName((string) $log->description, $user),
             default => $this->withoutName((string) $log->description, $user),
         };
     }

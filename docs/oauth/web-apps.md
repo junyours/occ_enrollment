@@ -225,6 +225,11 @@ class SisOcc
                     'refresh_token' => $user->sis_refresh_token,
                 ]);
 
+                if ($tokens->successful()) {
+                    // The old one has stopped working, so keep the new one whatever happens next.
+                    $user->forceFill(['sis_refresh_token' => $tokens['refresh_token']])->save();
+                }
+
                 $me = $tokens->successful()
                     ? Http::withToken($tokens['access_token'])->acceptJson()->get($sis['url'].'/api/oauth/me')
                     : null;
@@ -232,8 +237,10 @@ class SisOcc
                 return true; // SIS-OCC unreachable: keep the person signed in and ask again next time
             }
 
-            if ($tokens->serverError() || $me?->serverError()) {
-                return true; // SIS-OCC had a problem: ask again next time
+            $answer = $me ?? $tokens;
+
+            if ($answer->serverError() || $answer->tooManyRequests()) {
+                return true; // SIS-OCC had a problem or is busy: ask again next time
             }
 
             if (! $me?->successful()) {
@@ -242,11 +249,7 @@ class SisOcc
                 return false;
             }
 
-            $user->forceFill([
-                'name' => $me['name'],
-                'sis_refresh_token' => $tokens['refresh_token'],
-            ])->save();
-
+            $user->forceFill(['name' => $me['name']])->save();
             Cache::put("sis-ok:{$user->id}", true, now()->addMinutes(15));
 
             return true;
@@ -310,13 +313,15 @@ Add it to the `web` group in `bootstrap/app.php`:
 
 A refresh token lasts 7 days and each refresh issues a new one. Someone who doesn't open the app
 for a week is asked to sign in again; if they're still signed in to SIS-OCC, that's one click.
+A new SIS-OCC password also ends the refresh token, so the next re-check signs the person out.
 
 ## 4. Returning users
 
 The second time someone uses "Continue with SIS-OCC":
 
 - If they're still signed in to SIS-OCC in that browser, there's no password prompt. For
-  school-owned apps there's no screen at all, just a quick redirect.
+  school-owned apps there's no screen at all, just a quick redirect. Apps
+  [used on shared computers](#shared-computers) always ask for the password.
 - SIS-OCC checks the app's rules again, so someone who has stopped qualifying is refused.
 - `/api/oauth/me` returns **the same `sub`** with current details.
 - SIS-OCC never creates a second account; the person already has one.
@@ -346,13 +351,22 @@ browser, which is what makes the next sign-in one click.
 ### Shared computers
 
 On library kiosks, computer labs and other shared machines, the next person would be signed in as
-the previous one. For apps used on shared computers, add `prompt=login` to the authorize URL:
+the previous one. Ask MIS to turn on **Used on shared computers** for the app. SIS-OCC then asks
+for an ID number and password every time, and signs itself out again once the person is in your
+app. Nothing changes in your code.
+
+SIS-OCC can't close your app's own session, so give the app a clear **Sign out** button and end
+idle sessions after a few minutes.
+
+If only some of the computers are shared, leave that setting off and add `prompt=login` to the
+authorize URL on those:
 
 ```php
 'prompt' => 'login',
 ```
 
-SIS-OCC then signs out whoever was signed in and asks for an ID number and password every time.
+SIS-OCC then signs out whoever was signed in and asks for an ID number and password, but it stays
+signed in as that person afterwards.
 
 ## 6. Handling errors
 
@@ -362,6 +376,7 @@ SIS-OCC then signs out whoever was signed in and asks for an ID number and passw
 | Callback | `state` missing or different | Refuse, and offer to start again |
 | `/oauth/token` | `400 invalid_grant` | Code used, expired or mismatched: start the sign-in again |
 | `/oauth/token` | `401 invalid_client` | Wrong client ID or secret: check `.env`; the secret may have been replaced |
+| `/oauth/token` | `429` | Too many requests at once: wait as long as the `Retry-After` header says, then try again |
 | `/api/oauth/me` | `401` | Refresh once; if that fails, sign the person out |
 | `/api/oauth/me` | `403 PASSWORD_CHANGE_REQUIRED` | Ask them to change their SIS-OCC password first |
 | `/oauth/authorize` | A plain `invalid_client` error, no redirect | The client ID or callback URL doesn't match the registration |
@@ -374,5 +389,5 @@ SIS-OCC then signs out whoever was signed in and asks for an ID number and passw
 - [ ] Accounts linked by `sub`, with a unique index
 - [ ] Error messages for `access_denied` and failed swaps
 - [ ] Re-check with `/api/oauth/me` at least every 15 minutes
-- [ ] `prompt=login` if the app runs on shared computers
+- [ ] **Used on shared computers** turned on by MIS if the app runs on shared computers
 - [ ] Development registration switched off

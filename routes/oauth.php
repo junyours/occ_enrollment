@@ -16,7 +16,7 @@ use Laravel\Passport\Http\Controllers\DenyAuthorizationController;
 
 // Server to server: the app swaps a code (or refresh token) for an access token.
 Route::post('/token', [AccessTokenController::class, 'issueToken'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:oauth-token')
     ->name('token');
 
 // The browser arrives here from the app. Passport sends guests to the SIS login first.
@@ -32,5 +32,6 @@ Route::middleware(['web', 'auth'])->group(function () {
 
     // "Cancel" on the consent screen.
     Route::delete('/authorize', [DenyAuthorizationController::class, 'deny'])
+        ->middleware('oauth.school-rules')
         ->name('authorizations.deny');
 });

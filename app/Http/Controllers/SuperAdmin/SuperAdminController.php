@@ -6,13 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Mail\StudentCredentialsMail;
 use App\Mail\StudentResetCredentialsMail;
 use App\Models\User;
+use App\Services\AccountPasswordChange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Auth;
 use App\Models\SchoolYear;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redirect;
 use App\Http\Controllers\InstructorDashboardController;
@@ -173,7 +173,7 @@ class SuperAdminController extends Controller
         ]);
     }
 
-    public function resetUserCredentials(Request $request)
+    public function resetUserCredentials(Request $request, AccountPasswordChange $passwords)
     {
         $request->validate([
             'user_id' => 'required|exists:users,id',
@@ -182,10 +182,7 @@ class SuperAdminController extends Controller
         $password = $this->generateRandomPassword(); // Make sure this returns a plain string
 
         $user = User::findOrFail($request->user_id);
-        $user->password = Hash::make($password);
-        $user->first_login_at = null;
-        $user->password_change = false;
-        $user->save();
+        $passwords->change($request, $user, $password, ['first_login_at' => null, 'password_change' => false]);
 
         $student = User::select('users.id', 'user_id_no', 'first_name', 'last_name', 'email_address')
             ->where('users.id', $user->id)
@@ -201,11 +198,12 @@ class SuperAdminController extends Controller
         return Redirect::back()->with('success', 'Credentials successfully reset and emailed.');
     }
 
-    public function changePassword(Request $request)
+    public function changePassword(Request $request, AccountPasswordChange $passwords)
     {
-        $user = User::findOrFail($request->user_id);
-        $user->password = Hash::make($request->password);
-        $user->save();
+        // The same rule as the page.
+        $request->validate(['password' => 'required|string|min:8']);
+
+        $passwords->change($request, User::findOrFail($request->user_id), $request->password);
     }
 
     private function getPreparingOrOngoingSchoolYear()

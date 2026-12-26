@@ -20,6 +20,7 @@ export const emptyApp = {
     role_names: {},
     requires_enrollment: true,
     skips_consent: false,
+    shared_computers: false,
 };
 
 const ROLE_GROUPS = [
@@ -252,6 +253,24 @@ export default function AppForm({ data, setData, errors, options, creating = fal
                         <FieldError message={errors.confidential} />
                     </fieldset>
                 )}
+
+                {options.shared_computers && (
+                    <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+                        <div>
+                            <Label htmlFor="shared-computers">Used on shared computers</Label>
+                            <p className="text-sm text-muted-foreground">
+                                For computer labs, the library or kiosks. SIS-OCC asks for the password every time and
+                                doesn't stay signed in, so nobody continues as the person before them.
+                            </p>
+                        </div>
+                        <Switch
+                            id="shared-computers"
+                            checked={data.shared_computers}
+                            onCheckedChange={(value) => setData("shared_computers", value)}
+                        />
+                    </div>
+                )}
+                <FieldError message={errors.shared_computers} />
             </Part>
 
             <Part title="Who can sign in">

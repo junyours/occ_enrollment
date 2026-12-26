@@ -1092,7 +1092,7 @@ function AddUpdateFacultyDialog({
                                     Use at least 8 characters. Both fields are required.
                                 </p>
                                 <p className="text-sm text-muted-foreground">
-                                    Password changes are saved separately from profile details.
+                                    Password changes are saved separately from profile details. Changing it signs them out everywhere.
                                 </p>
                             </div>
 

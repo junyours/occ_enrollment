@@ -90,6 +90,7 @@ class NstpEvaluatorPermissionsTest extends TestCase
             $table->text('user_agent')->nullable();
             $table->timestamps();
         });
+        (require database_path('migrations/2019_12_14_000001_create_personal_access_tokens_table.php'))->up();
 
         $this->director = $this->user('nstp_director');
         $this->evaluator = $this->user('cwts_evaluator');

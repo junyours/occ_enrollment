@@ -79,6 +79,7 @@ function SettingsCard({ app, options }) {
         role_names: app.role_names ?? {},
         requires_enrollment: app.requires_enrollment,
         skips_consent: app.skips_consent,
+        shared_computers: app.shared_computers,
     });
 
     const submit = (e) => {
