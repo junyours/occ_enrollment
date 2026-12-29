@@ -102,7 +102,7 @@ Keep an existing environment's application key when maintaining that installatio
 
 Create the dedicated MySQL database named in `.env` before starting the application.
 
-The repository contains historical schema and data migrations, including MySQL-specific statements and account creation. A complete installation from an empty database has not been verified. Review the migration history before applying it to a new local database; obtain a sanitized development database baseline from the project maintainer if needed.
+The repository contains historical schema and data migrations, including MySQL-specific statements. A complete installation from an empty database has not been verified. Review the migration history before applying it to a new local database; obtain a sanitized development database baseline from the project maintainer if needed.
 
 For an existing development baseline, inspect the recorded migration state:
 
@@ -118,7 +118,7 @@ php artisan migrate
 
 The configured database session/cache drivers require the `sessions`, `cache`, and `cache_locks` tables. Their migration is `database/migrations/0001_01_01_000001_create_cache_table.php`.
 
-Provision development accounts and academic reference data intentionally. Public registration routes are currently disabled in `routes/auth.php`. The current `DatabaseSeeder` also needs review: it passes a created user into `$this->call()`, which expects seeder class names. An unconditional `php artisan db:seed` is therefore not part of these setup instructions.
+Provision development accounts and academic reference data intentionally. Public registration routes are currently disabled in `routes/auth.php`, and neither the migrations nor the seeders create accounts. To make test accounts on your own computer, see [Test accounts](docs/oauth/development.md#test-accounts).
 
 ### 4. Start development servers
 
