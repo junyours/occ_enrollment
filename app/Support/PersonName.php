@@ -37,6 +37,14 @@ class PersonName
         return implode(' ', array_map(self::word(...), explode(' ', $value)));
     }
 
+    /** A suffix: "jr" → "Jr.", "III". Null for "None", which the student information form used to save as a word. */
+    public static function suffix(?string $value): ?string
+    {
+        $suffix = self::part($value);
+
+        return $suffix === 'None' ? null : $suffix;
+    }
+
     /** The middle name as an initial: "Torres" → "T.", "dela Cruz" → "D.". */
     public static function initial(?string $middle): ?string
     {

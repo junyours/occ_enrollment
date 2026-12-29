@@ -18,9 +18,12 @@ Route::middleware(['auth', 'maintenance'])->post('/update-additional-info', func
 
     $presentAddress = implode(', ', $addressParts);
 
+    // "None" on the form means no suffix. Saved as a word, it would show after the last name.
+    $suffix = fn (string $field) => $request->input($field) === 'None' ? null : $request->input($field);
+
     UserInformation::where('user_id', $userId)
         ->update([
-            'suffix' => $request->suffix,
+            'suffix' => $suffix('suffix'),
             'nationality' => $request->nationality,
             'religion' => $request->religion,
             'present_address' => $presentAddress,
@@ -51,12 +54,12 @@ Route::middleware(['auth', 'maintenance'])->post('/update-additional-info', func
             'father_first_name' => $request->fatherFirstName,
             'father_last_name' => $request->fatherLastName,
             'father_middle_name' => $request->fatherMiddleName,
-            'father_suffix' => $request->fatherSuffix,
+            'father_suffix' => $suffix('fatherSuffix'),
             'father_contact_number' => $request->fatherContact,
             'mother_first_name' => $request->motherFirstName,
             'mother_maiden_last_name' => $request->motherLastName,
             'mother_middle_name' => $request->motherMiddleName,
-            'mother_suffix' => $request->motherSuffix,
+            'mother_suffix' => $suffix('motherSuffix'),
             'mother_contact_number' => $request->motherContact,
         ]
     );

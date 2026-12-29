@@ -203,7 +203,8 @@ class AttendanceTest extends TestCase
     {
         $this->ana = $this->person('FAC-0042', 'faculty', 'Ana', null, 'Lopez');
         $this->jose = $this->person('FAC-0043', 'faculty', 'Jose', null, 'Ramos');
-        $this->juan = $this->person('2023-00123', 'student', 'JUAN', 'PEREZ', 'DELA CRUZ');
+        // "None" is what the student information form used to save for no suffix.
+        $this->juan = $this->person('2023-00123', 'student', 'JUAN', 'PEREZ', 'DELA CRUZ', 'None');
         $this->pedro = $this->person('2023-00124', 'student', 'Pedro', null, 'Cruz', 'jr');
         $dropped = $this->person('2023-00125', 'student', 'Luz', null, 'Abad');
 

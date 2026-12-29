@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import axios from 'axios';
+import { joinName } from '@/Pages/FormNine/torNames';
 
 const fetchApprovalSheets = async ({ queryKey }) => {
     const [_, searchTerm, searchType, page] = queryKey;
@@ -75,8 +76,7 @@ export default function List() {
     const getStudentName = (studentApprovalSheet) => {
         const info = studentApprovalSheet?.graduation_requirement?.enrolled_student?.user?.information;
         if (!info) return 'N/A';
-        const fullName = `${info.first_name} ${info.middle_name ? info.middle_name + ' ' : ''}${info.last_name}${info.suffix ? ' ' + info.suffix : ''}`;
-        return fullName;
+        return joinName(info.first_name, info.middle_name, info.last_name, info.suffix);
     };
 
     return (

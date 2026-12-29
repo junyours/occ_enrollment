@@ -38,6 +38,15 @@ class PersonNameTest extends TestCase
         $this->assertSame('Dela Cruz', PersonName::part('dela cruz'));
     }
 
+    public function test_a_suffix_of_none_is_no_suffix(): void
+    {
+        $this->assertSame('Jr.', PersonName::suffix('jr'));
+        $this->assertSame('III', PersonName::suffix('iii'));
+        foreach (['None', 'NONE', ' none ', '', null] as $empty) {
+            $this->assertNull(PersonName::suffix($empty));
+        }
+    }
+
     public function test_no_first_or_last_name_is_null(): void
     {
         $this->assertNull(PersonName::display(null, 'Santos', null));

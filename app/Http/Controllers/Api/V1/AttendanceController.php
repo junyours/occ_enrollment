@@ -144,7 +144,7 @@ class AttendanceController extends Controller
     private static function student(array $row): array
     {
         // "Dela Cruz Jr.": the suffix is what tells a father's namesake apart in a list.
-        $last = implode(' ', array_filter([PersonName::part($row['last_name']), PersonName::part($row['suffix'])]));
+        $last = implode(' ', array_filter([PersonName::part($row['last_name']), PersonName::suffix($row['suffix'])]));
 
         return [
             'student_subject_id' => (int) $row['student_subject_id'],
