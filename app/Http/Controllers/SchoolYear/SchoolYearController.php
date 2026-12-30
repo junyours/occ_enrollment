@@ -677,6 +677,19 @@ class SchoolYearController extends Controller
         }
     }
 
+    // The Enrollment Record and the Promotional Report, on the page and in Excel: by program,
+    // then year level, then last name. The id at the end keeps the pages from repeating a student.
+    private function orderByProgram($query)
+    {
+        $query->orderBy('course.course_name')
+            ->orderBy('course.major')
+            ->orderBy('course.id')
+            ->orderBy('year_section.year_level_id')
+            ->orderBy('user_information.last_name')
+            ->orderBy('user_information.first_name')
+            ->orderBy('enrolled_students.id');
+    }
+
     public function recordStudentList($schoolYearId, Request $request)
     {
         $search = $request->query('search', '');
@@ -706,7 +719,7 @@ class SchoolYearController extends Controller
                 ->join('users', 'users.id', '=', 'enrolled_students.student_id')
                 ->join('user_information', 'users.id', '=', 'user_information.user_id')
                 ->where('year_section.school_year_id', $schoolYearId)
-                ->orderBy('enrolled_students.date_enrolled', 'DESC')
+                ->tap(fn ($query) => $this->orderByProgram($query))
                 ->paginate(10)
         );
     }
@@ -832,7 +845,7 @@ class SchoolYearController extends Controller
                 ->join('users', 'users.id', '=', 'enrolled_students.student_id')
                 ->join('user_information', 'users.id', '=', 'user_information.user_id')
                 ->where('year_section.school_year_id', $schoolYearId)
-                ->orderBy('last_name', 'ASC')
+                ->tap(fn ($query) => $this->orderByProgram($query))
                 ->paginate(10)
         );
     }
@@ -1101,9 +1114,11 @@ class SchoolYearController extends Controller
             ->whereHas('yearSection', function ($q) use ($schoolYearId) {
                 $q->where('school_year_id', $schoolYearId);
             })
+            ->join('year_section', 'year_section.id', '=', 'enrolled_students.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
             ->join('users', 'users.id', '=', 'enrolled_students.student_id')
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->orderBy('last_name', 'asc')
+            ->tap(fn ($query) => $this->orderByProgram($query))
             ->get();
 
         $row = 13;
@@ -1186,9 +1201,11 @@ class SchoolYearController extends Controller
             ->whereHas('yearSection', function ($q) use ($schoolYearId) {
                 $q->where('school_year_id', $schoolYearId);
             })
+            ->join('year_section', 'year_section.id', '=', 'enrolled_students.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
             ->join('users', 'users.id', '=', 'enrolled_students.student_id')
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->orderBy('last_name', 'asc')
+            ->tap(fn ($query) => $this->orderByProgram($query))
             ->get();
 
         $row = 13;
