@@ -12,7 +12,7 @@ import GradeRemarkBadge from '@/Components/GradeRemarkBadge';
 import { cn } from '@/Lib/Utils';
 import { CheckCircle, FileText, Rocket, Send, XCircle } from 'lucide-react';
 import ProgramHeadGradeVerificationButton from '../ProgramHeadGradeVerificationButton';
-import { DeployDate, TakeBackMidtermButton, VerifyMidtermButton } from '../MidtermDeployDialogs';
+import { DeployDate, TakeBackButton, VerifyMidtermButton } from '../MidtermDeployDialogs';
 import { toast } from 'sonner';
 
 
@@ -176,13 +176,13 @@ export default function SectionStudents({ nstpSection, faculty, midtermDeploy, i
         }
     }
 
-    const takeBackMidterm = async () => {
-        setSubmitting('midterm')
+    const takeBack = async (period) => {
+        setSubmitting(period)
 
         try {
-            await axios.post(route('nstp.take-back-midterm', { sectionId: nstpSection.id }));
+            await axios.post(route('nstp.take-back', { period, sectionId: nstpSection.id }));
 
-            toast.success('Midterm grades taken back.');
+            toast.success(`${period === 'final' ? 'Final' : 'Midterm'} grades taken back.`);
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
             refetch();
@@ -356,7 +356,7 @@ export default function SectionStudents({ nstpSection, faculty, midtermDeploy, i
                                         />
                                     }
                                     takeBackButton={isCurrentSemester && (
-                                        <TakeBackMidtermButton title={`NSTP ${section}`} onConfirm={takeBackMidterm} disabled={submitting == 'midterm'} />
+                                        <TakeBackButton period='midterm' title={`NSTP ${section}`} onConfirm={() => takeBack('midterm')} disabled={submitting == 'midterm'} />
                                     )}
                                     status={{
                                         deployed_at: gradeSubmissionStatus.midterm_deployed_at,
@@ -387,6 +387,9 @@ export default function SectionStudents({ nstpSection, faculty, midtermDeploy, i
                                     disabledButton={submitting == 'final'}
                                     handleCancel={unVerify}
                                     type='final'
+                                    takeBackButton={isCurrentSemester && (
+                                        <TakeBackButton period='final' title={`NSTP ${section}`} onConfirm={() => takeBack('final')} disabled={submitting == 'final'} />
+                                    )}
                                     status={{
                                         deployed_at: gradeSubmissionStatus.final_deployed_at,
                                         rejection_message: gradeSubmissionStatus.final_rejection_message,

@@ -6,6 +6,7 @@ import FacultyVerifiedSubjectListCard from './FacultyVerifiedSubjectListCard'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import BackButton from '@/Components/ui/BackButton'
+import DeployAllButton from './DeployAll'
 
 function VerifiedFacultySubjects({ faculty, schoolYear }) {
     const fetchFacultySubjects = async () => {
@@ -25,13 +26,18 @@ function VerifiedFacultySubjects({ faculty, schoolYear }) {
     return (
         <div className='space-y-4'>
             <Head title='Instructor Subjects' />
-            <div className='flex gap-2'>
+            <div className='flex flex-wrap items-center gap-2'>
                 <BackButton />
                 <Card className='w-max'>
                     <CardContent className='px-4 py-2'>
                         <h1>{faculty.name.toUpperCase()}</h1>
                     </CardContent>
                 </Card>
+                <div className='flex flex-wrap gap-2 sm:ml-auto'>
+                    {['midterm', 'final'].map((period) => (
+                        <DeployAllButton key={period} schoolYear={schoolYear} period={period} teacher={faculty} label={`Deploy all ${period}s`} />
+                    ))}
+                </div>
             </div>
             <FacultyVerifiedSubjectListCard subjects={data} schoolYear={schoolYear} facultyId={faculty.user_id_no} isLoading={isLoading} isError={isError} />
         </div>

@@ -215,6 +215,8 @@ class SubmittedGradesDepartmentTest extends TestCase
         Schema::create('grade_submissions', function (Blueprint $table) {
             $table->id();
             $table->dateTime('midterm_deploy_at')->nullable();
+            $table->boolean('midterm_held')->default(false);
+            $table->boolean('final_held')->default(false);
             $table->foreignId('year_section_subjects_id');
             foreach (['submitted', 'verified', 'rejected', 'deployed'] as $step) {
                 $table->boolean("is_{$step}")->default(false);

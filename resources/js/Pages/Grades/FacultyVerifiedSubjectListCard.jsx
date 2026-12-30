@@ -29,10 +29,10 @@ function FacultyVerifiedSubjectListCard({ subjects, schoolYear, facultyId, isLoa
     };
 
     // Status badge component
-    const StatusBadge = ({ status }) => {
+    const StatusBadge = ({ status, held }) => {
         const statusConfig = {
             deployed: { label: 'Deployed', className: 'bg-green-600' },
-            verified: { label: 'Ready to Deploy', className: 'bg-blue-600' },
+            verified: held ? { label: 'On hold', className: 'bg-amber-600' } : { label: 'Ready to Deploy', className: 'bg-blue-600' },
             rejected: { label: 'Rejected', className: 'bg-red-600' },
             submitted: { label: 'Submitted', className: 'bg-gray-500' }
         };
@@ -153,7 +153,7 @@ function FacultyVerifiedSubjectListCard({ subjects, schoolYear, facultyId, isLoa
 
                                         <TableCell>
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <StatusBadge status={subject.midterm_status} />
+                                                <StatusBadge status={subject.midterm_status} held={subject.midterm_held} />
                                                 {subject.midterm_late && <LateBadge period="midterm" />}
                                             </div>
                                         </TableCell>
@@ -190,7 +190,7 @@ function FacultyVerifiedSubjectListCard({ subjects, schoolYear, facultyId, isLoa
 
                                         <TableCell>
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <StatusBadge status={subject.final_status} />
+                                                <StatusBadge status={subject.final_status} held={subject.final_held} />
                                                 {subject.final_late && <LateBadge period="final" />}
                                             </div>
                                         </TableCell>

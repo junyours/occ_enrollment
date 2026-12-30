@@ -98,16 +98,16 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
         )
     }
 
-    const holdMidterm = () => {
+    const hold = (period) => {
         setSubimitting(true);
 
         router.post(
-            route('hold.midterm-grades', { yearSectionSubjectsId: subject.id }),
+            route('hold.grades', { period, yearSectionSubjectsId: subject.id }),
             {},
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    toast.success('Midterm grades are on hold', { description: 'They won’t be deployed until you click Deploy.' });
+                    toast.success(`${period === 'final' ? 'Final' : 'Midterm'} grades are on hold`, { description: 'They won’t be deployed until you click Deploy.' });
                 },
                 onError: refused('hold'),
                 onFinish: async () => {
@@ -263,7 +263,7 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                         <CardHeader className='flex-row justify-between px-4 mt-2'>
                             {/* Rejection message for midterm */}
                             <p className='underline w-max'>Midterm grade</p>
-                            <DeployDate status={data.midterm_status} at={data.midterm_deploy_at} />
+                            <DeployDate status={data.midterm_status} at={data.midterm_deploy_at} held={data.midterm_held} />
                             {(data.midterm_status == 'rejected' && data.midterm_rejection_message) && (
                                 <div className="relative">
                                     <button
@@ -291,10 +291,10 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                                     deploy={deploy}
                                     disabledButton={!data.midterm_status == 'verified' || submitting}
                                     unDeploy={unDeploy}
-                                    hold={holdMidterm}
+                                    hold={hold}
                                     type='midterm'
                                     status={{
-                                        deploy_at: data.midterm_deploy_at,
+                                        held: data.midterm_held,
                                         deployed_at: data.midterm_deployed_at,
                                         rejection_message: data.midterm_rejection_message,
                                         status: data.midterm_status,
@@ -311,6 +311,7 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                         <CardHeader className='flex-row justify-between px-4 mt-2'>
                             {/* Rejection message for midterm */}
                             <p className='underline w-max'>Final grade</p>
+                            <DeployDate status={data.final_status} held={data.final_held} />
                             {(data.final_status == 'rejected' && data.final_rejection_message) && (
                                 <div className="relative">
                                     <button
@@ -338,8 +339,10 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                                     deploy={deploy}
                                     disabledButton={!!data.final_status == 'verified' || submitting}
                                     unDeploy={unDeploy}
+                                    hold={hold}
                                     type='final'
                                     status={{
+                                        held: data.final_held,
                                         deployed_at: data.final_deployed_at,
                                         rejection_message: data.final_rejection_message,
                                         status: data.final_status,

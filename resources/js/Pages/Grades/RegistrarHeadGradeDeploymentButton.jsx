@@ -16,8 +16,8 @@ export default function RegistrarHeadGradeDeploymentButton({ deploy, disabledBut
     if (status.status == "verified") return (
         <div className='flex gap-2'>
             <Button onClick={() => deploy(type)} disabled={disabledButton}>Deploy</Button>
-            {/* Stops them from deploying themselves on their date. */}
-            {status.deploy_at && <Button variant='outline' onClick={hold} disabled={disabledButton}>Hold</Button>}
+            {/* Leaves them out of "Deploy all", and off their date if they have one. */}
+            {!status.held && <Button variant='outline' onClick={() => hold(type)} disabled={disabledButton}>Hold</Button>}
         </div>
     )
 

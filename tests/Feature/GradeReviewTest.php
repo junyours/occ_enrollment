@@ -203,9 +203,9 @@ class GradeReviewTest extends TestCase
         }
 
         $this->press('program_head', 'verify.grades.{p}', 'midterm');
-        $this->assertNull($this->press('registrar', 'hold.{p}-grades', 'midterm'));
+        $this->assertNull($this->press('registrar', 'hold.grades', 'midterm'));
         $this->assertSame(['verified', null, null], $this->deployment('program_head'));
-        $this->assertSame('Midterm grades aren’t waiting to be deployed any more.', $this->press('registrar', 'hold.{p}-grades', 'midterm'));
+        $this->assertSame('Midterm grades aren’t waiting to be deployed any more.', $this->press('registrar', 'hold.grades', 'midterm'));
         $this->travelTo(now()->addMonths(2));
         $this->assertSame(0, $this->deployDue());
         // Still the registrar's to deploy.
@@ -294,7 +294,7 @@ class GradeReviewTest extends TestCase
 
     public function test_the_nstp_director_can_take_back_this_semesters_midterm_grades(): void
     {
-        $route = 'nstp.take-back-midterm';
+        $route = 'nstp.take-back';
         foreach (['draft', 'submitted', 'verified', 'rejected'] as $status) {
             $before = $this->start('nstp_director', 'midterm', $status);
             $this->assertNotNull($this->press('nstp_director', $route, 'midterm'), $status);
@@ -307,6 +307,11 @@ class GradeReviewTest extends TestCase
         $this->assertSame(['submitted', self::TIMES['submitted_at'], null, null], [$row['midterm_status'], $row['midterm_submitted_at'], $row['midterm_verified_at'], $row['midterm_deployed_at']]);
         $this->assertSame('Santos, Rosa took back midterm grades for NSTP CWTS-B', DB::table('activity_logs')->orderByDesc('id')->value('description'));
 
+        // Final grades too.
+        $this->start('nstp_director', 'final', 'deployed');
+        $this->assertNull($this->press('nstp_director', $route, 'final'));
+        $this->assertSame(['submitted', null], [$this->row('nstp_director')['final_status'], $this->row('nstp_director')['final_deployed_at']]);
+
         // Past semesters stay as they are, and nobody else can do it.
         $before = $this->start('nstp_director', 'midterm', 'deployed');
         DB::table('school_years')->where('id', 1)->update(['is_current' => false]);
@@ -314,7 +319,7 @@ class GradeReviewTest extends TestCase
         DB::table('school_years')->where('id', 1)->update(['is_current' => true]);
         $this->app['auth']->forgetGuards();
         $this->actingAs(User::where('user_role', 'program_head')->firstOrFail());
-        $this->postJson(route($route, 1));
+        $this->postJson(route($route, ['midterm', 1]));
         $this->assertSame($before, $this->row('nstp_director'));
     }
 
@@ -351,7 +356,7 @@ class GradeReviewTest extends TestCase
             return $message;
         }
 
-        $this->post(route(str_replace('{p}', $period, $route), 1), $data);
+        $this->post(route(str_replace('{p}', $period, $route), $route === 'hold.grades' ? [$period, 1] : 1), $data);
 
         return session()->pull('errors')?->first('grades');
     }
@@ -391,6 +396,7 @@ class GradeReviewTest extends TestCase
             });
         }
         (require database_path('migrations/2026_12_30_120000_add_midterm_deploy_days.php'))->up();
+        (require database_path('migrations/2026_12_31_100000_add_holds_to_grade_submissions.php'))->up();
         Schema::create('activity_logs', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable();

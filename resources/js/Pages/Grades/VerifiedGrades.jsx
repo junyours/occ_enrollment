@@ -11,6 +11,7 @@ import { Skeleton } from '@/Components/ui/skeleton'
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { cn } from '@/Lib/Utils'
+import DeployAllButton from './DeployAll'
 import GradeUploadPanel, { useGradeUpload } from './GradeUploadPanel'
 
 const PERIODS = [
@@ -144,7 +145,7 @@ function VerifiedGrades() {
             {schoolYear?.id && <GradeUploadPanel schoolYearId={schoolYear.id} period={period} query={upload} />}
 
             <section aria-label="Teachers" className="flex min-h-0 flex-1 flex-col rounded-xl border bg-card">
-                <div className="border-b p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3">
                     <div role="group" aria-label="Show teachers with" className="flex flex-wrap gap-1.5">
                         <FilterChip active={!filter} onClick={() => setFilter(null)} label="All teachers" count={teachers.length} />
                         {FILTERS.map(({ value, label }) => (
@@ -158,6 +159,7 @@ function VerifiedGrades() {
                             />
                         ))}
                     </div>
+                    {schoolYear?.id && <DeployAllButton key={`${schoolYear.id}-${period}`} schoolYear={schoolYear} period={period} size="sm" />}
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-auto">

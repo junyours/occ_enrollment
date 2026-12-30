@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bell, CalendarClock, Eye, Send, Undo2, Users } from 'lucide-react'
+import { Bell, CalendarClock, Eye, Hand, Send, Undo2, Users } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/Components/ui/alert-dialog'
 import { Button, buttonVariants } from '@/Components/ui/button'
 import { formatStamp } from '../InstructorClasses/ClassComponents/GradePartials/UploadWindow'
@@ -12,9 +12,9 @@ import { formatStamp } from '../InstructorClasses/ClassComponents/GradePartials/
  */
 
 const hasGrade = (value) => value !== null && value !== undefined && value !== ''
-const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`
+export const count = (number, word, words = `${word}s`) => `${number.toLocaleString('en')} ${number === 1 ? word : words}`
 
-function Fact({ icon: Icon, children }) {
+export function Fact({ icon: Icon, children }) {
     return (
         <li className="flex items-start gap-3">
             <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
@@ -23,9 +23,18 @@ function Fact({ icon: Icon, children }) {
     )
 }
 
-/** Beside "Midterm grade" while verified grades wait for their date. */
-export function DeployDate({ status, at }) {
-    if (status !== 'verified' || !at) return null
+/** Beside "Midterm grade" or "Final grade" while verified grades wait for their date, or are on hold. */
+export function DeployDate({ status, at, held }) {
+    if (status !== 'verified' || (!at && !held)) return null
+
+    if (held) {
+        return (
+            <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-amber-700 dark:text-amber-400">
+                <Hand aria-hidden="true" className="size-3.5" />
+                On hold
+            </p>
+        )
+    }
 
     return (
         <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-amber-700 dark:text-amber-400">
@@ -91,7 +100,7 @@ export function VerifyMidtermButton({ title, plan, students, needsEvaluation = f
 }
 
 /** For NSTP, which the registrar doesn't deploy or undeploy. */
-export function TakeBackMidtermButton({ title, onConfirm, disabled }) {
+export function TakeBackButton({ period, title, onConfirm, disabled }) {
     return (
         <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -99,7 +108,7 @@ export function TakeBackMidtermButton({ title, onConfirm, disabled }) {
             </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>Take back these midterm grades?</AlertDialogTitle>
+                    <AlertDialogTitle>Take back these {period} grades?</AlertDialogTitle>
                     <AlertDialogDescription>{title}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <ul className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/30">

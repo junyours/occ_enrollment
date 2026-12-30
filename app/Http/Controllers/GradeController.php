@@ -461,21 +461,21 @@ class GradeController extends Controller
     }
 
     /**
-     * Takes this semester's deployed midterm grades back from the students, to
-     * be checked again. The registrar has no page for NSTP grades, so the
+     * Takes this semester's deployed grades back from the students, to be
+     * checked again. The registrar has no page for NSTP grades, so the
      * director does it.
      */
-    public function nstpTakeBackMidterm($sectionId)
+    public function nstpTakeBackGrades(string $period, $sectionId)
     {
         $nstpSection = NstpSection::where('nstp_sections.id', $sectionId)
             ->join('nstp_components', 'nstp_components.id', '=', 'nstp_sections.nstp_component_id')
             ->firstOrFail();
 
         if (!SchoolYear::whereKey($nstpSection->school_year_id)->where('is_current', true)->exists()) {
-            return response()->json(['message' => 'Only this semester’s midterm grades can be taken back.'], 409);
+            return response()->json(['message' => "Only this semester’s {$period} grades can be taken back."], 409);
         }
 
-        if ($refused = $this->reviewNstpGrades('take back', $sectionId, 'midterm', ['midterm_verified_at' => null, 'midterm_deployed_at' => null])) {
+        if ($refused = $this->reviewNstpGrades('take back', $sectionId, $period, ["{$period}_verified_at" => null, "{$period}_deployed_at" => null])) {
             return $refused;
         }
 
@@ -487,10 +487,10 @@ class GradeController extends Controller
         ], ['format' => 'LFM']);
 
         log_activity(
-            'nstp_midterm_grades_taken_back',
+            "nstp_{$period}_grades_taken_back",
             NstpGradeSubmission::where('nstp_section_id', $sectionId)->first(),
-            "{$name} took back midterm grades for NSTP " . strtoupper($nstpSection->component_name) . "-{$nstpSection->section}",
-            ['period' => 'midterm', 'section_id' => $sectionId]
+            "{$name} took back {$period} grades for NSTP " . strtoupper($nstpSection->component_name) . "-{$nstpSection->section}",
+            ['period' => $period, 'section_id' => $sectionId]
         );
     }
 
@@ -737,11 +737,11 @@ class GradeController extends Controller
 
     public function unVerifyMidtermGrade($yearSectionSubjectsId)
     {
-        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now(), 'midterm_deploy_at' => null]);
+        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now(), 'midterm_deploy_at' => null, 'midterm_held' => false]);
     }
     public function unVerifyFinalGrade($yearSectionSubjectsId)
     {
-        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'final', ['final_verified_at' => now()]);
+        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'final', ['final_verified_at' => now(), 'final_held' => false]);
     }
 
     public function instructorListSubmittion()
@@ -907,6 +907,8 @@ class GradeController extends Controller
             'midterm_submitted_at',
             'midterm_verified_at',
             'midterm_deploy_at',
+            'midterm_held',
+            'final_held',
             'midterm_deployed_at',
             'final_status',
             'final_submitted_at',
@@ -1090,7 +1092,7 @@ class GradeController extends Controller
     private function deployGradesFor(int $classId, string $period)
     {
         // Once taken back, midterm grades don't deploy themselves again.
-        $details = ["{$period}_deployed_at" => now()] + ($period === 'midterm' ? ['midterm_deploy_at' => null] : []);
+        $details = ["{$period}_deployed_at" => now(), "{$period}_held" => false] + ($period === 'midterm' ? ['midterm_deploy_at' => null] : []);
 
         if ($refused = $this->reviewGrades('deploy', $classId, $period, $details)) {
             return $refused;
@@ -1099,21 +1101,62 @@ class GradeController extends Controller
         app(GradeDeployment::class)->afterDeploy($classId, $period);
     }
 
-    /** Stops verified midterm grades from deploying themselves; the registrar deploys them when they're ready. */
-    public function holdMidtermGrades(int $yearSectionSubjectsId)
+    /** Leaves verified grades out of "Deploy all", and midterm grades off their date, until the registrar deploys them. */
+    public function holdGrades(string $period, int $yearSectionSubjectsId)
     {
         $held = GradeSubmission::where('year_section_subjects_id', $yearSectionSubjectsId)
-            ->where('midterm_status', 'verified')
-            ->whereNotNull('midterm_deploy_at')
-            ->update(['midterm_deploy_at' => null]);
+            ->where("{$period}_status", 'verified')
+            ->where("{$period}_held", false)
+            ->update(["{$period}_held" => true] + ($period === 'midterm' ? ['midterm_deploy_at' => null] : []));
 
-        return $held > 0 ? null : back()->withErrors(['grades' => 'Midterm grades aren’t waiting to be deployed any more.']);
+        return $held > 0 ? null : back()->withErrors(['grades' => ucfirst($period) . ' grades aren’t waiting to be deployed any more.']);
+    }
+
+    /** What "Deploy all" would take for a school year, or one teacher, and what it leaves alone and why. */
+    public function deployAllPreview(Request $request, int $schoolYearId, GradeDeployment $deployment)
+    {
+        $data = $request->validate(['period' => ['required', 'in:midterm,final'], 'teacher' => ['nullable', 'integer']]);
+        $groups = $deployment->verified($schoolYearId, $data['period'], isset($data['teacher']) ? (int) $data['teacher'] : null)->groupBy('state');
+        $ready = $groups->get('ready', collect());
+
+        return response()->json([
+            'classes' => $ready->where('kind', 'class')->pluck('id')->values(),
+            'sections' => $ready->where('kind', 'nstp')->pluck('id')->values(),
+            'teachers' => $ready->pluck('teacher_id')->filter()->unique()->count(),
+            'students' => $ready->sum('students'),
+            'dated' => $groups->get('dated', collect())->count(),
+            'skipped' => $groups->get('held', collect())->concat($groups->get('missing', collect()))->map(fn($row) => [
+                'key' => "{$row->kind}-{$row->id}",
+                'title' => $row->title,
+                'section' => strtoupper($row->program) . '-' . $row->year_level . $row->section,
+                'teacher' => $row->teacher_id ? $this->listName($row) : null,
+                'reason' => $row->state,
+                'missing' => (int) $row->missing,
+                // Its own page; the registrar has none for NSTP.
+                'page' => $row->kind === 'class' && $row->teacher_id_no ? ['teacher' => $row->teacher_id_no, 'class' => hash('sha256', (string) $row->id)] : null,
+            ])->values(),
+        ]);
+    }
+
+    /** One batch of "Deploy all": the page sends what the registrar confirmed, a few classes at a time. */
+    public function deployAll(Request $request, GradeDeployment $deployment)
+    {
+        $data = $request->validate([
+            'period' => ['required', 'in:midterm,final'],
+            'classes' => ['array', 'max:20'],
+            'classes.*' => ['integer'],
+            'sections' => ['array', 'max:20'],
+            'sections.*' => ['integer'],
+        ]);
+
+        return response()->json(['deployed' => $deployment->deployMany($data['period'], $data['classes'] ?? [], $data['sections'] ?? [])]);
     }
 
     /** Takes a period's grades back from the students, to be deployed again later. */
     private function undeployGradesFor(int $classId, string $period)
     {
-        if ($refused = $this->reviewGrades('undeploy', $classId, $period, ["{$period}_deployed_at" => null])) {
+        // Held, so "Deploy all" doesn't send them out again.
+        if ($refused = $this->reviewGrades('undeploy', $classId, $period, ["{$period}_deployed_at" => null, "{$period}_held" => true])) {
             return $refused;
         }
 

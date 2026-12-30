@@ -69,7 +69,8 @@ class GradeReleaseNotices
             ->whereNotIn('id', $alreadyTold)
             ->get();
 
-        Notification::send($students, new GradesReleased($classId, $period, $title));
+        // Saved together: one at a time is slow when many classes go out at once.
+        DB::transaction(fn () => Notification::send($students, new GradesReleased($classId, $period, $title)));
 
         return $students->count();
     }
