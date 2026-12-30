@@ -3,13 +3,34 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { PageTitle } from '@/Components/ui/PageTitle'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import { Head } from '@inertiajs/react'
-import React, { useState } from 'react'
-import FillUpForm from './FillUpForm'
+import React, { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+// The form brings the list of every address in the country with it, so only students who still
+// have to fill it in download it.
+const loadForm = () => import('./FillUpForm').then((module) => module.default)
 
 function FillUpPrompt() {
+    const [Form, setForm] = useState(null)
     const [open, setOpen] = useState(false)
+    const [opening, setOpening] = useState(false)
 
-    const toggleModal = () => setOpen(!open)
+    // On its way while they read this page.
+    useEffect(() => {
+        loadForm().catch(() => {})
+    }, [])
+
+    const openForm = async () => {
+        setOpening(true)
+        try {
+            const loaded = await loadForm()
+            setForm(() => loaded)
+            setOpen(true)
+        } catch {
+            toast.error("The form didn't open. Check your internet connection and try again.")
+        }
+        setOpening(false)
+    }
 
     // dummy blurred subjects
     const dummySubjects = Array.from({ length: 5 }, (_, i) => ({
@@ -27,8 +48,8 @@ function FillUpPrompt() {
             <p className='text-gray-500 text-sm mb-4'>
                 Complete the required information to unlock and view your official enrollment records.
             </p>
-            <Button onClick={toggleModal} className="px-6">
-                Complete Enrollment Details
+            <Button onClick={openForm} disabled={opening} className="px-6">
+                {opening ? 'Opening…' : 'Complete Enrollment Details'}
             </Button>
             <div className='max-w-[calc(100vw-2rem)] min-w-[calc(100vw-2rem)]
                                     sm:w-auto sm:min-w-0 sm:max-w-none
@@ -83,7 +104,8 @@ function FillUpPrompt() {
                 </div>
             </div>
 
-            <FillUpForm open={open} setOpen={setOpen} />
+            {/* It stays here once opened, so closing it keeps what was typed. */}
+            {Form && <Form open={open} setOpen={setOpen} />}
         </div>
     )
 }

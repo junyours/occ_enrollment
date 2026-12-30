@@ -27,6 +27,8 @@
 
     <!-- Scripts -->
     @routes
+    {{-- What a student's phone fetches ahead after signing in (resources/js/Lib/fetchAhead.js). --}}
+    <script>window.studentPageFiles = @json(\App\Support\StudentPageFiles::urls());</script>
     @viteReactRefresh
     @vite(['resources/js/app.jsx', "resources/js/Pages/{$page['component']}.jsx"])
     @inertiaHead
