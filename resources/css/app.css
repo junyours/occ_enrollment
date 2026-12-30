@@ -8,6 +8,16 @@
     }
 }
 
+/* The circle of the light and dark button (two-modes-toggle.jsx): without the browser's own
+   fade, and the page can be clicked while it spreads. */
+::view-transition {
+    pointer-events: none;
+}
+
+::view-transition-old(root) {
+    animation: none;
+}
+
 /* The phone tab bar's height (PhoneTabBar), for what must keep clear of it:
    the page's bottom padding, the timer pills, sticky footers, toasts. */
 @media (max-width: 767px) {
