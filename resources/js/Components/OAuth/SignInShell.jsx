@@ -3,7 +3,7 @@ import OCC_LOGO from "../../../images/OCC_LOGO.svg";
 
 /**
  * Frame for the screens SIS-OCC shows while signing someone in to another
- * school app. Matches the SIS login page.
+ * school app.
  */
 export default function SignInShell({ children }) {
     return (

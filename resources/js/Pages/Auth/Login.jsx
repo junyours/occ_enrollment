@@ -1,291 +1,200 @@
-import { Link, useForm } from "@inertiajs/react";
-import { useState } from "react";
-import { FaEye, FaEyeSlash } from "react-icons/fa";
-import { Head } from "@inertiajs/react";
-import { Card, CardContent } from "@/Components/ui/card";
-import { Input } from "@/Components/ui/input";
-import { Button } from "@/Components/ui/button";
-import { Alert, AlertTitle } from "@/Components/ui/alert";
-import { CheckCircle2, GraduationCap, BookOpen, BarChart3, Globe, User, Lock } from "lucide-react";
-import AppLogo from "@/Components/AppLogo";
+import { Head, Link, useForm } from "@inertiajs/react";
+import { CheckCircle2, Eye, EyeOff, Lock, User } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import CampusBuilding from "@/Components/CampusBuilding";
 import { TwoModeToggle } from "@/Components/two-modes-toggle";
+import { Button } from "@/Components/ui/button";
 import { Checkbox } from "@/Components/ui/checkbox";
-import OCC_LOGO from "../../../images/OCC_LOGO.svg";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+import { cn } from "@/Lib/Utils";
+import OCC_LOGO from "../../../images/OCC_LOGO_OUTLINED.svg";
+
+// The same boxes and icons as on the Forgot password page.
+const BOX = "h-12 rounded-lg border-slate-300 bg-white pl-11 text-base shadow-none placeholder:text-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900/60 dark:placeholder:text-slate-500 md:text-base lg:h-[52px]";
+const BOX_ICON = "pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 dark:text-slate-500";
+const WRONG_BOX = "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500 dark:border-red-500";
+
+// On a computer, a light blue glow in two corners of the form side.
+const GLOW = "lg:bg-[#fcfdff] lg:bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.13),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.07),transparent_70%)] lg:dark:bg-slate-950 lg:dark:bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.2),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.1),transparent_70%)]";
+
+// The first letters of the name are a little bigger, so O C C stands out without a colour of its own.
+const INITIAL = "inline-block first-letter:text-[1.25em] first-letter:leading-[0]";
+
+function Problem({ id, children }) {
+    if (!children) return null;
+
+    return <p id={id} role="alert" className="text-sm text-red-600 dark:text-red-400">{children}</p>;
+}
 
 export default function Login({ status }) {
-    const { data, setData, post, processing, errors, setError } = useForm({
+    const { data, setData, post, processing, errors, setError, clearErrors } = useForm({
         user_id_no: "",
         password: "",
         remember: false,
     });
-
     const [showPassword, setShowPassword] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
+    const idBox = useRef(null);
+    const passwordBox = useRef(null);
 
-    const validate = () => {
-        const newErrors = {};
+    useEffect(() => {
+        // Ready to type on a computer. On a phone this would open the keyboard over the page.
+        if (window.matchMedia("(pointer: fine)").matches) idBox.current?.focus();
+    }, []);
 
-        // ID Number Validation
-        if (!data.user_id_no) {
-            newErrors.user_id_no = "ID Number is required.";
-        }
-
-        // Password Validation
-        if (!data.password) {
-            newErrors.password = "Password is required.";
-        }
-
-        return newErrors;
+    const change = (field) => (event) => {
+        setData(field, event.target.value);
+        clearErrors(field);
     };
 
-    const submit = (e) => {
-        e.preventDefault();
+    // Back to the box that needs fixing, with its text selected so typing replaces it.
+    const goToProblem = (problems) => {
+        const box = (problems.user_id_no ? idBox : passwordBox).current;
+        box?.focus();
+        box?.select();
+    };
 
-        const localErrors = validate();
+    const submit = (event) => {
+        event.preventDefault();
 
-        if (Object.keys(localErrors).length > 0) {
-            Object.keys(localErrors).forEach((key) => {
-                setError(key, localErrors[key]);
-            });
+        const missing = {};
+        if (!data.user_id_no.trim()) missing.user_id_no = "Enter your ID number.";
+        if (!data.password) missing.password = "Enter your password.";
+
+        if (Object.keys(missing).length > 0) {
+            clearErrors();
+            setError(missing);
+            goToProblem(missing);
             return;
         }
 
-        setSubmitting(true);
-        post(route("login"), {
-            onFinish: () => setSubmitting(false),
-        });
+        post(route("login"), { onError: goToProblem });
     };
 
     return (
-        <div className="min-h-svh flex flex-col bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-slate-50 via-slate-100 to-blue-100 dark:from-slate-950 dark:via-slate-900 dark:to-blue-950">
-            <Head title="Login" />
-            <Card className='md:hidden rounded-none border-0 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm'>
-                <CardContent className='py-3'>
-                    <div className='flex justify-between items-center gap-2'>
-                        <div className='flex gap-2 items-center'>
-                            <AppLogo size="xs" />
-                            <h2 className="text-lg tracking-tight text-slate-900 dark:text-slate-50">SIS &ndash; Opol Community College</h2>
-                        </div>
-                        <TwoModeToggle className="bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 border-slate-300 dark:border-slate-600" />
-                    </div>
-                </CardContent>
-            </Card>
-            <div className="flex flex-1 flex-col items-center justify-center md:p-4">
-                {status && (
-                    <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md animate-in fade-in slide-in-from-top-4 duration-500">
-                        <Alert className="border-green-200 bg-white dark:bg-slate-900 shadow-2xl border-l-4 border-l-green-500">
-                            <div className="flex gap-3 items-center">
-                                <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400 shrink-0" />
-                                <AlertTitle className="text-green-700 dark:text-green-300 font-medium mb-0 text-sm">
-                                    {status}
-                                </AlertTitle>
-                            </div>
-                        </Alert>
-                    </div>
-                )}
+        <div className="relative flex min-h-svh flex-col bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(460px,40%,680px)]">
+            <Head title="Sign in" />
 
-                <div className="w-full max-w-5xl animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out will-change-transform">
-                    <Card className="relative overflow-hidden shadow-none md:shadow-2xl border-0 bg-transparent md:bg-background">
+            {/* On the navy header on a phone, beside the form on a computer. */}
+            {/* On a phone it lights up only while pressed: a hover colour would stay on after the tap. */}
+            <TwoModeToggle className="absolute right-4 top-3.5 z-10 h-11 w-11 border-white/25 bg-transparent text-white shadow-none hover:bg-transparent hover:text-white active:bg-white/10 lg:right-5 lg:top-5 lg:border-slate-200 lg:text-slate-900 lg:hover:bg-slate-100 lg:hover:text-slate-900 lg:dark:border-slate-800 lg:dark:text-slate-100 lg:dark:hover:bg-slate-900 lg:dark:hover:text-slate-100" />
 
-                        {/* Theme Toggle */}
-                        <div className="absolute top-4 right-4 z-20 hidden md:block">
-                            <TwoModeToggle />
-                        </div>
+            {/* The school's side: blue in both modes, a little darker in dark mode on a computer. It stays in place when a small window has to scroll the form. */}
+            <section className="relative flex min-h-[38svh] flex-col items-center justify-center overflow-hidden bg-[#023173] px-6 pb-[60px] pt-6 text-center text-white lg:sticky lg:top-0 lg:h-svh lg:min-h-0 lg:items-start lg:justify-end lg:bg-[radial-gradient(110%_100%_at_85%_0%,#0d55b8,#033a87_42%,#02296a_70%,#011c47)] lg:dark:bg-[radial-gradient(110%_100%_at_85%_0%,#0a4597,#032f74_42%,#022255_70%,#01163a)] lg:p-[clamp(40px,4.5vw,80px)] lg:text-left">
+                {/* On a phone the whole building, moved down until the form covers its fence and ground. */}
+                <CampusBuilding className="absolute bottom-0 left-1/2 w-[112%] max-w-[680px] -translate-x-1/2 translate-y-[calc(25%-28px)] opacity-[0.16] lg:hidden" />
+                <CampusBuilding closeUp className="absolute inset-0 hidden h-full w-full opacity-[0.24] lg:block" />
+                {/* Darker behind the name, so the lines don't cut through its letters. */}
+                <div className="absolute inset-0 hidden bg-[linear-gradient(to_top_right,#011c47_10%,transparent_55%)] dark:bg-[linear-gradient(to_top_right,#01163a_10%,transparent_55%)] lg:block" />
 
-                        <div className="grid md:grid-cols-2">
-                            {/* Left Side - Branding & Features */}
-                            <div className="hidden md:flex flex-col justify-between p-12 bg-primary text-primary-foreground relative overflow-hidden">
-                                {/* <div className="absolute top-0 right-0 w-64 h-64 bg-primary-foreground opacity-10 rounded-full -translate-y-32 translate-x-32" /> */}
-                                <img
-                                    src={OCC_LOGO}
-                                    alt="OCC Logo"
-                                    draggable={false}
-                                    className="object-contain absolute top-20 right-20 w-96 h-80 opacity-10 -translate-y-32 translate-x-32 invert dark:invert-0"
-                                />
-
-                                {/* <div className="absolute bottom-0 left-0 w-64 h-64 bg-secondary opacity-5 rounded-full translate-y-32 -translate-x-32" /> */}
-                                {/* <div className="absolute bottom-0 left-0 w-64 h-64 bg-secondary/20 rounded-full translate-y-32 -translate-x-32 blur-3xl duration-1000"></div> */}
-
-                                {/* Large watermark icon */}
-                                {/* <GraduationCap className="absolute -bottom-10 -right-10 h-64 w-64 text-primary-foreground/5 -rotate-12" /> */}
-
-                                <div className="relative z-10 space-y-12">
-                                    {/* Staggered entry */}
-                                    <div className="space-y-6 animate-in slide-in-from-left-4 duration-500 delay-75 fill-mode-both transform-gpu">
-                                        {/* Icon Container */}
-                                        <div className="inline-flex items-center justify-center p-3 bg-primary-foreground/10 rounded-2xl backdrop-blur-md border border-primary-foreground/20 shadow-xl transition-transform hover:scale-110">
-                                            <GraduationCap className="h-8 w-8 text-primary-foreground" />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <h2 className="text-3xl font-bold tracking-tight text-primary-foreground">Opol Community College</h2>
-                                            <p className="text-lg opacity-80 font-light text-primary-foreground">Student Information System</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-6">
-                                        {[
-                                            { icon: <BookOpen className="h-5 w-5 text-primary-foreground" />, text: "Manage academic journey", delay: "delay-150" },
-                                            { icon: <BarChart3 className="h-5 w-5 text-primary-foreground" />, text: "Access grades and schedules", delay: "delay-200" },
-                                            { icon: <Globe className="h-5 w-5 text-primary-foreground" />, text: "Stay connected with education", delay: "delay-300" }
-                                        ].map((feature, i) => (
-                                            <div key={i} className={`flex items-center gap-4 group animate-in slide-in-from-left-4 fade-in duration-500 fill-mode-both ${feature.delay}`}>
-                                                <div className="p-2 rounded-lg bg-primary-foreground/10 group-hover:bg-primary-foreground/20 group-hover:scale-110 transition-all">
-                                                    {feature.icon}
-                                                </div>
-                                                <span className="text-sm font-medium opacity-90 text-primary-foreground">{feature.text}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Footer Section */}
-                                <div className="relative z-10 pt-8 border-t border-primary-foreground/10 animate-in fade-in duration-1000 delay-[800ms] fill-mode-both mt-2">
-                                    <p className="text-xs font-semibold uppercase tracking-widest text-primary-foreground">
-                                        Empowering Excellence
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Right Side - Login Form */}
-                            <div className="relative flex flex-col justify-center md:p-8 sm:p-12 bg-transparent md:bg-background overflow-hidden px-6 pb-8 md:px-0">
-                                {/* Large Background Watermark Logo */}
-                                {/* <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-0">
-                                    <div className="w-[150%] h-[150%] opacity-[0.10] dark:opacity-[0.05] transition-transform duration-700 group-hover:scale-110 -rotate-12 translate-x-20 translate-y-20 text-primary">
-                                        <AppLogo size="xl" />
-                                    </div>
-                                    </div> */}
-
-                                <CardContent className="relative z-10 space-y-10 p-0 w-full max-w-sm mx-auto">
-                                    {/* Header Section */}
-                                    <div className="text-center md:text-start space-y-6 animate-in slide-in-from-bottom-4 duration-500 delay-100 fill-mode-both">
-                                        <div className='md:flex md:gap-2'>
-                                            <div className='hidden md:block'>
-                                                <AppLogo  />
-                                            </div>
-                                            <div className="space-y-2 md:self-end py-2">
-                                                <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-primary via-primary-hover to-primary bg-clip-text text-transparent bg-[length:200%_auto] animate-gradient-x">
-                                                    Welcome Back
-                                                </h1>
-                                                <p className="text-sm font-medium text-muted-foreground mx-auto">
-                                                    Sign in to access your personal dashboard.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <form onSubmit={submit} className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 delay-100 fill-mode-both">
-                                        <div>
-                                            {/* ID Number Input */}
-                                            <div className="relative group">
-                                                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground peer-focus:text-primary transition-colors z-10 pointer-events-none">
-                                                    <User size={18} />
-                                                </div>
-                                                <Input
-                                                    type="text"
-                                                    id="user_id_no"
-                                                    value={data.user_id_no}
-                                                    onChange={(e) => {
-                                                        setData("user_id_no", e.target.value);
-                                                        if (!!e.target.value) return setError("user_id_no", null);
-                                                        if (!e.target.value) return setError("user_id_no", "ID Number is required.");
-                                                    }}
-                                                    placeholder=" "
-                                                    className={`peer h-16 md:h-14 pt-6 pb-2 pl-11 pr-3 bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 transition-all duration-300
-                                                            focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900
-                                                            ${errors.user_id_no ? 'border-red-500 dark:border-red-500 focus-visible:ring-red-500 animate-shake' : ''}`}
-                                                />
-                                                <label
-                                                    htmlFor="user_id_no"
-                                                    className={`absolute left-11 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground pointer-events-none transition-all duration-200 
-                                                            peer-focus:top-3.5 peer-focus:text-xs peer-focus:text-primary
-                                                            peer-[:not(:placeholder-shown)]:top-3.5 peer-[:not(:placeholder-shown)]:text-xs
-                                                            ${errors.user_id_no ? 'peer-focus:text-red-500' : ''}`}
-                                                >
-                                                    ID Number
-                                                </label>
-                                            </div>
-                                            {errors.user_id_no && <p className="text-destructive text-xs mt-1 ml-1 animate-in fade-in slide-in-from-left-1">{errors.user_id_no}</p>}
-
-                                            {/* Password Input */}
-                                            <div className="relative group mt-4">
-                                                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground peer-focus:text-primary transition-colors z-10 pointer-events-none">
-                                                    <Lock size={18} />
-                                                </div>
-                                                <Input
-                                                    type={showPassword ? "text" : "password"}
-                                                    id="password"
-                                                    value={data.password}
-                                                    onChange={(e) => {
-                                                        setData("password", e.target.value);
-                                                        if (!!e.target.value) return setError("password", null);
-                                                        if (!e.target.value) return setError("password", "Password is required.");
-                                                    }}
-                                                    placeholder=" "
-                                                    className={`peer h-16 md:h-14 pt-6 pb-2 pl-11 pr-11 bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 transition-all duration-300
-                                                                focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900
-                                                                ${errors.password ? 'border-red-500 dark:border-red-500 focus-visible:ring-red-500 animate-shake' : ''}`}
-                                                />
-                                                <label
-                                                    htmlFor="password"
-                                                    className={`absolute left-11 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground pointer-events-none transition-all duration-200 
-                                                                peer-focus:top-3.5 peer-focus:text-xs peer-focus:text-primary
-                                                                peer-[:not(:placeholder-shown)]:top-3.5 peer-[:not(:placeholder-shown)]:text-xs
-                                                                ${errors.password ? 'peer-focus:text-red-500' : ''}`}
-                                                >
-                                                    Password
-                                                </label>
-                                                <button
-                                                    type="button"
-                                                    tabIndex="-1"
-                                                    onClick={() => setShowPassword(!showPassword)}
-                                                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors focus:outline-none z-10"
-                                                >
-                                                    {showPassword ? <FaEye size={18} /> : <FaEyeSlash size={18} />}
-                                                </button>
-                                            </div>
-                                            {errors.password && <p className="text-destructive text-xs mt-1 ml-1 animate-in fade-in slide-in-from-left-1">{errors.password}</p>}
-                                        </div>
-
-                                        {/* Remember & Forgot Password */}
-                                        <div className="flex items-center justify-between transition-all animate-in fade-in duration-700 delay-100 fill-mode-both">
-                                            <div className="flex items-center space-x-2 group cursor-pointer">
-                                                <Checkbox
-                                                    id="remember"
-                                                    checked={data.remember}
-                                                    onCheckedChange={(checked) => setData("remember", checked)}
-                                                    className="transition-transform group-active:scale-90 border-primary data-[state=checked]:bg-primary"
-                                                />
-                                                <label htmlFor="remember" className="text-xs font-medium text-muted-foreground cursor-pointer select-none uppercase tracking-wider">Keep me logged in</label>
-                                            </div>
-                                            <Link href="/forgot-password" size="sm" className="text-xs font-semibold text-primary hover:text-primary-hover hover:underline transition-all uppercase tracking-wider">
-                                                Forgot Password?
-                                            </Link>
-                                        </div>
-
-                                        {/* Submit Button */}
-                                        <Button
-                                            type="submit"
-                                            disabled={processing || submitting}
-                                            className="w-full h-12 text-base font-bold bg-primary hover:bg-primary-hover text-primary-foreground shadow-lg shadow-primary/20 transition-all active:scale-[0.98]  uppercase tracking-wider"
-                                        >
-                                            {submitting ? (
-                                                <span className="flex items-center gap-2">
-                                                    Signing In...
-                                                </span>
-                                            ) : "Sign In"}
-                                        </Button>
-                                    </form>
-                                </CardContent>
-                            </div>
-                        </div>
-                    </Card>
-                </div>
-            </div>
-            <footer className="shrink-0 animate-in fade-in duration-1000 delay-[1000ms] fill-mode-both px-4 py-4">
-                <p className="text-xs text-muted-foreground font-medium text-center">
-                    © 2024 Opol Community College. All rights reserved.
+                {/* With a white line around it: the shield's own edge is navy and disappears on this blue. */}
+                <img src={OCC_LOGO} alt="OCC logo" draggable="false" className="relative mb-3 h-[92px] w-auto lg:mb-6 lg:h-[clamp(84px,7vw,124px)]" />
+                <p className="relative text-[clamp(21px,6.9vw,24px)] font-bold leading-8 tracking-tight lg:max-w-[10ch] lg:text-[clamp(40px,4.1vw,72px)] lg:leading-[1.12]">
+                    <span className={INITIAL}>Opol</span> <span className={INITIAL}>Community</span> <span className={INITIAL}>College</span>
                 </p>
-            </footer>
+                <p className="relative mt-0.5 text-[15px] text-[#c9d6ee] lg:mt-4 lg:text-[clamp(17px,1.45vw,24px)]">Student Information System</p>
+            </section>
+
+            {/* A sheet over the school's side: from below on a phone, from the right on a computer. */}
+            <main className={`relative -mt-7 flex flex-1 flex-col items-center rounded-t-[28px] bg-slate-50 px-6 pb-6 pt-8 dark:bg-slate-950 lg:-ml-10 lg:mt-0 lg:rounded-l-[40px] lg:rounded-tr-none lg:px-10 lg:pt-10 lg:shadow-[-30px_0_70px_rgba(1,20,55,0.35)] ${GLOW}`}>
+                <form onSubmit={submit} noValidate aria-busy={processing} className="grid w-full max-w-[380px] gap-5 lg:my-auto lg:max-w-[440px] lg:gap-[22px]">
+                    <div className="lg:mb-1.5">
+                        <h1 className="text-2xl font-bold tracking-tight lg:text-4xl lg:leading-[1.15] lg:tracking-[-0.035em]">Sign in</h1>
+                        <p className="mt-1.5 text-[15px] text-slate-600 dark:text-slate-400 lg:mt-2 lg:text-base">Use your SIS ID number and password.</p>
+                    </div>
+
+                    {status && (
+                        <div role="status" className="flex items-start gap-2.5 rounded-lg border border-green-200 bg-green-50 p-3 text-sm leading-6 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300">
+                            <CheckCircle2 className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <p>{status}</p>
+                        </div>
+                    )}
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="user_id_no" className="leading-5">ID number</Label>
+                        <div className="relative">
+                            <User className={BOX_ICON} aria-hidden="true" />
+                            <Input
+                                ref={idBox}
+                                id="user_id_no"
+                                name="user_id_no"
+                                value={data.user_id_no}
+                                onChange={change("user_id_no")}
+                                placeholder="2026-1-12345 or FAC-12345"
+                                autoComplete="username"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                aria-invalid={Boolean(errors.user_id_no)}
+                                aria-describedby={errors.user_id_no ? "user_id_no-problem" : undefined}
+                                className={cn(BOX, errors.user_id_no && WRONG_BOX)}
+                            />
+                        </div>
+                        <Problem id="user_id_no-problem">{errors.user_id_no}</Problem>
+                    </div>
+
+                    <div className="relative grid gap-2">
+                        <Label htmlFor="password" className="leading-5">Password</Label>
+                        <div className="relative">
+                            <Lock className={BOX_ICON} aria-hidden="true" />
+                            <Input
+                                ref={passwordBox}
+                                id="password"
+                                name="password"
+                                type={showPassword ? "text" : "password"}
+                                value={data.password}
+                                onChange={change("password")}
+                                autoComplete="current-password"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                aria-invalid={Boolean(errors.password)}
+                                aria-describedby={errors.password ? "password-problem" : undefined}
+                                // Edge adds an eye button of its own.
+                                className={cn(BOX, "pr-12 [&::-ms-reveal]:hidden", errors.password && WRONG_BOX)}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                aria-label={showPassword ? "Hide password" : "Show password"}
+                                className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-md text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:text-slate-100 lg:right-1 lg:top-1"
+                            >
+                                {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+                            </button>
+                        </div>
+                        <Problem id="password-problem">{errors.password}</Problem>
+                        {/* Drawn beside the label, but after the password here, so Tab goes from the ID number to the password. */}
+                        <Link
+                            href={route("password.request")}
+                            className="absolute -top-3 right-0 rounded-sm py-3 text-sm font-semibold leading-5 text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
+                        >
+                            Forgot password?
+                        </Link>
+                    </div>
+
+                    <div className="-my-3 flex items-center gap-2.5">
+                        <Checkbox
+                            id="remember"
+                            checked={data.remember}
+                            onCheckedChange={(checked) => setData("remember", checked === true)}
+                            className="h-[18px] w-[18px] rounded-[5px] border-slate-400 shadow-none focus-visible:ring-2 focus-visible:ring-blue-500 data-[state=checked]:border-blue-600 data-[state=checked]:bg-blue-600 data-[state=checked]:text-white dark:border-slate-500"
+                        />
+                        <Label htmlFor="remember" className="cursor-pointer select-none py-3 leading-5">Keep me signed in</Label>
+                    </div>
+
+                    <Button type="submit" disabled={processing} className="h-12 w-full rounded-lg bg-blue-600 text-base font-semibold text-white shadow-none hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 lg:h-[52px]">
+                        {processing ? "Signing in…" : "Sign in"}
+                    </Button>
+
+                    <p className="text-balance border-slate-200 text-center text-sm leading-5 text-slate-600 dark:border-slate-800 dark:text-slate-400 lg:border-t lg:pt-5 lg:text-left lg:leading-6">
+                        <span className="block font-semibold text-slate-900 dark:text-slate-100 lg:inline">Can’t sign in?</span> Contact the CICT office with your school ID.
+                    </p>
+                </form>
+
+                <footer className="mt-auto pt-4 text-center text-xs text-slate-500 dark:text-slate-400 lg:mt-0 lg:pt-5">
+                    © {new Date().getFullYear()} Opol Community College
+                </footer>
+            </main>
         </div>
     );
 }
