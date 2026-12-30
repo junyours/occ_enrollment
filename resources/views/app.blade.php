@@ -7,6 +7,17 @@
 
     <title inertia>{{ config('app.name', 'OCC') }}</title>
 
+    {{-- What Google shows, and the picture and words of a link shared on Messenger or Facebook. --}}
+    @php($about = 'The official Student Information System of Opol Community College. Sign in to see your classes, schedule, grades and enrollment.')
+    <meta name="description" content="{{ $about }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ config('app.name', 'OCC') }}">
+    <meta property="og:description" content="{{ $about }}">
+    <meta property="og:image" content="{{ asset('link-preview.jpg') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+
     <!-- Fonts -->
     <link rel="icon" type="image/png" href="{{ asset('favicon.ico') }}">
     <link rel="preconnect" href="https://fonts.bunny.net">

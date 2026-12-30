@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->append(\App\Http\Middleware\LogAuthenticatedUserActivity::class);
+        $middleware->append(\App\Http\Middleware\HideFromSearchEngines::class);
 
         $middleware->alias([
             'faculty' => \App\Http\Middleware\Faculty::class,
