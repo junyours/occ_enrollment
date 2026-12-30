@@ -141,7 +141,14 @@ function FacultyVerifiedSubjectListCard({ subjects, schoolYear, facultyId, isLoa
                                         </TableCell>
 
                                         <TableCell>
-                                            <DateTimeCell datetime={subject.midterm_deployed_at} />
+                                            {subject.midterm_status === 'verified' && subject.midterm_deploy_at ? (
+                                                <div>
+                                                    <DateTimeCell datetime={subject.midterm_deploy_at} />
+                                                    <div className="text-xs font-medium text-amber-700 dark:text-amber-400">Automatic</div>
+                                                </div>
+                                            ) : (
+                                                <DateTimeCell datetime={subject.midterm_deployed_at} />
+                                            )}
                                         </TableCell>
 
                                         <TableCell>

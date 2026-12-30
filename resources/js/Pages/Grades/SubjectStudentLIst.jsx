@@ -6,6 +6,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { AlertCircle, ArrowLeft, BookOpen, CheckCircle, FileText, Loader2, Rocket, Send, XCircle } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import ProgramHeadGradeVerificationButton from './ProgramHeadGradeVerificationButton';
+import { DeployDate, VerifyMidtermButton } from './MidtermDeployDialogs';
 import { useGradeSubmission } from '../InstructorClasses/ClassComponents/GradePartials/useGradeSubmission';
 import { useQuery } from '@tanstack/react-query';
 import { computeFinalGrade } from './GradeUtility';
@@ -34,7 +35,7 @@ function StatusLabel({ label }) {
     )
 }
 
-function SubjectStudentLIst({ faculty, subject }) {
+function SubjectStudentLIst({ faculty, subject, midtermDeploy, needsEvaluation }) {
     const [rejectionMessage, setRejectionMessage] = useState('');
     const [submitting, setSubimitting] = useState(false);
 
@@ -67,9 +68,10 @@ function SubjectStudentLIst({ faculty, subject }) {
 
         router.post(
             route(routeName, { yearSectionSubjectsId: subject.id }),
-            {},
+            type === 'midterm' ? { deploy_days: midtermDeploy.days } : {},
             {
                 preserveScroll: true,
+                onSuccess: () => toast.success(type === 'midterm' && midtermDeploy.days === 0 ? 'Midterm grades verified and deployed' : `${type === 'midterm' ? 'Midterm' : 'Final'} grades verified`),
                 onError: refused('verify'),
                 onFinish: async () => {
                     await refetch();
@@ -248,7 +250,10 @@ function SubjectStudentLIst({ faculty, subject }) {
                     {/* Midterm (will appear on the right) */}
                     <Card className='rounded-none no-print w-96 mb-4'>
                         <CardContent className='py-2 px-4 space-y-2'>
-                            <p className='underline'>Midterm grade</p>
+                            <div className='flex items-center justify-between gap-2'>
+                                <p className='underline'>Midterm grade</p>
+                                <DeployDate status={data.midterm_status} at={data.midterm_deploy_at} />
+                            </div>
                             <div className='w-full flex gap-4 max-w-7xl mx-auto'>
                                 <div className='w-48 flex border px-2 h-[37px]'>
                                     <StatusLabel label={data.midterm_status} />
@@ -257,6 +262,16 @@ function SubjectStudentLIst({ faculty, subject }) {
                                     disabledButton={submitting}
                                     handleCancel={unVerify}
                                     type='midterm'
+                                    verifyButton={
+                                        <VerifyMidtermButton
+                                            title={`${subject.descriptive_title}, ${subject.course_name_abbreviation}-${subject.year_level_id}${subject.section}`}
+                                            students={studentList ?? []}
+                                            plan={midtermDeploy}
+                                            needsEvaluation={needsEvaluation}
+                                            onConfirm={() => verify('midterm')}
+                                            disabled={submitting || !studentList}
+                                        />
+                                    }
                                     status={{
                                         deployed_at: data.midterm_deployed_at,
                                         rejection_message: data.midterm_rejection_message,

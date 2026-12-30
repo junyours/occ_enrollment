@@ -6,7 +6,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover
 import { Label } from '@/Components/ui/label'
 import { Input } from '@/Components/ui/input'
 
-export default function ProgramHeadGradeVerificationButton({ disabledButton, handleCancel, type, status, rejectionMessage, setRejectionMessage, handleReject, verify, unReject }) {
+// Verifying midterm grades needs a warning first: `verifyButton` replaces the
+// plain Verify button. `takeBackButton` goes beside when they were deployed.
+export default function ProgramHeadGradeVerificationButton({ disabledButton, handleCancel, type, status, rejectionMessage, setRejectionMessage, handleReject, verify, unReject, verifyButton, takeBackButton }) {
 
     const [loading, setLoading] = useState(false)
 
@@ -36,7 +38,7 @@ export default function ProgramHeadGradeVerificationButton({ disabledButton, han
                             </Button>
                         </PopoverContent>
                     </Popover>
-                    <Button onClick={() => verify(type)} className='' disabled={disabledButton}>Verify</Button>
+                    {verifyButton ?? <Button onClick={() => verify(type)} className='' disabled={disabledButton}>Verify</Button>}
                 </div>
             </div>
         )
@@ -86,6 +88,17 @@ export default function ProgramHeadGradeVerificationButton({ disabledButton, han
         const [deployedDate, deployedTimeRaw] = status.deployed_at.split(' ')
         const [hour, minute] = deployedTimeRaw.split(':')
         const deployedTime = `${hour}:${minute}`
+
+        // Both don't fit beside the status, so the date is small here.
+        if (takeBackButton) {
+            return (
+                <div className="flex items-center gap-3">
+                    {takeBackButton}
+                    <p className="whitespace-nowrap text-xs text-muted-foreground">{deployedDate}<br />{convertToAMPM(deployedTime)}</p>
+                </div>
+            )
+        }
+
         return (
             <div>
                 <div className="w-full flex items-end justify-end">

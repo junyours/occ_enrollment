@@ -6,20 +6,23 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * What happens to a period's grades after the teacher submits them: the
- * program head (or the NSTP director) verifies or rejects them, the registrar
- * deploys them, and each can be undone. The teacher's own steps are in
- * GradeUploadGate.
+ * program head (or the NSTP director) verifies or rejects them, and the
+ * registrar deploys them. Midterm grades also deploy themselves, some days
+ * after they're verified (GradeDeployment). Each can be undone. The teacher's own steps are in GradeUploadGate.
  */
 class GradeReview
 {
     /** The status each step starts from and ends at. */
     private const STEPS = [
         'verify' => ['submitted', 'verified'],
+        'verify and deploy' => ['submitted', 'deployed'],
         'unverify' => ['verified', 'submitted'],
         'reject' => ['submitted', 'rejected'],
         'unreject' => ['rejected', 'submitted'],
         'deploy' => ['verified', 'deployed'],
         'undeploy' => ['deployed', 'verified'],
+        // NSTP grades have no registrar step to go back to.
+        'take back' => ['deployed', 'submitted'],
     ];
 
     /**
@@ -41,7 +44,7 @@ class GradeReview
     {
         return match ($status) {
             'draft' => 'The instructor took the '.lcfirst($label).' grades back, so they’re a draft again.',
-            'submitted' => "{$label} grades are waiting to be verified.",
+            'submitted' => $step === 'take back' ? "{$label} grades aren’t deployed." : "{$label} grades are waiting to be verified.",
             'verified' => $step === 'undeploy' ? "{$label} grades aren’t deployed." : "{$label} grades are already verified.",
             'rejected' => "{$label} grades are already rejected.",
             'deployed' => "{$label} grades are already deployed.",

@@ -49,7 +49,7 @@ class ClassGradesTest extends TestCase
             ->assertJsonPath('reviewer', 'program head')
             ->assertJsonPath('web', '/classes/classroom/'.hash('sha256', '1').'?tab=grades')
             ->assertJsonPath('periods.midterm', [
-                'status' => 'draft', 'submitted_at' => null, 'verified_at' => null, 'released_at' => null, 'reason' => null,
+                'status' => 'draft', 'submitted_at' => null, 'verified_at' => null, 'releases_at' => null, 'released_at' => null, 'reason' => null,
                 'upload' => ['status' => 'open', 'opens_at' => '2026-10-20T08:00:00+08:00', 'closes_at' => '2026-10-30T17:00:00+08:00'],
                 'can_edit' => true, 'locked_reason' => null, 'can_submit' => true, 'can_unsubmit' => false, 'late' => false,
                 'can_request_change' => false, 'change_request' => null,

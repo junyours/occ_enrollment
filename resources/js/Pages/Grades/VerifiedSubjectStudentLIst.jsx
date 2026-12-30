@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, BookOpen, CheckCircle, FileText, Loader2, Print
 import { router } from '@inertiajs/react';
 import { useGradeSubmission } from '../InstructorClasses/ClassComponents/GradePartials/useGradeSubmission';
 import RegistrarHeadGradeDeploymentButton from './RegistrarHeadGradeDeploymentButton';
+import { DeployDate } from './MidtermDeployDialogs';
 
 import { toast } from "sonner";
 import { useQuery } from '@tanstack/react-query';
@@ -89,6 +90,26 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                     toast.success("Deployed successfully");
                 },
                 onError: refused('deploy'),
+                onFinish: async () => {
+                    await refetch();
+                    setSubimitting(false);
+                }
+            }
+        )
+    }
+
+    const holdMidterm = () => {
+        setSubimitting(true);
+
+        router.post(
+            route('hold.midterm-grades', { yearSectionSubjectsId: subject.id }),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success('Midterm grades are on hold', { description: 'They won’t be deployed until you click Deploy.' });
+                },
+                onError: refused('hold'),
                 onFinish: async () => {
                     await refetch();
                     setSubimitting(false);
@@ -242,6 +263,7 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                         <CardHeader className='flex-row justify-between px-4 mt-2'>
                             {/* Rejection message for midterm */}
                             <p className='underline w-max'>Midterm grade</p>
+                            <DeployDate status={data.midterm_status} at={data.midterm_deploy_at} />
                             {(data.midterm_status == 'rejected' && data.midterm_rejection_message) && (
                                 <div className="relative">
                                     <button
@@ -269,8 +291,10 @@ function VerifiedSubjectStudentLIst({ faculty, subject, schoolYear, courseSectio
                                     deploy={deploy}
                                     disabledButton={!data.midterm_status == 'verified' || submitting}
                                     unDeploy={unDeploy}
+                                    hold={holdMidterm}
                                     type='midterm'
                                     status={{
+                                        deploy_at: data.midterm_deploy_at,
                                         deployed_at: data.midterm_deployed_at,
                                         rejection_message: data.midterm_rejection_message,
                                         status: data.midterm_status,

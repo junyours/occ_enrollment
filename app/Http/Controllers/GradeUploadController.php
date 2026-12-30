@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SchoolYear;
+use App\Services\GradeDeployment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,20 @@ class GradeUploadController extends Controller
         return response()->json($this->present($schoolYear));
     }
 
+    /** How many working days verified midterm grades wait before they deploy; null for the default. */
+    public function updateMidtermDeploy(Request $request, int $schoolYearId)
+    {
+        $data = $request->validate(
+            ['days' => ['present', 'nullable', 'integer', 'between:0,'.GradeDeployment::MAX_DAYS]],
+            ['days' => 'Enter a whole number from 0 to '.GradeDeployment::MAX_DAYS.'.'],
+        );
+
+        $schoolYear = SchoolYear::findOrFail($schoolYearId);
+        $schoolYear->update(['midterm_deploy_days' => $data['days']]);
+
+        return response()->json($this->present($schoolYear));
+    }
+
     // A time from the page's date-and-time field, read as school time.
     private function time(?string $value): ?Carbon
     {
@@ -85,6 +100,12 @@ class GradeUploadController extends Controller
             'school_year_id' => (int) $schoolYear->id,
             'time_zone' => config('app.timezone'),
             'periods' => $schoolYear->gradeUploadWindows(),
+            'midterm_deploy' => [
+                'days' => (int) ($schoolYear->midterm_deploy_days ?? GradeDeployment::DEFAULT_DAYS),
+                'is_default' => $schoolYear->midterm_deploy_days === null,
+                'default' => GradeDeployment::DEFAULT_DAYS,
+                'max' => GradeDeployment::MAX_DAYS,
+            ],
         ];
     }
 }

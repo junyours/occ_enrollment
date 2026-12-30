@@ -12,6 +12,7 @@ import GradeRemarkBadge from '@/Components/GradeRemarkBadge';
 import { cn } from '@/Lib/Utils';
 import { CheckCircle, FileText, Rocket, Send, XCircle } from 'lucide-react';
 import ProgramHeadGradeVerificationButton from '../ProgramHeadGradeVerificationButton';
+import { DeployDate, TakeBackMidtermButton, VerifyMidtermButton } from '../MidtermDeployDialogs';
 import { toast } from 'sonner';
 
 
@@ -96,7 +97,7 @@ function StatusLabel({ label }) {
     )
 }
 
-export default function SectionStudents({ nstpSection, faculty }) {
+export default function SectionStudents({ nstpSection, faculty, midtermDeploy, isCurrentSemester }) {
 
     /* ==========================================================================
        Initialize Data
@@ -160,15 +161,31 @@ export default function SectionStudents({ nstpSection, faculty }) {
                 sectionId: nstpSection.id
             });
 
-            await axios.post(url);
+            await axios.post(url, type === 'midterm' ? { deploy_days: midtermDeploy.days } : {});
 
-            toast.success('Grades verified successfully.');
+            toast.success(type === 'midterm' && midtermDeploy.days === 0 ? 'Midterm grades verified and deployed.' : 'Grades verified successfully.');
 
         } catch (error) {
             toast.error(error.response?.data?.message ?? 'Something went wrong.');
             refetch();
             setSubmitting(false)
             return;
+        } finally {
+            await refetchError();
+            setSubmitting(false)
+        }
+    }
+
+    const takeBackMidterm = async () => {
+        setSubmitting('midterm')
+
+        try {
+            await axios.post(route('nstp.take-back-midterm', { sectionId: nstpSection.id }));
+
+            toast.success('Midterm grades taken back.');
+        } catch (error) {
+            toast.error(error.response?.data?.message ?? 'Something went wrong.');
+            refetch();
         } finally {
             await refetchError();
             setSubmitting(false)
@@ -316,7 +333,10 @@ export default function SectionStudents({ nstpSection, faculty }) {
                     {/* Midterm (will appear on the right) */}
                     <Card className='no-print w-96 mb-4'>
                         <CardContent className='py-2 px-4 space-y-2'>
-                            <p className='underline'>Midterm grade</p>
+                            <div className='flex items-center justify-between gap-2'>
+                                <p className='underline'>Midterm grade</p>
+                                <DeployDate status={gradeSubmissionStatus.midterm_status} at={gradeSubmissionStatus.midterm_deploy_at} />
+                            </div>
                             <div className='w-full flex gap-4 max-w-7xl mx-auto'>
                                 <div className='w-48 flex border px-2 h-[37px]'>
                                     <StatusLabel label={gradeSubmissionStatus.midterm_status} />
@@ -325,6 +345,19 @@ export default function SectionStudents({ nstpSection, faculty }) {
                                     disabledButton={submitting == 'midterm'}
                                     handleCancel={unVerify}
                                     type='midterm'
+                                    verifyButton={
+                                        <VerifyMidtermButton
+                                            title={`NSTP ${section}`}
+                                            students={data}
+                                            plan={midtermDeploy}
+                                            nstp
+                                            onConfirm={() => verify('midterm')}
+                                            disabled={submitting == 'midterm'}
+                                        />
+                                    }
+                                    takeBackButton={isCurrentSemester && (
+                                        <TakeBackMidtermButton title={`NSTP ${section}`} onConfirm={takeBackMidterm} disabled={submitting == 'midterm'} />
+                                    )}
                                     status={{
                                         deployed_at: gradeSubmissionStatus.midterm_deployed_at,
                                         rejection_message: gradeSubmissionStatus.midterm_rejection_message,

@@ -17,7 +17,7 @@ use App\Models\UserInformation;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\FinalRating;
-use App\Services\GradeReleaseNotices;
+use App\Services\GradeDeployment;
 use App\Services\GradeReview;
 use App\Services\GradeUploadGate;
 use App\Services\OwnDepartment;
@@ -30,6 +30,9 @@ use Inertia\Inertia;
 
 class GradeController extends Controller
 {
+    /** The page warned about another date, or about none, when it was opened. */
+    private const RELOAD_TO_VERIFY = 'When verified midterm grades are deployed has changed. Refresh the page to see the date, then verify them again.';
+
     public function viewSubmittedGrades()
     {
         $user = Auth::user();
@@ -308,7 +311,7 @@ class GradeController extends Controller
         return response()->json($subjects, 200);
     }
 
-    public function viewSubjectStudents($schoolYear, $semester, $facultyId, $sectionSubjectId, Request $request, OwnDepartment $ownDepartment)
+    public function viewSubjectStudents($schoolYear, $semester, $facultyId, $sectionSubjectId, Request $request, OwnDepartment $ownDepartment, GradeDeployment $deployment)
     {
         $years = explode('-', $schoolYear);
 
@@ -377,6 +380,8 @@ class GradeController extends Controller
             return Inertia::render('Grades/Nstp/SectionStudents', [
                 'nstpSection' => $nstpSection,
                 'faculty' => $faculty,
+                'midtermDeploy' => $deployment->plan($deployment->days($nstpSection->school_year_id)),
+                'isCurrentSemester' => SchoolYear::whereKey($nstpSection->school_year_id)->where('is_current', true)->exists(),
             ]);
         }
 
@@ -395,10 +400,14 @@ class GradeController extends Controller
         return Inertia::render('Grades/SubjectStudentLIst', [
             'faculty' => $faculty,
             'subject' => $subject,
+            'midtermDeploy' => $subject ? $deployment->plan($deployment->daysOfClass($subject->id)) : null,
+            // In summer, students see their grades without evaluating first (StudentRecord).
+            'needsEvaluation' => $semesterInfo->id !== 3,
         ]);
     }
 
-    public function nstpVerifyGrades($period, $sectionId)
+    /** Midterm grades are deployed by themselves some working days after this, or right away (GradeDeployment). */
+    public function nstpVerifyGrades($period, $sectionId, Request $request, GradeDeployment $deployment)
     {
         // 1. Validate period early
         if (!in_array($period, ['midterm', 'final'])) {
@@ -425,15 +434,63 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        if ($refused = $this->reviewNstpGrades('verify', $sectionId, $period, ["{$period}_verified_at" => now()])) {
+        $days = $period === 'midterm' ? $deployment->days($nstpSection->school_year_id) : null;
+
+        if ($days !== null && ($request->input('deploy_days') === null || $request->integer('deploy_days') !== $days)) {
+            return response()->json(['message' => self::RELOAD_TO_VERIFY], 409);
+        }
+
+        $verification = $days === null
+            ? ['verify', $sectionId, $period, ["{$period}_verified_at" => now()]]
+            : $this->midtermVerification($days, $sectionId, $deployment);
+
+        if ($refused = $this->reviewNstpGrades(...$verification)) {
             return $refused;
+        }
+
+        if ($days === 0) {
+            $deployment->afterNstpDeploy((int) $sectionId, $period);
         }
 
         log_activity(
             "nstp_{$period}_grades_verified",
             $submission,
-            "{$name} verified {$period} grades for NSTP " . strtoupper($nstpSection->component_name) . "-{$nstpSection->section}",
+            "{$name} verified " . ($days === 0 ? 'and deployed ' : '') . "{$period} grades for NSTP " . strtoupper($nstpSection->component_name) . "-{$nstpSection->section}",
             ['period' => $period, 'section_id' => $sectionId]
+        );
+    }
+
+    /**
+     * Takes this semester's deployed midterm grades back from the students, to
+     * be checked again. The registrar has no page for NSTP grades, so the
+     * director does it.
+     */
+    public function nstpTakeBackMidterm($sectionId)
+    {
+        $nstpSection = NstpSection::where('nstp_sections.id', $sectionId)
+            ->join('nstp_components', 'nstp_components.id', '=', 'nstp_sections.nstp_component_id')
+            ->firstOrFail();
+
+        if (!SchoolYear::whereKey($nstpSection->school_year_id)->where('is_current', true)->exists()) {
+            return response()->json(['message' => 'Only this semester’s midterm grades can be taken back.'], 409);
+        }
+
+        if ($refused = $this->reviewNstpGrades('take back', $sectionId, 'midterm', ['midterm_verified_at' => null, 'midterm_deployed_at' => null])) {
+            return $refused;
+        }
+
+        $userInfo = UserInformation::where('user_id', Auth::id())->first();
+        $name = format_name([
+            'first_name'  => $userInfo->first_name,
+            'middle_name' => $userInfo->middle_name,
+            'last_name'   => $userInfo->last_name,
+        ], ['format' => 'LFM']);
+
+        log_activity(
+            'nstp_midterm_grades_taken_back',
+            NstpGradeSubmission::where('nstp_section_id', $sectionId)->first(),
+            "{$name} took back midterm grades for NSTP " . strtoupper($nstpSection->component_name) . "-{$nstpSection->section}",
+            ['period' => 'midterm', 'section_id' => $sectionId]
         );
     }
 
@@ -463,7 +520,9 @@ class GradeController extends Controller
             ['format' => 'LFM']
         );
 
-        if ($refused = $this->reviewNstpGrades('unverify', $sectionId, $period, ["{$period}_verified_at" => null])) {
+        $details = ["{$period}_verified_at" => null] + ($period === 'midterm' ? ['midterm_deploy_at' => null] : []);
+
+        if ($refused = $this->reviewNstpGrades('unverify', $sectionId, $period, $details)) {
             return $refused;
         }
 
@@ -607,9 +666,30 @@ class GradeController extends Controller
     //         ]);
     // }
 
-    public function verifyMidtermGrades($yearSectionSubjectsId)
+    /** Midterm grades are deployed by themselves some working days after this, or right away (GradeDeployment). */
+    public function verifyMidtermGrades($yearSectionSubjectsId, Request $request, GradeDeployment $deployment)
     {
-        return $this->reviewGrades('verify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now()]);
+        $days = $deployment->daysOfClass((int) $yearSectionSubjectsId);
+
+        if ($request->input('deploy_days') === null || $request->integer('deploy_days') !== $days) {
+            return back()->withErrors(['grades' => self::RELOAD_TO_VERIFY]);
+        }
+
+        if ($refused = $this->reviewGrades(...$this->midtermVerification($days, $yearSectionSubjectsId, $deployment))) {
+            return $refused;
+        }
+
+        if ($days === 0) {
+            $deployment->afterDeploy((int) $yearSectionSubjectsId, 'midterm');
+        }
+    }
+
+    /** The step, class, period and details that verify a midterm: deployed now, or on its date. */
+    private function midtermVerification(int $days, $classId, GradeDeployment $deployment): array
+    {
+        return $days === 0
+            ? ['verify and deploy', $classId, 'midterm', ['midterm_verified_at' => now(), 'midterm_deployed_at' => now(), 'midterm_deploy_at' => null]]
+            : ['verify', $classId, 'midterm', ['midterm_verified_at' => now(), 'midterm_deploy_at' => $deployment->date($days)]];
     }
 
     public function verifyFinalGrades($yearSectionSubjectsId)
@@ -657,7 +737,7 @@ class GradeController extends Controller
 
     public function unVerifyMidtermGrade($yearSectionSubjectsId)
     {
-        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now()]);
+        return $this->reviewGrades('unverify', $yearSectionSubjectsId, 'midterm', ['midterm_verified_at' => now(), 'midterm_deploy_at' => null]);
     }
     public function unVerifyFinalGrade($yearSectionSubjectsId)
     {
@@ -826,6 +906,7 @@ class GradeController extends Controller
             'midterm_status',
             'midterm_submitted_at',
             'midterm_verified_at',
+            'midterm_deploy_at',
             'midterm_deployed_at',
             'final_status',
             'final_submitted_at',
@@ -1008,15 +1089,25 @@ class GradeController extends Controller
     /** Releases a period's grades to the class's students, and tells them. */
     private function deployGradesFor(int $classId, string $period)
     {
-        if ($refused = $this->reviewGrades('deploy', $classId, $period, ["{$period}_deployed_at" => now()])) {
+        // Once taken back, midterm grades don't deploy themselves again.
+        $details = ["{$period}_deployed_at" => now()] + ($period === 'midterm' ? ['midterm_deploy_at' => null] : []);
+
+        if ($refused = $this->reviewGrades('deploy', $classId, $period, $details)) {
             return $refused;
         }
 
-        // Released final grades keep the rating they were released with.
-        FinalRating::syncClass($classId);
+        app(GradeDeployment::class)->afterDeploy($classId, $period);
+    }
 
-        // The grades are out either way; a failed notice is only logged.
-        rescue(fn() => app(GradeReleaseNotices::class)->send($classId, $period));
+    /** Stops verified midterm grades from deploying themselves; the registrar deploys them when they're ready. */
+    public function holdMidtermGrades(int $yearSectionSubjectsId)
+    {
+        $held = GradeSubmission::where('year_section_subjects_id', $yearSectionSubjectsId)
+            ->where('midterm_status', 'verified')
+            ->whereNotNull('midterm_deploy_at')
+            ->update(['midterm_deploy_at' => null]);
+
+        return $held > 0 ? null : back()->withErrors(['grades' => 'Midterm grades aren’t waiting to be deployed any more.']);
     }
 
     /** Takes a period's grades back from the students, to be deployed again later. */

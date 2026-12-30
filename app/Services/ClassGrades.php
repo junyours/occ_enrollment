@@ -184,6 +184,8 @@ class ClassGrades
             'status' => $status,
             'submitted_at' => self::time($submission?->getAttribute("{$period}_submitted_at")),
             'verified_at' => self::time($submission?->getAttribute("{$period}_verified_at")),
+            // When verified midterm grades will release themselves.
+            'releases_at' => $status === 'verified' && $period === 'midterm' ? self::time($submission?->getAttribute('midterm_deploy_at')) : null,
             'released_at' => self::time($submission?->getAttribute("{$period}_deployed_at")),
             // Why they were sent back.
             'reason' => $status === 'rejected' ? $submission?->getAttribute("{$period}_rejection_message") : null,

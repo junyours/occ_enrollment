@@ -2,6 +2,7 @@
 
 use Illuminate\Foundation\Inspiring;
 use App\Services\ClassAnnouncements;
+use App\Services\GradeDeployment;
 use App\Services\GradeUploadReminders;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -23,6 +24,13 @@ Schedule::call(fn() => app(ClassAnnouncements::class)->releaseDue())
 Schedule::call(fn() => app(GradeUploadReminders::class)->send())
     ->dailyAt('08:00')
     ->name('grades:upload-reminders')
+    ->withoutOverlapping();
+
+// Deploys verified midterm grades whose date has come. Without the scheduler
+// they stay verified until the registrar deploys them.
+Schedule::call(fn() => app(GradeDeployment::class)->deployDue())
+    ->everyFiveMinutes()
+    ->name('grades:deploy-midterms')
     ->withoutOverlapping();
 
 // "Continue with SIS-OCC": delete expired and revoked codes and tokens once

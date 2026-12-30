@@ -28,6 +28,7 @@ class SchoolYear extends Model
         'midterm_upload_closes_at',
         'final_upload_opens_at',
         'final_upload_closes_at',
+        'midterm_deploy_days',
     ];
 
     protected $hidden = [

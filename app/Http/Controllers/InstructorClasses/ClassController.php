@@ -735,6 +735,7 @@ class ClassController extends Controller
             'midterm_status',
             'midterm_submitted_at',
             'midterm_verified_at',
+            'midterm_deploy_at',
             'midterm_rejection_message',
             'midterm_deployed_at',
             'final_status',

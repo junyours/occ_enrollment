@@ -147,6 +147,33 @@ class NotificationsTest extends TestCase
         $this->as($this->pedro)->getJson('/api/v1/notifications/counts')->assertJsonPath('unread', 1);
     }
 
+    public function test_an_nstp_sections_students_hear_once_about_their_own_class(): void
+    {
+        // Juan takes NSTP with this semester's class, Pedro with another, and only they are in the section.
+        DB::table('nstp_components')->insert(['id' => 1, 'component_name' => 'cwts']);
+        DB::table('nstp_sections')->insert(['id' => 5, 'nstp_component_id' => 1, 'school_year_id' => 2, 'section' => 'B']);
+        DB::table('nstp_section_schedules')->insert(['id' => 7, 'nstp_section_id' => 5]);
+        $taken = fn (User $student, int $class) => DB::table('student_subjects as ss')
+            ->join('enrolled_students as e', 'e.id', '=', 'ss.enrolled_students_id')
+            ->where(['e.student_id' => $student->id, 'ss.year_section_subjects_id' => $class])->value('ss.id');
+        foreach ([$taken($this->juan, $this->class), $taken($this->pedro, $this->oldClass)] as $id) {
+            DB::table('student_subject_nstp_schedule')->insert(['student_subject_id' => $id, 'nstp_section_schedule_id' => 7]);
+        }
+
+        $notices = app(\App\Services\GradeReleaseNotices::class);
+        $this->assertSame(2, $notices->sendNstp(5, 'midterm'));
+        // Taken back and deployed again.
+        $this->assertSame(0, $notices->sendNstp(5, 'midterm'));
+
+        $this->as($this->juan)->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.body', 'Your midterm grade in Data Structures is now available.');
+        $this->as($this->pedro)->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.body', 'Your midterm grade in Ethics is now available.');
+
+        // A regular class still tells everyone who takes it.
+        $this->assertSame(1, $notices->send($this->class, 'midterm'));
+    }
+
     public function test_opening_a_post_clears_every_alert_about_it(): void
     {
         // Pedro commented twice; Ana also has a reminder about something else.

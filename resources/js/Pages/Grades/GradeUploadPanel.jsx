@@ -11,6 +11,8 @@ import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/Components/ui/dialog'
 import { cn } from '@/Lib/Utils'
+import { Input } from '@/Components/ui/input'
+import { Label } from '@/Components/ui/label'
 import DateTimeField from './DateTimeField'
 
 const LABEL = { midterm: 'Midterm', final: 'Final' }
@@ -151,6 +153,88 @@ function UploadDialog({ open, onOpenChange, schoolYearId, period, upload, timeZo
     )
 }
 
+const workingDays = (days) => `${days} working day${days === 1 ? '' : 's'}`
+
+function MidtermDeployDialog({ open, onOpenChange, schoolYearId, setting }) {
+    const client = useQueryClient()
+    const id = useId()
+    const [days, setDays] = useState(String(setting.days))
+
+    const save = useMutation({
+        mutationFn: async (value) => (await axios.patch(`/grade-upload/${schoolYearId}/midterm-deploy`, { days: value })).data,
+        onSuccess: (data) => {
+            client.setQueryData(['grade-upload', schoolYearId], data)
+            toast.success('Midterm deployment saved')
+            onOpenChange(false)
+        },
+    })
+
+    // Start from the saved number each time it opens.
+    useEffect(() => {
+        if (!open) return
+        setDays(String(setting.days))
+        save.reset()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open])
+
+    const busy = save.isPending
+    const number = /^\d{1,3}$/.test(days.trim()) ? Number(days) : null
+    const valid = number !== null && number <= setting.max
+
+    return (
+        <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+            <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-xl">
+                <DialogHeader className="text-left">
+                    <DialogTitle>Midterm deployment</DialogTitle>
+                    <DialogDescription>How long verified midterm grades wait before they’re deployed to the students by themselves. For this school year and semester only.</DialogDescription>
+                </DialogHeader>
+
+                <form id={`${id}-form`} className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (valid) save.mutate(number) }}>
+                    <div className="space-y-2">
+                        <Label htmlFor={`${id}-days`}>Working days after verifying</Label>
+                        <Input id={`${id}-days`} inputMode="numeric" autoComplete="off" maxLength={3} value={days} disabled={busy} className="w-28 tabular-nums"
+                            aria-invalid={!valid} aria-describedby={`${id}-hint`} onChange={(event) => setDays(event.target.value)} />
+                    </div>
+                    <p id={`${id}-hint`} className={cn('text-sm', valid ? 'text-muted-foreground' : 'text-destructive')}>
+                        {!valid ? `Enter a whole number from 0 to ${setting.max}.`
+                            : number === 0 ? 'They’re deployed the moment they’re verified.'
+                                : 'Monday to Friday. Holidays count as working days. They go out at 8:00 AM.'}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Grades already verified keep their date. You can still deploy or hold each class yourself.</p>
+                    {save.isError && <p role="alert" className="text-sm text-destructive">{errorText(save.error)}</p>}
+                </form>
+
+                <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:space-x-0">
+                    <Button type="button" variant="outline" disabled={busy || setting.is_default} onClick={() => save.mutate(null)}>
+                        Use default ({setting.default})
+                    </Button>
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                        <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+                        <Button type="submit" form={`${id}-form`} disabled={busy || !valid || number === setting.days}>Save</Button>
+                    </div>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+/** When verified midterm grades deploy themselves, and "Set days" to change it. */
+function MidtermDeployLine({ schoolYearId, setting }) {
+    const [editing, setEditing] = useState(false)
+
+    return (
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
+            <span className="text-sm font-semibold">Midterm deployment</span>
+            <span className="min-w-0 text-sm text-muted-foreground">
+                {setting.days === 0 ? 'Right away when verified' : `Automatic, ${workingDays(setting.days)} after verifying`}
+                {setting.is_default && ' (default)'}
+            </span>
+            <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>Set days</Button>
+            <MidtermDeployDialog open={editing} onOpenChange={setEditing} schoolYearId={schoolYearId} setting={setting} />
+        </div>
+    )
+}
+
 /**
  * One line for the selected period's grade upload: its status and times,
  * and "Set dates" to change them. Teachers can enter and submit grades
@@ -190,6 +274,7 @@ export default function GradeUploadPanel({ schoolYearId, period, query }) {
                         upload={upload}
                         timeZone={timeZone}
                     />
+                    {period === 'midterm' && query.data.midterm_deploy && <MidtermDeployLine schoolYearId={schoolYearId} setting={query.data.midterm_deploy} />}
                 </>
             )}
         </div>

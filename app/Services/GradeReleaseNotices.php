@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Notifications\GradesReleased;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -27,6 +28,32 @@ class GradeReleaseNotices
             return 0;
         }
 
+        return $this->tell($classId, $period, $title, DB::table('student_subjects as ss')->where('ss.year_section_subjects_id', $classId));
+    }
+
+    /**
+     * The same for an NSTP section. Its students come from many classes (each
+     * takes NSTP with their own section), so the notice is about their own.
+     */
+    public function sendNstp(int $sectionId, string $period): int
+    {
+        $inSection = fn() => DB::table('student_subjects as ss')
+            ->whereIn('ss.id', DB::table('student_subject_nstp_schedule as link')
+                ->join('nstp_section_schedules as nss', 'nss.id', '=', 'link.nstp_section_schedule_id')
+                ->where('nss.nstp_section_id', $sectionId)
+                ->select('link.student_subject_id'));
+
+        $titles = DB::table('year_section_subjects as ys')
+            ->join('subjects as sub', 'sub.id', '=', 'ys.subject_id')
+            ->whereIn('ys.id', $inSection()->select('ss.year_section_subjects_id'))
+            ->pluck('sub.descriptive_title', 'ys.id');
+
+        return $titles->map(fn($title, $classId) => $this->tell($classId, $period, $title, $inSection()->where('ss.year_section_subjects_id', $classId)))->sum();
+    }
+
+    /** Tells the students who take these `student_subjects` ("ss"), unless they were told before. */
+    private function tell(int $classId, string $period, string $title, Builder $taken): int
+    {
         $alreadyTold = DB::table('notifications')
             ->where('type', GradesReleased::TYPE)
             ->where('subject_type', 'year_section_subject')
@@ -35,9 +62,8 @@ class GradeReleaseNotices
             ->pluck('notifiable_id');
 
         $students = User::query()
-            ->whereIn('id', DB::table('student_subjects as ss')
+            ->whereIn('id', $taken
                 ->join('enrolled_students as e', 'e.id', '=', 'ss.enrolled_students_id')
-                ->where('ss.year_section_subjects_id', $classId)
                 ->where(fn($query) => $query->whereNull('ss.dropped')->orWhere('ss.dropped', 0))
                 ->select('e.student_id'))
             ->whereNotIn('id', $alreadyTold)

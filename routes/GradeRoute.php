@@ -19,6 +19,7 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
 
     Route::middleware(['role:nstp_director'])->group(function () {
         Route::post('/nstp/verify-grades/{period}/{sectionId}', [GradeController::class, 'nstpVerifyGrades'])->name('nstp.verify-grades');
+        Route::post('/nstp/take-back-midterm/{sectionId}', [GradeController::class, 'nstpTakeBackMidterm'])->whereNumber('sectionId')->name('nstp.take-back-midterm');
         Route::post('/nstp/unverify-grades/{period}/{sectionId}', [GradeController::class, 'nstpUnverifyGrades'])->name('nstp.unverify-grades');
 
         Route::post('/nstp/reject-grades/{period}/{sectionId}', [GradeController::class, 'nstpRejectGrades'])->name('nstp.reject-grades');
@@ -59,6 +60,7 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
         // When teachers can upload midterm and final grades, per school year.
         Route::get('/grade-upload/{schoolYearId}', [GradeUploadController::class, 'show'])->whereNumber('schoolYearId')->name('grade-upload.show');
         Route::patch('/grade-upload/{schoolYearId}', [GradeUploadController::class, 'update'])->whereNumber('schoolYearId')->name('grade-upload.update');
+        Route::patch('/grade-upload/{schoolYearId}/midterm-deploy', [GradeUploadController::class, 'updateMidtermDeploy'])->whereNumber('schoolYearId')->name('grade-upload.midterm-deploy');
         Route::get('/grade-submission-overview/{schoolYearId}', [GradeController::class, 'gradeSubmissionOverview'])->whereNumber('schoolYearId')->name('grade-submission.overview');
 
         Route::get('/verified-grades/{schoolYear}/{semester}/{facultyId}', [GradeController::class, 'viewFacultyVerifiedSubjects'])->name('verified.faculty.subjects');
@@ -73,6 +75,7 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
         // Deploying grades
         Route::post('/verified-grades/deploy/{yearSectionSubjectsId}', [GradeController::class, 'deployGrades'])->name('deploy.grades');
         Route::post('/deploy/midterm-grades/{yearSectionSubjectsId}', [GradeController::class, 'deployMidtermGrades'])->name('deploy.midterm-grades');
+        Route::post('/hold/midterm-grades/{yearSectionSubjectsId}', [GradeController::class, 'holdMidtermGrades'])->whereNumber('yearSectionSubjectsId')->name('hold.midterm-grades');
         Route::post('/deploy/final-grades/{yearSectionSubjectsId}', [GradeController::class, 'deployFinalGrades'])->name('deploy.final-grades');
 
         Route::post('/undeploy/midterm-grades/{yearSectionSubjectsId}', [GradeController::class, 'undeployMidtermGrades'])->name('undeploy.midterm-grades');

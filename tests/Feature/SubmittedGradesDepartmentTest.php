@@ -60,7 +60,7 @@ class SubmittedGradesDepartmentTest extends TestCase
                 DB::table('grade_submissions')->update(["{$period}_status" => $from]);
                 $before = $this->grades();
 
-                $this->actingAs($head)->postJson($url, ['message' => 'No.'])->assertForbidden()->assertJson(['message' => self::REFUSAL]);
+                $this->actingAs($head)->postJson($url, ['message' => 'No.', 'deploy_days' => 14])->assertForbidden()->assertJson(['message' => self::REFUSAL]);
 
                 $this->assertEquals($before, $this->grades(), $case);
             }
@@ -74,7 +74,7 @@ class SubmittedGradesDepartmentTest extends TestCase
         foreach ($this->presses(self::OWN) as $case => [$url, $class, $period, $from, $to]) {
             DB::table('grade_submissions')->update(["{$period}_status" => $from]);
 
-            $this->post($url, ['message' => 'No.'])->assertOk();
+            $this->post($url, ['message' => 'No.', 'deploy_days' => 14])->assertOk();
 
             $this->assertSame($to, DB::table('grade_submissions')->where('year_section_subjects_id', $class)->value("{$period}_status"), $case);
         }
@@ -211,8 +211,10 @@ class SubmittedGradesDepartmentTest extends TestCase
             $table->double('final_grade')->nullable();
             $table->decimal('final_rating', 3, 1)->nullable();
         });
+        Schema::table('school_years', fn (Blueprint $table) => $table->unsignedTinyInteger('midterm_deploy_days')->nullable());
         Schema::create('grade_submissions', function (Blueprint $table) {
             $table->id();
+            $table->dateTime('midterm_deploy_at')->nullable();
             $table->foreignId('year_section_subjects_id');
             foreach (['submitted', 'verified', 'rejected', 'deployed'] as $step) {
                 $table->boolean("is_{$step}")->default(false);
