@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog'
 import { Card, CardContent } from '@/Components/ui/card'
 import { Input } from '@/Components/ui/input'
@@ -62,6 +62,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
     const [currentSection, setCurrentSection] = useState(1)
 
     const [submitting, setSubmitting] = useState(false);
+    const content = useRef(null)
 
     // Load regions on mount
     useEffect(() => {
@@ -219,7 +220,13 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
         }
 
         setErrors(newErrors)
-        return Object.keys(newErrors).length === 0
+        if (Object.keys(newErrors).length === 0) return true
+
+        // The first field to fix may be scrolled out of view.
+        requestAnimationFrame(() => {
+            content.current?.querySelector('.border-destructive')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        })
+        return false
     }
 
     const handleNext = () => {
@@ -249,9 +256,9 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
 
     const getSectionIcon = (section) => {
         switch (section) {
-            case 1: return MapPin
-            case 2: return Users
-            case 3: return User
+            case 1: return User
+            case 2: return MapPin
+            case 3: return Users
             default: return null
         }
     }
@@ -261,7 +268,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
             return formData.region && formData.province && formData.city && formData.barangay
         }
         if (section === 3) {
-            return true
+            return formData.fatherFirstName && formData.fatherLastName && formData.motherFirstName && formData.motherLastName
         }
         if (section === 1) {
             return formData.nationality
@@ -296,9 +303,9 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent className="w-full max-w-full p-0 gap-0 rounded-none sm:rounded-xl sm:h-auto sm:max-w-2xl">
-                {/* Progress Steps */}
-                <div className="px-6 py-4 border-b bg-muted/30 max-h-min">
+            <DialogContent className="flex max-h-dvh w-full max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-h-[95dvh] sm:max-w-2xl sm:rounded-xl">
+                {/* Progress Steps, with room at the side for the close button */}
+                <div className="shrink-0 border-b bg-muted/30 px-12 py-4">
                     <div className="flex items-center justify-between">
                         {[1, 2, 3].map((step) => {
                             const Icon = getSectionIcon(step)
@@ -329,9 +336,11 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
                     </div>
                 </div>
 
-                <Card className="border-none shadow-none flex-1 flex flex-col">
-                    <CardContent className="px-6 py-4 flex-1">
-                        {/* Section 1: Address */}
+                <Card className="flex min-h-0 flex-1 flex-col border-none shadow-none">
+                    {/* Only this part scrolls, so the steps and the buttons stay in view on a short
+                        screen. The key starts every step at its top. */}
+                    <CardContent key={currentSection} ref={content} className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                        {/* Section 2: Address */}
                         {currentSection === 2 && (
                             <div className="space-y-6 animate-in fade-in duration-300">
                                 <div className="flex items-center gap-3 pb-4 border-b">
@@ -440,7 +449,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
                             </div>
                         )}
 
-                        {/* Section 2: Parents */}
+                        {/* Section 3: Parents */}
                         {currentSection === 3 && (
                             <div className="space-y-4 animate-in fade-in duration-300 ">
                                 <div className="flex items-center gap-3 pb-4 border-b">
@@ -452,11 +461,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
                                         <p className="text-sm text-muted-foreground truncate">Contact details</p>
                                     </div>
                                 </div>
-                                <div className='max-h-[calc(100vh-22rem)] min-h-[calc(100vh-22rem)]
-                                    sm:h-auto sm:min-h-0 sm:max-h-none
-                                    overflow-x-auto sm:p-0 h-min sm:w-auto
-                                    overflow-auto
-                                    space-y-4 px-2'>
+                                <div className="space-y-4">
                                     {/* Father Info */}
                                     <div className="space-y-4 p-5 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900">
                                         <div className="flex items-center gap-3">
@@ -618,7 +623,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
                             </div>
                         )}
 
-                        {/* Section 3: Personal Information */}
+                        {/* Section 1: Personal Information */}
                         {currentSection === 1 && (
                             <div className="space-y-6 animate-in fade-in duration-300">
                                 <div className="flex items-center gap-3 pb-4 border-b">
@@ -733,7 +738,7 @@ function FillUpForm({ open = true, setOpen = () => { } }) {
                     </CardContent>
 
                     {/* Footer Actions */}
-                    <div className="flex items-center justify-between p-6 border-t bg-gradient-to-r from-muted/30 to-muted/50">
+                    <div className="flex shrink-0 items-center justify-between border-t bg-gradient-to-r from-muted/30 to-muted/50 p-6">
                         <Button
                             variant="outline"
                             onClick={currentSection === 1 ? () => setOpen(false) : handleBack}
