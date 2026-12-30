@@ -15,8 +15,8 @@ const BOX = "h-12 rounded-lg border-slate-300 bg-white pl-11 text-base shadow-no
 const BOX_ICON = "pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 dark:text-slate-500";
 const WRONG_BOX = "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500 dark:border-red-500";
 
-// On a computer, a light blue glow in two corners of the form side.
-const GLOW = "lg:bg-[#fcfdff] lg:bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.13),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.07),transparent_70%)] lg:dark:bg-slate-950 lg:dark:bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.2),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.1),transparent_70%)]";
+// A light blue glow in two corners of the form side.
+const GLOW = "bg-[#fcfdff] bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.13),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.07),transparent_70%)] dark:bg-slate-950 dark:bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,235,0.2),transparent_70%),radial-gradient(70%_45%_at_0%_0%,rgba(37,99,235,0.1),transparent_70%)]";
 
 // The first letters of the name are a little bigger, so O C C stands out without a colour of its own.
 const INITIAL = "inline-block first-letter:text-[1.25em] first-letter:leading-[0]";
@@ -81,8 +81,8 @@ export default function Login({ status }) {
             {/* On a phone it lights up only while pressed: a hover colour would stay on after the tap. */}
             <TwoModeToggle className="absolute right-4 top-3.5 z-10 h-11 w-11 border-white/25 bg-transparent text-white shadow-none hover:bg-transparent hover:text-white active:bg-white/10 lg:right-5 lg:top-5 lg:border-slate-200 lg:text-slate-900 lg:hover:bg-slate-100 lg:hover:text-slate-900 lg:dark:border-slate-800 lg:dark:text-slate-100 lg:dark:hover:bg-slate-900 lg:dark:hover:text-slate-100" />
 
-            {/* The school's side: blue in both modes, a little darker in dark mode on a computer. It stays in place when a small window has to scroll the form. */}
-            <section className="relative flex min-h-[38svh] flex-col items-center justify-center overflow-hidden bg-[#023173] px-6 pb-[60px] pt-6 text-center text-white lg:sticky lg:top-0 lg:h-svh lg:min-h-0 lg:items-start lg:justify-end lg:bg-[radial-gradient(110%_100%_at_85%_0%,#0d55b8,#033a87_42%,#02296a_70%,#011c47)] lg:dark:bg-[radial-gradient(110%_100%_at_85%_0%,#0a4597,#032f74_42%,#022255_70%,#01163a)] lg:p-[clamp(40px,4.5vw,80px)] lg:text-left">
+            {/* The school's side: blue in both modes, a little darker in dark mode, with light from the top right. On a computer it stays in place when a small window has to scroll the form. */}
+            <section className="relative flex min-h-[38svh] flex-col items-center justify-center overflow-hidden bg-[radial-gradient(110%_100%_at_85%_0%,#0d55b8,#033a87_42%,#02296a_70%,#011c47)] px-6 pb-[60px] pt-6 text-center text-white dark:bg-[radial-gradient(110%_100%_at_85%_0%,#0a4597,#032f74_42%,#022255_70%,#01163a)] lg:sticky lg:top-0 lg:h-svh lg:min-h-0 lg:items-start lg:justify-end lg:p-[clamp(40px,4.5vw,80px)] lg:text-left">
                 {/* On a phone the whole building, moved down until the form covers its fence and ground. */}
                 <CampusBuilding className="absolute bottom-0 left-1/2 w-[112%] max-w-[680px] -translate-x-1/2 translate-y-[calc(25%-28px)] opacity-[0.16] lg:hidden" />
                 <CampusBuilding closeUp className="absolute inset-0 hidden h-full w-full opacity-[0.24] lg:block" />
@@ -98,7 +98,7 @@ export default function Login({ status }) {
             </section>
 
             {/* A sheet over the school's side: from below on a phone, from the right on a computer. */}
-            <main className={`relative -mt-7 flex flex-1 flex-col items-center rounded-t-[28px] bg-slate-50 px-6 pb-6 pt-8 dark:bg-slate-950 lg:-ml-10 lg:mt-0 lg:rounded-l-[40px] lg:rounded-tr-none lg:px-10 lg:pt-10 lg:shadow-[-30px_0_70px_rgba(1,20,55,0.35)] ${GLOW}`}>
+            <main className={`relative -mt-7 flex flex-1 flex-col items-center rounded-t-[28px] px-6 pb-6 pt-8 shadow-[0_-14px_40px_rgba(1,20,55,0.35)] lg:-ml-10 lg:mt-0 lg:rounded-l-[40px] lg:rounded-tr-none lg:px-10 lg:pt-10 lg:shadow-[-30px_0_70px_rgba(1,20,55,0.35)] ${GLOW}`}>
                 <form onSubmit={submit} noValidate aria-busy={processing} className="grid w-full max-w-[380px] gap-5 lg:my-auto lg:max-w-[440px] lg:gap-[22px]">
                     <div className="lg:mb-1.5">
                         <h1 className="text-2xl font-bold tracking-tight lg:text-4xl lg:leading-[1.15] lg:tracking-[-0.035em]">Sign in</h1>
