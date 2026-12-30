@@ -37,7 +37,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Vite::prefetch(concurrency: 3);
+        // Starts at the "signed-in" event, not on the sign-in page (resources/js/Lib/fetchAhead.js).
+        Vite::prefetch(concurrency: 3, event: 'signed-in');
 
         // Mobile and CSG attendance logins: 10 attempts per minute per account and IP,
         // matching the web login, so students sharing campus Wi-Fi don't lock each other out.

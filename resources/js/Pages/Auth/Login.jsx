@@ -45,6 +45,8 @@ export default function Login({ status }) {
     const change = (field) => (event) => {
         setData(field, event.target.value);
         clearErrors(field);
+        // Most people who sign in are students: their dashboard is fetched while they type.
+        import("@/Pages/StudentDashboard/Dashboard").catch(() => {});
     };
 
     // Back to the box that needs fixing, with its text selected so typing replaces it.

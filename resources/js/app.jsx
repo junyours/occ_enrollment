@@ -9,10 +9,13 @@ import { Toaster } from "@/Components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router } from "@inertiajs/react";
 import { FeedbackModalProvider } from '@/Components/FeedbackModalProvider';
+import { fetchAhead } from "@/Lib/fetchAhead";
 
 router.on("invalid", () => {
     window.location.reload();
 });
+
+router.on("navigate", (event) => fetchAhead(event.detail.page));
 
 const appName = import.meta.env.VITE_APP_NAME || "Opol Community College";
 
