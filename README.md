@@ -252,6 +252,7 @@ occ_enrollment/
 | `php artisan config:clear` | Clear cached environment configuration |
 | `php artisan queue:listen --tries=1` | Process queued jobs when using a provisioned asynchronous queue |
 | `php artisan test` | Run tests on an in-memory SQLite database; see [Testing](#testing) |
+| `php artisan schedule:work` | Run the automatic jobs while testing; see [Automatic jobs](#automatic-jobs-scheduler) |
 | `php artisan passport:keys` | Create the signing keys for Continue with SIS-OCC, once per installation |
 
 ## Testing
@@ -292,6 +293,27 @@ Build frontend assets with `npm run build`. Configure the web server's document 
 
 For a production installation, set `APP_ENV=production`, `APP_DEBUG=false`, and the correct `APP_URL`. Keep the installation's existing application key, configure real mail/integration credentials, and review database changes before applying them. If using an asynchronous queue, provision its backing schema and run a managed worker.
 
+### Automatic jobs (scheduler)
+
+Some work runs by itself at set times. Set this up **once per server**; the server then runs it every minute.
+
+On Linux, add this line with `crontab -e`, using the SIS folder on that server:
+
+```text
+* * * * * cd /path/to/sis && php artisan schedule:run >> /dev/null 2>&1
+```
+
+On Windows, use Task Scheduler to run `php artisan schedule:run` in the SIS folder every minute.
+
+| When | What runs | Without the scheduler |
+| --- | --- | --- |
+| Every minute | Posts scheduled class announcements | They're posted the next time someone opens the app |
+| Every 5 minutes | Deploys verified midterm grades whose date has come | They stay verified until the registrar deploys them |
+| Daily, 8:00 AM | Reminds teachers with unsubmitted grades, 3 days and 1 day before grade upload closes | No reminders are sent |
+| Daily, 2:30 AM | Deletes old Continue with SIS-OCC codes and tokens | They pile up in the database |
+
+The jobs are defined in `routes/console.php`. Times follow `APP_TIMEZONE`. `php artisan schedule:list` shows each job and when it runs next. To run them on your own computer while testing, keep `php artisan schedule:work` open; it acts on the database in `.env`.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -299,6 +321,7 @@ For a production installation, set `APP_ENV=production`, `APP_DEBUG=false`, and 
 | Database connection fails | Confirm MySQL is running and the `DB_*` values identify the intended local database; clear cached configuration after changes. |
 | Missing session/cache tables | Check the database baseline and the migration that creates `sessions`, `cache`, and `cache_locks`. |
 | Queue reports a missing `jobs` table | Use `QUEUE_CONNECTION=sync` locally or provision the database queue schema before starting its listener. |
+| Verified midterm grades aren't deployed on their date, or grade reminders don't arrive | Set up the [scheduler](#automatic-jobs-scheduler) on the server. |
 | Vite manifest or frontend assets are missing | Run `npm run dev` during development or `npm run build` to generate built assets. |
 | Credential or reset emails never arrive | `MAIL_MAILER=log` writes messages locally; configure a delivery service to send them. |
 | Drive features report missing configuration or access | Check the four `GOOGLE_DRIVE_*` values and the credential's access to the configured folder. |
