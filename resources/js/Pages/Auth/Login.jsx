@@ -85,6 +85,8 @@ export default function Login({ status }) {
             <section className="relative flex min-h-[38svh] flex-col items-center justify-center overflow-hidden bg-[radial-gradient(110%_100%_at_85%_0%,#0d55b8,#033a87_42%,#02296a_70%,#011c47)] px-6 pb-[60px] pt-6 text-center text-white dark:bg-[radial-gradient(110%_100%_at_85%_0%,#0a4597,#032f74_42%,#022255_70%,#01163a)] lg:sticky lg:top-0 lg:h-svh lg:min-h-0 lg:items-start lg:justify-end lg:p-[clamp(40px,4.5vw,80px)] lg:text-left">
                 {/* On a phone the whole building, moved down until the form covers its fence and ground. */}
                 <CampusBuilding className="absolute bottom-0 left-1/2 w-[112%] max-w-[680px] -translate-x-1/2 translate-y-[calc(25%-28px)] opacity-[0.16] lg:hidden" />
+                {/* As in the mobile app: on a phone the building fades into the dark near the form, so the white form looks like it's in front. In dark mode the form is darker than the blue and stands out by itself. */}
+                <div className="absolute inset-x-0 bottom-0 h-[62%] bg-[linear-gradient(to_top,rgba(0,10,34,0.8)_14%,rgba(0,10,34,0.4)_45%,rgba(0,10,34,0))] dark:hidden lg:hidden" />
                 <CampusBuilding closeUp className="absolute inset-0 hidden h-full w-full opacity-[0.24] lg:block" />
                 {/* Darker behind the name, so the lines don't cut through its letters. */}
                 <div className="absolute inset-0 hidden bg-[linear-gradient(to_top_right,#011c47_10%,transparent_55%)] dark:bg-[linear-gradient(to_top_right,#01163a_10%,transparent_55%)] lg:block" />
