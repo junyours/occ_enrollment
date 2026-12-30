@@ -12,7 +12,7 @@ const steps = [
 
 export default function PasswordRecoveryLayout({ title, heading, description, step, children }) {
     return (
-        <div className="flex min-h-svh flex-col bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 [&_*]:[font-family:inherit]" style={{ fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>
+        <div className="flex min-h-svh flex-col bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
             <Head title={title} />
 
             <header className="px-5 sm:px-8">
