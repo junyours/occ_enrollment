@@ -16,6 +16,7 @@ import {
     SidebarMenuItem,
     useSidebar,
 } from "@/Components/ui/sidebar";
+import { NavGroupTabs } from "./NavGroupTabs";
 
 function getPath(url) {
     return new URL(url, "http://localhost").pathname.replace(/\/+$/, "") || "/";
@@ -86,7 +87,7 @@ export function NavEnrollment() {
     }
 
     return (
-        <SidebarGroup className="gap-3 border-b border-sidebar-border pb-4">
+        <SidebarGroup className={cn("border-b border-sidebar-border pb-4", expanded ? "gap-4" : "gap-3")}>
             {expanded && (
                 <div className="mx-1 rounded-lg bg-sidebar-foreground/5 px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -108,13 +109,13 @@ export function NavEnrollment() {
             </SidebarMenu>
 
             {courses.length > 0 && (
-                <div className="space-y-1">
+                <div>
                     {expanded && (
                         <SidebarGroupLabel className="h-7 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                             Courses
                         </SidebarGroupLabel>
                     )}
-                    <SidebarMenu className="gap-1">
+                    <NavGroupTabs line={expanded}>
                         {courses.map((course) => renderItem({
                             name: course.course_name_abbreviation,
                             route: "enrollment.view",
@@ -122,20 +123,20 @@ export function NavEnrollment() {
                             icon: BookOpen,
                             course: true,
                         }))}
-                    </SidebarMenu>
+                    </NavGroupTabs>
                 </div>
             )}
 
             {schedules.length > 0 && (
-                <div className="space-y-1">
+                <div>
                     {expanded && (
                         <SidebarGroupLabel className="h-7 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                             Schedules
                         </SidebarGroupLabel>
                     )}
-                    <SidebarMenu className="gap-1">
+                    <NavGroupTabs line={expanded}>
                         {schedules.map(renderItem)}
-                    </SidebarMenu>
+                    </NavGroupTabs>
                 </div>
             )}
 

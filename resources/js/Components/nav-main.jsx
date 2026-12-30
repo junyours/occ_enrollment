@@ -5,11 +5,11 @@ import { cn } from "@/Lib/Utils";
 import {
     SidebarGroup,
     SidebarGroupLabel,
-    SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
     useSidebar,
 } from "@/Components/ui/sidebar";
+import { NavGroupTabs } from "./NavGroupTabs";
 import SchoolYearPicker from "./SchoolYearPicker";
 import { MENU_CONFIG } from "@/Components/Config/menuConfig";
 
@@ -31,7 +31,7 @@ function getPath(url) {
     return new URL(url, "http://localhost").pathname.replace(/\/+$/, "") || "/";
 }
 
-function NavSection({ section, pathname, expanded, collapsible, onNavigate }) {
+function NavSection({ section, pathname, expanded, collapsible, line, onNavigate }) {
     const contentId = useId();
     const [sectionOpen, setSectionOpen] = useState(true);
     const items = section.items.map((item) => {
@@ -51,7 +51,7 @@ function NavSection({ section, pathname, expanded, collapsible, onNavigate }) {
     }, [hasActiveItem, pathname]);
 
     return (
-        <div className="space-y-1">
+        <div>
             {expanded && section.label && (
                 collapsible ? (
                     <button
@@ -75,7 +75,7 @@ function NavSection({ section, pathname, expanded, collapsible, onNavigate }) {
             )}
 
             <div id={contentId} hidden={expanded && collapsible && !sectionOpen}>
-                <SidebarMenu className="gap-1">
+                <NavGroupTabs line={line}>
                     {items.map((item) => (
                         <SidebarMenuItem key={`${item.route}:${item.name}`}>
                             <SidebarMenuButton
@@ -95,7 +95,7 @@ function NavSection({ section, pathname, expanded, collapsible, onNavigate }) {
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     ))}
-                </SidebarMenu>
+                </NavGroupTabs>
             </div>
         </div>
     );
@@ -114,10 +114,12 @@ export function NavMain() {
         ? [...roleSections, MAINTAINER_SECTION]
         : roleSections;
     const collapsible = menuSections.filter((section) => section.label).length >= 3;
+    // No lines in a menu with one group (nothing to tell apart) or shrunk to icons (no room).
+    const lines = expanded && menuSections.length > 1;
     const pathname = getPath(url);
 
     return (
-        <SidebarGroup className="gap-4">
+        <SidebarGroup className={expanded ? "gap-5" : "gap-4"}>
             {SCHOOL_YEAR_ROLES.has(user.user_role) && expanded && (
                 <div className="px-3 pb-1">
                     <SchoolYearPicker
@@ -135,6 +137,7 @@ export function NavMain() {
                     pathname={pathname}
                     expanded={expanded}
                     collapsible={collapsible && Boolean(section.label)}
+                    line={lines && Boolean(section.label)}
                     onNavigate={() => setOpenMobile(false)}
                 />
             ))}
