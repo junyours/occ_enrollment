@@ -193,6 +193,10 @@ export default function EnrolledStudentList({
                 setShowModal(false);
                 toast({ description: "Student Unenrolled.", variant: "success" });
             },
+            onError: (errors) => {
+                setShowModal(false);
+                toast({ description: errors.subjects || "The student couldn't be unenrolled. Please try again.", variant: "destructive" });
+            },
         });
     };
 
@@ -219,6 +223,9 @@ export default function EnrolledStudentList({
                     toast({ description: "Moving success.", variant: "success" });
                     queryClient.invalidateQueries(['enrolledStudents']);
                 }
+            })
+            .catch(error => {
+                toast({ description: error.response?.data?.message || "The student couldn't be moved. Please try again.", variant: "destructive" });
             })
             .finally(() => {
                 setstudentToMove({});

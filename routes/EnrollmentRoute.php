@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
+use App\Http\Controllers\Enrollment\SubjectChangeController;
 use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
 use App\Http\Controllers\SchoolYear\SchoolYearController;
 
@@ -43,6 +44,9 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::post('/api/enrollment/student-info/{schoolYearId}/{studentID}', [EnrollmentCourseSectionController::class, 'studentInfo'])->name('enrollment.student.info');
 
     Route::post('/enrollment/save-staged-subjects', [EnrollmentCourseSectionController::class, 'saveStageSubjects'])->name('enrollment.save.staged-subjects');
+    // Who changed the student's subjects, and what removing some would delete (App\Services\SubjectChanges).
+    Route::post('/enrollment/subject-history', [SubjectChangeController::class, 'history'])->name('enrollment.subject-history');
+    Route::post('/enrollment/subject-removals', [SubjectChangeController::class, 'removals'])->name('enrollment.subject-removals');
     // Prerequisites, already passed and the same subject twice (App\Services\EnrollmentCheck).
     Route::post('/enrollment/check-classes', [EnrollmentCheckController::class, 'check'])->name('enrollment.check');
     Route::post('/enrollment/student-curriculum', [EnrollmentCheckController::class, 'setCurriculum'])->name('enrollment.student-curriculum');

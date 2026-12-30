@@ -185,6 +185,8 @@ class StudentPagesDepartmentTest extends TestCase
                 'studentId' => $student, 'schoolYearId' => 1,
                 'addedSubjects' => [['classId' => $newClass]], 'removedSubjects' => [['studentSubjectId' => $subject]],
             ]),
+            'subject history' => fn () => $this->postJson('/enrollment/subject-history', ['studentId' => $student, 'schoolYearId' => 1]),
+            'subject removals' => fn () => $this->postJson('/enrollment/subject-removals', ['studentId' => $student, 'schoolYearId' => 1, 'studentSubjectIds' => [$subject]]),
             'delete subject' => fn () => $this->deleteJson("/api/enrollment/delete/subject/{$subject}"),
             'enroll' => fn () => $this->postJson("/enrollment/enroll-student/{$newStudent}/{$section}/1/2026-08-01", ['classID' => [$section]]),
             'move' => fn () => $this->postJson("/enrollment/move-student/{$enrollment}/{$otherSection}"),
@@ -196,7 +198,7 @@ class StudentPagesDepartmentTest extends TestCase
     {
         return array_map(
             fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(),
-            ['enrolled_students', 'student_subjects', 'cor_info'],
+            ['enrolled_students', 'student_subjects', 'cor_info', 'student_subject_changes'],
         );
     }
 
@@ -274,6 +276,13 @@ class StudentPagesDepartmentTest extends TestCase
             $table->string('student_type_name');
         });
         (require database_path('migrations/2026_01_08_110607_create_cor_info_table.php'))->up();
+        (require database_path('migrations/2026_12_30_100000_create_student_subject_changes_table.php'))->up();
+        foreach (['class_submissions', 'exam_scores', 'assessment_scores', 'student_answers'] as $name) {
+            Schema::create($name, function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('student_subject_id');
+            });
+        }
     }
 
     private function seedSchool(): void

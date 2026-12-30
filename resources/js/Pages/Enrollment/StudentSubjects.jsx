@@ -19,7 +19,8 @@ import { FeedbackModal } from '@/Components/FeedbackModalProvider';
 import StudentSubjectsViewSkeleton from './Skeleton/StudentSubjectsViewSkeleton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { useToast } from '@/hooks/use-toast';
-import { ChecksSummary, ClassIssues, ConfirmIssuesDialog, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { ChecksSummary, ClassIssues, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { SaveSubjectsDialog, SubjectHistoryButton } from './SubjectChanges';
 
 // One empty list for while there are no subjects yet: a new one on every draw would make the page draw itself again and again.
 const NO_SUBJECTS = [];
@@ -137,7 +138,7 @@ export default function StudentSubjects() {
         }
     };
 
-    // A repeated subject stops the save; warnings (prerequisites, already passed) ask first.
+    // A repeated subject stops the save. Everything else is listed first, with its warnings.
     const requestSave = () => {
         if (stagedAdds.length > 0 && check.active) {
             if (!check.error && !check.ready) {
@@ -148,12 +149,8 @@ export default function StudentSubjects() {
                 toast({ description: firstBlock(check), variant: "destructive" });
                 return;
             }
-            if (check.warned.length > 0) {
-                setConfirmOpen(true);
-                return;
-            }
         }
-        handleSaveStagedChanges();
+        setConfirmOpen(true);
     };
 
     // Conflict Detection (Evaluates strictly against visible staged subjects)
@@ -240,11 +237,14 @@ export default function StudentSubjects() {
                     </TabsList>
                 </Tabs>
 
-                {!editing && (
-                    <Button onClick={() => setEditing(true)} variant="outline">
-                        Edit Subjects
-                    </Button>
-                )}
+                <div className="flex gap-2">
+                    <SubjectHistoryButton studentIdNo={student.user_id_no} studentName={formatFullNameFML(student)} schoolYearId={schoolYear.id} />
+                    {!editing && (
+                        <Button onClick={() => setEditing(true)} variant="outline">
+                            Edit Subjects
+                        </Button>
+                    )}
+                </div>
             </div>
 
             <Card>
@@ -512,13 +512,14 @@ export default function StudentSubjects() {
                     </div>
                 </>
             )}
-            <ConfirmIssuesDialog
+            <SaveSubjectsDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}
-                items={check.warned}
-                title="Save with these warnings?"
-                description="You can still add these subjects, for example for an approved petition or a subject credited under another code."
-                confirmLabel="Save anyway"
+                added={stagedAdds}
+                removed={stagedRemoves}
+                check={check}
+                studentIdNo={student.user_id_no}
+                schoolYearId={schoolYear.id}
                 onConfirm={() => { setConfirmOpen(false); handleSaveStagedChanges(); }}
             />
         </div>

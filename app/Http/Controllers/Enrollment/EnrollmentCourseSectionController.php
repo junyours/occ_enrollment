@@ -28,6 +28,7 @@ use App\Services\EnrollmentCheck;
 use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
+use App\Services\SubjectChanges;
 use DateTime;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -711,7 +712,7 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($subjects, 200);
     }
 
-    public function addSubject($schoolyearId, $studentId, $classId, OwnDepartment $ownDepartment)
+    public function addSubject($schoolyearId, $studentId, $classId, OwnDepartment $ownDepartment, SubjectChanges $changes)
     {
 
         $student = User::where('user_id_no', '=', $studentId)
@@ -733,10 +734,15 @@ class EnrollmentCourseSectionController extends Controller
             return response()->json(['message' => $duplicates[0]], 422);
         }
 
-        $addedClass = StudentSubject::create([
-            'enrolled_students_id' => $enrolledStudent->id,
-            'year_section_subjects_id' => $classId,
-        ]);
+        $addedClass = DB::transaction(function () use ($enrolledStudent, $student, $schoolyearId, $classId, $changes) {
+            $added = StudentSubject::create([
+                'enrolled_students_id' => $enrolledStudent->id,
+                'year_section_subjects_id' => $classId,
+            ]);
+            $changes->record('edited', $student->id, $schoolyearId, ['added' => $changes->classes($enrolledStudent->id, [$classId]), 'removed' => []]);
+
+            return $added;
+        });
 
         $class = YearSectionSubjects::select(
             'year_section_subjects.id',
@@ -760,26 +766,12 @@ class EnrollmentCourseSectionController extends Controller
         ], 200);
     }
 
-    public function saveStageSubjects(Request $request, OwnDepartment $ownDepartment)
+    public function saveStageSubjects(Request $request, OwnDepartment $ownDepartment, SubjectChanges $changes)
     {
         $studentId = $request->input('studentId');
         $schoolYearId = $request->input('schoolYearId');
         $addedSubjects = $request->input('addedSubjects', []);
         $removedSubjects = $request->input('removedSubjects', []);
-
-        // Prepare User Info for the log
-        $userId = Auth::id();
-        $userInfo = User::where('id', $userId)->with('InstructorInfo')->first();
-
-
-        $evaluatorName = format_name(
-            [
-                'first_name'  => $userInfo->first_name,
-                'middle_name' => $userInfo->middle_name,
-                'last_name'   => $userInfo->last_name,
-            ],
-            ['format' => 'LFM']
-        );
 
         // The student's enrollment this school year: removals only touch its own subjects,
         // and an added class may not repeat a subject still in the list (also under another code).
@@ -796,7 +788,9 @@ class EnrollmentCourseSectionController extends Controller
         // The added classes themselves can be another department's.
         $ownDepartment->guardEnrollment($enrolledStudent->id);
 
-        $removedIds = collect($removedSubjects)->pluck('studentSubjectId')->map(fn ($id) => (int) $id)->all();
+        $removedIds = StudentSubject::where('enrolled_students_id', $enrolledStudent->id)
+            ->whereIn('id', collect($removedSubjects)->pluck('studentSubjectId')->map(fn ($id) => (int) $id))
+            ->pluck('id')->all();
         $addedIds = collect($addedSubjects)->pluck('classId')->map(fn ($id) => (int) $id)->all();
         if ($addedIds !== []) {
             $remaining = StudentSubject::where('enrolled_students_id', $enrolledStudent->id)
@@ -807,10 +801,14 @@ class EnrollmentCourseSectionController extends Controller
                 return response()->json(['message' => $duplicates[0]], 422);
             }
         }
+        $changes->guardRemoval($removedIds);
 
         DB::beginTransaction();
 
         try {
+            // Read before they are deleted, with their grades.
+            $removed = $changes->taken($removedIds);
+
             // --- PROCESS REMOVALS ---
             if (!empty($removedIds)) {
                 StudentSubject::whereIn('id', $removedIds)
@@ -829,6 +827,13 @@ class EnrollmentCourseSectionController extends Controller
                 }
             }
 
+            if ($removedIds !== [] || $addedIds !== []) {
+                $changes->record('edited', $student->id, $schoolYearId, [
+                    'added' => $changes->classes($enrolledStudent->id, $addedIds),
+                    'removed' => $removed,
+                ]);
+            }
+
             DB::commit();
 
             return response()->json([
@@ -841,7 +846,7 @@ class EnrollmentCourseSectionController extends Controller
 
             // Return the actual error message so you can see it in your browser's Network tab
             return response()->json([
-                'message' => 'error',
+                'message' => 'Something went wrong, so nothing was saved. Please try again.',
                 'error'   => $e->getMessage(),
                 'file'    => $e->getFile(),
                 'line'    => $e->getLine()
@@ -849,12 +854,21 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function deleteSubject($studentSubjectId, OwnDepartment $ownDepartment)
+    public function deleteSubject($studentSubjectId, OwnDepartment $ownDepartment, SubjectChanges $changes)
     {
-        $ownDepartment->guardEnrollment(StudentSubject::whereKey($studentSubjectId)->value('enrolled_students_id'));
+        $enrolledStudent = EnrolledStudent::with('YearSection')->find(StudentSubject::whereKey($studentSubjectId)->value('enrolled_students_id'));
+        $ownDepartment->guardEnrollment($enrolledStudent?->id);
+        $changes->guardRemoval([(int) $studentSubjectId]);
 
-        StudentSubject::where('id', '=', $studentSubjectId)
-            ->delete();
+        if ($enrolledStudent) {
+            DB::transaction(function () use ($studentSubjectId, $enrolledStudent, $changes) {
+                $changes->record('edited', $enrolledStudent->student_id, $enrolledStudent->YearSection->school_year_id, [
+                    'added' => [],
+                    'removed' => $changes->taken([(int) $studentSubjectId]),
+                ]);
+                StudentSubject::whereKey($studentSubjectId)->delete();
+            });
+        }
 
         return response()->json(['message' => 'success'], 200);
     }
@@ -1081,12 +1095,25 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function unenroll($id, OwnDepartment $ownDepartment)
+    public function unenroll($id, OwnDepartment $ownDepartment, SubjectChanges $changes)
     {
         $ownDepartment->guardEnrollment($id);
 
-        StudentSubject::where('enrolled_students_id', '=', $id)->delete();
-        EnrolledStudent::where('id', '=', $id)->delete();
+        $subjectIds = StudentSubject::where('enrolled_students_id', $id)->pluck('id')->all();
+        $changes->guardRemoval($subjectIds);
+
+        // Nothing to do, or to record, when the student is already unenrolled.
+        if ($enrolledStudent = EnrolledStudent::with('YearSection')->find($id)) {
+            DB::transaction(function () use ($enrolledStudent, $subjectIds, $changes) {
+                $section = $enrolledStudent->YearSection;
+                $changes->record('unenrolled', $enrolledStudent->student_id, $section->school_year_id, [
+                    'from' => $changes->sectionName($section->id),
+                    'removed' => $changes->taken($subjectIds),
+                ]);
+                StudentSubject::whereIn('id', $subjectIds)->delete();
+                $enrolledStudent->delete();
+            });
+        }
 
         return back()->with('message', 'Student unenrolled successfully.');
     }
@@ -1106,10 +1133,15 @@ class EnrollmentCourseSectionController extends Controller
     }
 
     // Option 1: Only enroll in subjects that match between old and new sections
-    public function moveStudent($enrolledStudentId, $newYearSectionId, OwnDepartment $ownDepartment)
+    public function moveStudent($enrolledStudentId, $newYearSectionId, OwnDepartment $ownDepartment, SubjectChanges $changes)
     {
         $ownDepartment->guardEnrollment($enrolledStudentId);
         $ownDepartment->guardStudentsOfSection($newYearSectionId);
+
+        // Moving replaces the subjects of the old section, also the ones that match.
+        $changes->guardRemoval(StudentSubject::where('enrolled_students_id', $enrolledStudentId)
+            ->whereRelation('YearSectionSubjects', 'year_section_id', EnrolledStudent::whereKey($enrolledStudentId)->value('year_section_id'))
+            ->pluck('id')->all());
 
         try {
             DB::beginTransaction();
@@ -1149,6 +1181,15 @@ class EnrollmentCourseSectionController extends Controller
                     'remarks' => $studentSubject->remarks,
                 ];
             }
+
+            // For the history: the subjects the new section doesn't have are lost, with their grades.
+            $notMoved = $subjectsFromCurrentSection->whereNotIn('yearSectionSubjects.subject_id', $matchingSubjectIds);
+            $changes->record('moved', $enrolledStudent->student_id, YearSection::whereKey($newYearSectionId)->value('school_year_id'), [
+                'from' => $changes->sectionName($currentYearSectionId),
+                'to' => $changes->sectionName($newYearSectionId),
+                'moved' => $matchingNewSectionSubjects->count(),
+                'removed' => $changes->taken($notMoved->pluck('id')->all()),
+            ]);
 
             // 8. Update student's year section
             $enrolledStudent->update(['year_section_id' => $newYearSectionId]);

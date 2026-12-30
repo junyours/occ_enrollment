@@ -24,6 +24,7 @@ function StudentActions({ show, setShowModal, onConfirm, student }) {
                         <p className="text-base text-foreground font-semibold">
                             {formatFullName(student)}
                         </p>
+                        <p>Their subjects this semester will be removed, with the grades in them.</p>
                     </div>
 
                     <DialogFooter className="mt-6 flex justify-end gap-2">
