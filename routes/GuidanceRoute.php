@@ -143,15 +143,12 @@ Route::middleware(['auth', 'maintenance', 'Guidance'])->group(function () {
         '/unknown-keywords/{id}/reject',
         [UnknownFeedbackKeywordController::class, 'reject']
     )->name('unknown-keywords.reject');
-    });
-
-    Route::get('/unknown-keywords/rejected', [UnknownFeedbackKeywordController::class, 'rejected'])
-    ->name('unknown-keywords.rejected');
 
     Route::delete(
         '/unknown-keywords/{id}',
         [UnknownFeedbackKeywordController::class, 'destroy']
     )->name('unknown-keywords.destroy');
+});
 
 
 
