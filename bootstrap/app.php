@@ -35,6 +35,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // The home address leads people who are already signed in to their own page.
+        $middleware->redirectUsersTo('/');
+
         $middleware->append(\App\Http\Middleware\LogAuthenticatedUserActivity::class);
         $middleware->append(\App\Http\Middleware\HideFromSearchEngines::class);
 

@@ -192,7 +192,7 @@ class RequiredPasswordChangeTest extends TestCase
     {
         $user = $this->user(['created_at' => '2026-10-25 09:00:00', 'updated_at' => '2026-10-26 10:00:00']);
         $this->post('/login', ['user_id_no' => $user->user_id_no, 'password' => 'OldPassword123'])
-            ->assertSessionHasNoErrors()->assertRedirect(route('classes', absolute: false));
+            ->assertSessionHasNoErrors()->assertRedirect(route('student.dashboard', absolute: false));
         $this->assertNotNull($user->fresh()->first_login_at);
     }
 
@@ -408,7 +408,7 @@ class RequiredPasswordChangeTest extends TestCase
         $this->post('/logout')->assertRedirect('/login');
 
         $this->post('/login', ['user_id_no' => $user->user_id_no, 'password' => 'OldPassword123'])
-            ->assertSessionHasNoErrors()->assertRedirect(route('classes', absolute: false));
+            ->assertSessionHasNoErrors()->assertRedirect(route('student.dashboard', absolute: false));
         $user->refresh();
         $this->assertNotNull($user->first_login_at);
         $this->assertSame('2026-06-24 09:00:00', $user->created_at->format('Y-m-d H:i:s'));
