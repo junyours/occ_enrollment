@@ -162,6 +162,92 @@ class ScheduleConflictsTest extends TestCase
         $this->save($class, ['day' => 'Tuesday', 'faculty_id' => 50])->assertSessionHasNoErrors();
     }
 
+    public function test_the_classes_of_a_section_can_trade_times_in_one_save(): void
+    {
+        $morning = ['day' => 'Mon,Wed', 'start_time' => '07:30', 'end_time' => '09:00'];
+        $noon = ['day' => 'Tue,Thu', 'start_time' => '10:30', 'end_time' => '12:00'];
+        $one = $this->schedule('A', [...$morning, 'room_id' => 1, 'faculty_id' => 50]);
+        $two = $this->schedule('A', [...$noon, 'room_id' => 1, 'faculty_id' => 50]);
+        $new = $this->schedule('A', ['day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA']);
+        $second = $this->secondSchedule($two, ['day' => 'Friday']);
+
+        $this->saveSection($one, [
+            ['type' => 'main', 'id' => $one, ...$noon],
+            ['type' => 'main', 'id' => $two, ...$morning, 'room_id' => 2, 'faculty_id' => 51],
+            ['type' => 'main', 'id' => $new, ...self::FREE, 'day' => 'Friday', 'faculty_id' => 50],
+            ['type' => 'second', 'id' => $second, 'day' => 'Saturday', 'room_id' => 1],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $one, ...$noon, 'room_id' => 1, 'faculty_id' => 50]);
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $two, ...$morning, 'room_id' => 2, 'faculty_id' => 51]);
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $new, ...self::FREE, 'day' => 'Friday', 'faculty_id' => 50]);
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, 'day' => 'Saturday', 'start_time' => '07:30', 'room_id' => 1]);
+    }
+
+    public function test_a_section_is_saved_as_a_whole_or_not_at_all(): void
+    {
+        $this->schedule('B', ['room_id' => 1, 'faculty_id' => 50]);
+        $one = $this->schedule('A', ['day' => 'Tuesday']);
+        $two = $this->schedule('A', ['day' => 'Wednesday']);
+        $second = $this->secondSchedule($two, ['day' => 'Friday']);
+        $before = $this->rows();
+        $refused = function (array $schedules, string $message) use ($one, $before) {
+            $this->saveSection($one, $schedules)->assertJsonValidationErrors(['schedule_conflict' => $message]);
+            $this->assertEquals($before, $this->rows());
+        };
+
+        // The first change alone could be saved.
+        $thursday = ['type' => 'main', 'id' => $one, 'day' => 'Thursday'];
+        $refused(
+            [$thursday, ['type' => 'main', 'id' => $two, 'day' => 'Monday', 'room_id' => 1]],
+            'Subject 3: The room is already used by Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        $refused(
+            [$thursday, ['type' => 'main', 'id' => $two, 'day' => 'Thursday']],
+            'Subject 2: This section already has Subject 3 (BSIT-1A) on Thursday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        // A new instructor must be free for the second schedule too, where that is after the save.
+        $refused(
+            [['type' => 'second', 'id' => $second, 'day' => 'Monday'], ['type' => 'main', 'id' => $two, 'faculty_id' => 50]],
+            'Subject 3: The instructor already teaches Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        // With one class, the message doesn't have to say which.
+        $refused(
+            [['type' => 'main', 'id' => $two, 'day' => 'Monday', 'faculty_id' => 50]],
+            'The instructor already teaches Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
+        );
+        // A class of another section, or one that was deleted.
+        $other = $this->schedule('C');
+        $before = $this->rows();
+        foreach ([$other, 999] as $id) {
+            $this->saveSection($one, [$thursday, ['type' => 'main', 'id' => $id, 'day' => 'Friday']])
+                ->assertJsonValidationErrors(['schedule_conflict' => 'One of these classes is no longer in this section. Nothing was saved.']);
+            $this->assertEquals($before, $this->rows());
+        }
+    }
+
+    public function test_only_the_changed_parts_of_a_section_are_saved(): void
+    {
+        $class = $this->schedule('A', ['room_id' => 1, 'faculty_id' => 50]);
+
+        // Saved by someone else while the week was open.
+        DB::table('year_section_subjects')->where('id', $class)->update(['day' => 'Friday', 'faculty_id' => 51]);
+        $this->saveSection($class, [['type' => 'main', 'id' => $class, 'room_id' => 2]])->assertOk();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::FREE, 'day' => 'Friday', 'room_id' => 2, 'faculty_id' => 51]);
+
+        // Taken off is a change as well.
+        $this->saveSection($class, [['type' => 'main', 'id' => $class, 'day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA', 'room_id' => null]])->assertOk();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA', 'room_id' => null, 'faculty_id' => 51]);
+
+        // Nothing else can be written this way.
+        foreach ([['start_time' => '7 o clock'], ['end_time' => '25:00'], ['room_id' => 99], ['faculty_id' => 99], ['type' => 'other'], ['day' => ['Monday']]] as $wrong) {
+            $this->saveSection($class, [['type' => 'main', 'id' => $class, ...$wrong]])->assertUnprocessable();
+        }
+        $this->saveSection($class, [])->assertUnprocessable();
+        $this->saveSection($class, [['type' => 'main', 'id' => $class, 'day' => 'Monday', 'class_code' => 'X', 'subject_id' => 99]])->assertOk();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday', 'class_code' => 'BSIT-1A']);
+    }
+
     public function test_the_gened_coordinators_page_is_held_to_the_same(): void
     {
         $this->schedule('B', ['room_id' => 1]);
@@ -248,6 +334,19 @@ class ScheduleConflictsTest extends TestCase
     private function saveSecond(int $id, array $changes): TestResponse
     {
         return $this->post(route('enrollment.update.second.class'), ['id' => $id, ...self::FREE, ...$changes]);
+    }
+
+    /** Saves the week of the section that this class is in. */
+    private function saveSection(int $classId, array $schedules): TestResponse
+    {
+        $section = DB::table('year_section_subjects')->where('id', $classId)->value('year_section_id');
+
+        return $this->postJson(route('enrollment.update.section', $section), ['schedules' => $schedules]);
+    }
+
+    private function rows(): array
+    {
+        return array_map(fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(), ['year_section_subjects', 'subject_secondary_schedule']);
     }
 
     private function schedule(string $section, array $values = [], int $schoolYearId = self::SCHOOL_YEAR): int

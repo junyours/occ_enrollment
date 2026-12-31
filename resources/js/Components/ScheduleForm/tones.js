@@ -16,6 +16,9 @@ export const BLOCKS = {
     stop: 'border border-red-400 bg-red-100 text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-200',
     mine: 'border-2 border-primary bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-100',
     free: 'border border-dashed border-green-500 bg-green-100 dark:border-green-700 dark:bg-green-950',
+    // The classes of the section in its planner, as they are saved and once they are changed.
+    own: 'border border-gray-400 bg-white text-gray-900 shadow-sm dark:border-zinc-500 dark:bg-zinc-700 dark:text-zinc-50',
+    changed: 'border border-blue-300 bg-blue-100 text-blue-900 shadow-sm dark:border-blue-700 dark:bg-blue-950 dark:text-blue-100',
 };
 
 // The same on the strip of a phone.

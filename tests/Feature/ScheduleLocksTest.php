@@ -126,6 +126,28 @@ class ScheduleLocksTest extends TestCase
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED]);
     }
 
+    public function test_a_locked_part_stops_the_save_of_a_whole_section(): void
+    {
+        $this->lock(['time']);
+        $class = $this->schedule(1);
+        $second = $this->secondSchedule($class);
+
+        $this->saveSection($class, [
+            ['type' => 'second', 'id' => $second, ...self::PARTS['room']],
+            ['type' => 'main', 'id' => $class, ...self::PARTS['time']],
+        ])->assertJsonValidationErrors(['schedule_lock' => 'This cannot be changed right now. Nothing was saved.']);
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED]);
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, ...$this->withoutInstructor(self::SAVED)]);
+
+        // The parts that are not locked can still be saved.
+        $this->saveSection($class, [
+            ['type' => 'second', 'id' => $second, ...self::PARTS['room']],
+            ['type' => 'main', 'id' => $class, ...self::PARTS['day'], ...self::PARTS['instructor']],
+        ])->assertOk();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, ...self::SAVED, ...self::PARTS['day'], ...self::PARTS['instructor']]);
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, ...$this->withoutInstructor(self::SAVED), ...self::PARTS['room']]);
+    }
+
     public function test_clearing_a_locked_room_or_instructor_is_a_change(): void
     {
         $this->lock(['room', 'instructor']);
@@ -388,6 +410,12 @@ class ScheduleLocksTest extends TestCase
         return $this->post(route('enrollment.update.second.class'), ['id' => $id, ...self::SAVED, ...$changes]);
     }
 
+    /** Saves the week of a class's section. */
+    private function saveSection(int $classId, array $schedules, array $query = []): TestResponse
+    {
+        return $this->postJson(route('enrollment.update.section', [$this->sectionOf($classId), ...$query]), ['schedules' => $schedules]);
+    }
+
     private function withoutInstructor(array $values): array
     {
         unset($values['faculty_id']);
@@ -444,6 +472,7 @@ class ScheduleLocksTest extends TestCase
         return [
             'edit class' => fn () => $this->saveMain($class, [...self::PARTS['day'], ...$query]),
             'edit second schedule' => fn () => $this->saveSecond($second, [...self::PARTS['day'], ...$query]),
+            'edit week' => fn () => $this->saveSection($class, [['type' => 'main', 'id' => $class, ...self::PARTS['room']]], $query),
             'edit section' => fn () => $this->post(route('edit.section', $query), ['id' => $section, 'section' => 'Z', 'max_students' => 1]),
             'add subject' => fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101', ...$query])),
             'add second schedule' => fn () => $this->postJson(route('add-second-class', [$class, ...$query])),

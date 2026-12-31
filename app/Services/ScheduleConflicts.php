@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Saves a class or a second schedule only while its section, room and
+ * Saves classes and second schedules only while their section, room and
  * instructor are free at that time. The scheduling pages check the same from
  * what they loaded, so this catches what someone else has saved since.
  *
@@ -32,26 +32,42 @@ class ScheduleConflicts
     {
         $schoolYearId = YearSection::whereKey($this->classOf($schedule)->year_section_id)->value('school_year_id');
 
-        DB::transaction(function () use ($schedule, $changes, $schoolYearId) {
+        $this->saveAll($schoolYearId, [[$schedule, $changes]]);
+    }
+
+    /**
+     * Saves schedules of one semester together, or none of them when something is in the
+     * way of one. They are checked as they will be, so two classes can trade their times.
+     *
+     * @param  list<array{YearSectionSubjects|SubjectSecondarySchedule, array}>  $schedules  each with its changes
+     */
+    public function saveAll(int $schoolYearId, array $schedules): void
+    {
+        DB::transaction(function () use ($schoolYearId, $schedules) {
             // One save at a time in a semester, so two people can't both take the last free time.
             SchoolYear::whereKey($schoolYearId)->lockForUpdate()->firstOrFail(['id']);
 
-            $schedule->refresh()->fill($changes);
-
-            if ($clash = $this->clashOf($schedule, $schoolYearId)) {
-                throw ValidationException::withMessages(['schedule_conflict' => $clash]);
+            foreach ($schedules as [$schedule, $changes]) {
+                $schedule->refresh()->fill($changes)->save();
             }
 
-            $schedule->save();
+            $all = $this->schedulesOf($schoolYearId);
+
+            foreach ($schedules as [$schedule]) {
+                if ($clash = $this->clashOf($schedule, $all)) {
+                    $class = count($schedules) > 1 ? "{$this->classOf($schedule)->Subject->descriptive_title}: " : '';
+
+                    throw ValidationException::withMessages(['schedule_conflict' => $class.$clash]);
+                }
+            }
         });
     }
 
-    /** Why the schedule can't be saved as it is now, or null when nothing is in the way. */
-    public function clashOf(YearSectionSubjects|SubjectSecondarySchedule $schedule, int $schoolYearId): ?string
+    /** What a schedule that was just saved clashes with, out of all of the semester, or null when nothing is in the way. */
+    public function clashOf(YearSectionSubjects|SubjectSecondarySchedule $schedule, Collection $others): ?string
     {
         $class = $this->classOf($schedule);
         $kind = $schedule instanceof SubjectSecondarySchedule ? 'second' : 'class';
-        $others = $this->schedulesOf($schoolYearId);
 
         $clash = $this->firstClash(
             $schedule,
@@ -59,7 +75,7 @@ class ScheduleConflicts
             $others->reject(fn ($other) => $other->kind === $kind && $other->id == $schedule->id),
         );
 
-        if ($clash || $kind === 'second' || ! $class->isDirty('faculty_id')) {
+        if ($clash || $kind === 'second' || ! $class->wasChanged('faculty_id')) {
             return $clash;
         }
 

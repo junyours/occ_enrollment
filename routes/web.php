@@ -16,6 +16,7 @@ Route::middleware(['auth', 'maintenance', 'program_head'])->group(function () {
     Route::get('/enrollment/{id}/class/{yearlevel}', [EnrollmentCourseSectionController::class, 'viewClass'])->name('enrollment.view.class');
     Route::post('/api/enrollment/update-main-class', [EnrollmentClassSchedulingController::class, 'enrollmentUpdateMainClass'])->name('enrollment.update.main.class');
     Route::post('/api/enrollment/update-second-class', [EnrollmentClassSchedulingController::class, 'enrollmentUpdateSecondClass'])->name('enrollment.update.second.class');
+    Route::post('/api/enrollment/update-section/{yearSectionId}', [EnrollmentClassSchedulingController::class, 'enrollmentUpdateSection'])->whereNumber('yearSectionId')->name('enrollment.update.section');
 
     Route::get('/rooms-schedules', [EnrollmentClassSchedulingController::class, 'viewRoomSchedules'])->name('enrollment.room-schedules');
 

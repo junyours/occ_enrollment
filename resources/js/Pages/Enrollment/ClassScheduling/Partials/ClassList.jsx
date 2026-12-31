@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import TimeTable from '@/Pages/ScheduleFormats/TimeTable';
 import { Card, CardContent, CardHeader, CardTitle, } from "@/Components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/Components/ui/table"
-import { AlarmClockPlus, LoaderCircle, Trash } from 'lucide-react';
+import { AlarmClockPlus, CalendarRange, LoaderCircle, Trash } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { rowTone } from '@/Components/ScheduleForm/scheduleRows';
 import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
@@ -22,6 +22,7 @@ function ClassList({
     editing,
     setEditing,
     clashKeys = [],
+    onPlan,
     setClassIdToDelete,
     colorful,
     setClassType,
@@ -38,6 +39,8 @@ function ClassList({
 
     const canAddOrDelete = !locked.includes('classes');
     const canEdit = !isDownloading && !viewOnly && userRole === 'program_head';
+
+    const canPlan = canEdit && canEditSchedule(locked) && classes.some(({ subject }) => subject.type !== 'nstp');
 
     const isInForm = (classId, type) => editing?.classId === classId && editing.type === type;
 
@@ -98,8 +101,13 @@ function ClassList({
 
     return (
         <Card id={`section-schedule`}>
-            <CardHeader className="px-6 mt-4">
+            <CardHeader className="mt-4 flex-row items-center justify-between gap-4 space-y-0 px-6">
                 <CardTitle className="text-4xl font-bold" >{courseName} - {yearlevel}{section}</CardTitle>
+                {canPlan && (
+                    <Button className="max-lg:hidden" disabled={!!editing} onClick={onPlan}>
+                        <CalendarRange aria-hidden="true" /> Plan the week
+                    </Button>
+                )}
             </CardHeader>
             <CardContent>
                 {scheduleType == "tabular" ? (

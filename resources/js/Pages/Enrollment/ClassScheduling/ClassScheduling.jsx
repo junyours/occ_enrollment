@@ -10,6 +10,7 @@ import ScheduleViewSkeleton from '../Skeleton/ScheduleViewSkeleton';
 import { useQuery } from '@tanstack/react-query';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import ScheduleForm from '@/Components/ScheduleForm/ScheduleForm';
+import SectionPlanner from '@/Components/ScheduleForm/SectionPlanner';
 import { listItem } from '@/Components/ScheduleForm/scheduleRows';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
 import { correction } from '@/Lib/semester';
@@ -26,6 +27,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
     const [editing, setEditing] = useState(null);
     // The schedules of this section that are in its way ("class-1", "second-1").
     const [clashKeys, setClashKeys] = useState([]);
+    const [isPlanning, setIsPlanning] = useState(false);
 
     const [classIdToDelete, setClassIdToDelete] = useState(0);
     const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
@@ -46,6 +48,9 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
 
     const closeForm = () => setEditing(null);
 
+    const sectionName = `${courseName} - ${yearlevel}${section}`;
+    const lists = { roomsUrl: route('get.own.department.rooms'), instructorsUrl: route('get.instructors') };
+
     if (isLoading) return <ScheduleViewSkeleton />
 
     return (
@@ -65,6 +70,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 editing={edited ? editing : null}
                 setEditing={setEditing}
                 clashKeys={clashKeys}
+                onPlan={() => setIsPlanning(true)}
                 setClassIdToDelete={setClassIdToDelete}
                 colorful={colorful}
                 setClassType={setClassType}
@@ -91,14 +97,13 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                         instructor: editedClass.instructor && { ...editedClass.instructor.instructor_info, id: editedClass.faculty_id },
                     }}
                     schoolYearId={schedule.school_year_id}
-                    roomsUrl={route('get.own.department.rooms')}
-                    instructorsUrl={route('get.instructors')}
+                    {...lists}
                     saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class', correction(forSchoolYear))}
                     locked={locked}
                     keepsInstructor={isSecond}
                     usualLength={!isSecond && editedClass.subject.laboratory_hours ? 120 : 180}
                     onClash={setClashKeys}
-                    listName={`${courseName} - ${yearlevel}${section}`}
+                    listName={sectionName}
                     list={classes.flatMap((cls) => [['main', cls], ['second', cls.secondary_schedule]]
                         .filter(([, itsSchedule]) => itsSchedule)
                         .map(([type, itsSchedule]) => listItem({
@@ -118,6 +123,20 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                         if (errors.schedule_lock) closeForm();
                         refetch();
                     }}
+                />
+            )}
+
+            {isPlanning && (
+                <SectionPlanner
+                    heading={sectionName}
+                    classes={classes}
+                    section={yearSectionId}
+                    schoolYearId={schedule.school_year_id}
+                    {...lists}
+                    saveUrl={route('enrollment.update.section', { yearSectionId, ...correction(forSchoolYear) })}
+                    locked={locked}
+                    onSaved={refetch}
+                    onClose={() => setIsPlanning(false)}
                 />
             )}
 

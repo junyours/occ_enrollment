@@ -18,8 +18,10 @@ use App\Models\SubjectSecondarySchedule;
 use App\Models\User;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 
@@ -134,6 +136,51 @@ class EnrollmentClassSchedulingController extends Controller
             'end_time' => $request->end_time,
             'room_id' => $request->room_id,
         ]));
+    }
+
+    /**
+     * Saves what was changed in the week of a section, all of it or nothing. A schedule comes
+     * with only the parts that changed, so what someone else saved meanwhile stays.
+     */
+    public function enrollmentUpdateSection(int $yearSectionId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
+    {
+        $section = YearSection::findOrFail($yearSectionId);
+        $ownDepartment->guardSection($section->id);
+        $semesters->guardSection($section->id);
+
+        $time = ['string', 'regex:/^(TBA|([01]\d|2[0-3]):[0-5]\d)$/'];
+        $request->validate([
+            'schedules' => ['required', 'array'],
+            'schedules.*.type' => ['required', 'in:main,second'],
+            'schedules.*.id' => ['required', 'integer'],
+            'schedules.*.day' => ['string'],
+            'schedules.*.start_time' => $time,
+            'schedules.*.end_time' => $time,
+            'schedules.*.room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'schedules.*.faculty_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $schedules = array_map(function (array $changes) use ($section, $locks) {
+            $isSecond = $changes['type'] === 'second';
+            $schedule = $isSecond
+                ? SubjectSecondarySchedule::whereRelation('YearSectionSubjects', 'year_section_id', $section->id)->find($changes['id'])
+                : YearSectionSubjects::where('year_section_id', $section->id)->find($changes['id']);
+
+            if (! $schedule) {
+                throw ValidationException::withMessages([
+                    'schedule_conflict' => 'One of these classes is no longer in this section. Nothing was saved.',
+                ]);
+            }
+
+            // A second schedule has the instructor of its class.
+            $parts = ['day', 'start_time', 'end_time', 'room_id', ...($isSecond ? [] : ['faculty_id'])];
+
+            return [$schedule, $locks->allowedChanges($schedule, Arr::only($changes, $parts))];
+        }, $request->schedules);
+
+        $conflicts->saveAll($section->school_year_id, $schedules);
+
+        return response()->json(['message' => 'success']);
     }
 
     public function getEnrollmentRoomsSchedules($schoolYearId, $departmentId)

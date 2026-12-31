@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
-import { Check, CircleHelp, Maximize2, Minimize2, Plus } from 'lucide-react';
+import { CircleHelp, Maximize2, Minimize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -12,7 +10,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn, formatFullName } from '@/Lib/Utils';
 import {
     DAYS, LATEST_END, LENGTHS, START_TIMES,
-    busyText, clashOf, dayShort, daysOf, daysText, freeStarts, lengthText, minutesOf, readBusyTimes, timeOf, timeText,
+    clashOf, clashText, dayShort, daysOf, daysText, freeMessages, freeStarts, lengthText, minutesOf, secondClashText, timeOf, timeText,
 } from '@/Lib/scheduleForm';
 import BusyStrip from './BusyStrip';
 import ClassRail from './ClassRail';
@@ -20,9 +18,11 @@ import FullScreen from './FullScreen';
 import InstructorPicker from './InstructorPicker';
 import ScheduleGuide from './ScheduleGuide';
 import WeekTimetable from './WeekTimetable';
+import { Availability, DayButton, FIELD, Line, RoomSelect, TbaButton, roomText, withCurrent } from './fields';
 import { guideSteps } from './guideSteps';
 import { listItem } from './scheduleRows';
 import { MESSAGES } from './tones';
+import { useScheduleData } from './useScheduleData';
 
 // The time, room and instructor in one row where they fit, else the time above the others.
 const FIELDS = 'grid-cols-2 2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]';
@@ -37,44 +37,6 @@ const STATUS_FULL = 'min-h-[7.25rem] xl:flex xl:min-h-[4.75rem] xl:items-start x
 // whether the guide was opened or turned down before.
 const FULL_SCREEN = 'schedule-form-full-screen';
 const GUIDE = 'schedule-form-guide';
-
-const load = (url) => axios.post(url).then((response) => response.data);
-
-// The list with the one already chosen, which may not be offered here (another department's room).
-const withCurrent = (list = [], current) =>
-    !current || list.some((item) => item.id == current.id) ? list : [current, ...list];
-
-// A field with its TBA button. `stacked` puts the label above it. `note` says what it was, once it is changed.
-// `guide` is the step of the guide that explains it.
-const Line = ({ label, note, htmlFor, side, stacked, guide = 'fields', className, children }) => {
-    const Name = htmlFor ? 'label' : 'span';
-
-    if (stacked) {
-        return (
-            <div data-guide={guide} className={cn('min-w-0 space-y-1', className)}>
-                <div className="flex gap-2 text-xs">
-                    <Name htmlFor={htmlFor} className="shrink-0 text-muted-foreground">{label}</Name>
-                    {note && <span title={note} className="w-0 flex-1 truncate font-medium text-primary">{note}</span>}
-                </div>
-                <div className="flex gap-2">
-                    <div className="min-w-0 flex-1">{children}</div>
-                    {side && <div className="grid w-16 shrink-0">{side}</div>}
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div data-guide={guide} className="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-3 gap-y-1 sm:grid-cols-[5.5rem_minmax(0,1fr)_4.5rem]">
-            <div className="flex min-w-0 max-sm:items-baseline max-sm:gap-2 sm:flex-col">
-                <Name htmlFor={htmlFor} className="text-sm text-muted-foreground sm:leading-tight">{label}</Name>
-                {note && <span title={note} className="truncate text-xs font-medium text-primary">{note}</span>}
-            </div>
-            <div className="max-sm:order-last max-sm:col-span-2">{children}</div>
-            {side}
-        </div>
-    );
-};
 
 /**
  * The form that sets the day, time, room and instructor of one schedule, for
@@ -144,14 +106,9 @@ export default function ScheduleForm({
         setForm((current) => ({ ...current, ...changes, tba: { ...current.tba, ...changes.tba } }));
     };
 
-    const { data: rooms, isLoading: loadingRooms } = useQuery({ queryKey: [roomsUrl], queryFn: () => load(roomsUrl) });
-    const { data: instructors, isLoading: loadingInstructors } = useQuery({ queryKey: [instructorsUrl], queryFn: () => load(instructorsUrl) });
-    const { data: busy, isError, refetch } = useQuery({
-        queryKey: ['schedule-busy-times', schoolYearId],
-        queryFn: () => axios.get(route('schedules.busy-times', schoolYearId)).then((response) => readBusyTimes(response.data, nstp)),
-        // Always asked again: someone else may have saved since.
-        gcTime: 0,
-    });
+    const {
+        rooms, loadingRooms, instructors, loadingInstructors, busy, isError, refetch,
+    } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl, nstp });
 
     useEffect(() => {
         card.current?.focus({ preventScroll: true });
@@ -220,18 +177,6 @@ export default function ScheduleForm({
 
     const isStopped = (part) => clashes.some((clash) => clash.part === part && !clash.row.warnsOnly);
 
-    const sentence = ({ part, row }) => {
-        const [stop, warn] = {
-            section: [nstp ? 'Same time as' : 'This section already has'],
-            room: ['This room is taken by', 'This room is also used by'],
-            instructor: ['This instructor already teaches', 'This instructor also teaches'],
-        }[part];
-
-        return row.warnsOnly
-            ? { tone: 'warn', text: `${warn} ${busyText(row)}. You can still save.` }
-            : { tone: 'stop', text: `${stop} ${busyText(row)}.` };
-    };
-
     const missing = [
         !tba.day && days.length === 0 && 'Pick a day, or choose TBA.',
         !tba.room && !form.room && 'Choose a room, or choose TBA.',
@@ -240,22 +185,12 @@ export default function ScheduleForm({
 
     const messages = [
         ...missing,
-        ...clashes.map(sentence),
-        ...(secondClash ? [{
-            tone: secondClash.warnsOnly ? 'warn' : 'stop',
-            text: `This instructor already teaches ${busyText(secondClash)}, when the second schedule of this class meets.`,
-        }] : []),
+        ...clashes.map(({ part, row }) => clashText(part, row, nstp)),
+        ...(secondClash ? [secondClashText(secondClash)] : []),
     ];
 
     if (messages.length === 0 && isTimed) {
-        const unknown = ['room', 'instructor'].filter((part) => !chosen[part]);
-
-        messages.push({ tone: 'good', text: {
-            0: 'Free: nothing else is on at this time.',
-            1: `The section and ${chosen.room ? 'room' : 'instructor'} are free at this time.`,
-            2: 'The section is free at this time.',
-        }[unknown.length] });
-        if (unknown.length) messages.push({ tone: 'plain', text: `No ${unknown.join(' or ')} yet.` });
+        messages.push(...freeMessages(chosen));
     } else if (messages.length === 0) {
         const canPlace = isWide && !(isLocked('time') || (isLocked('day') && days.length === 0));
         // With one day chosen, the green spots on the other days can be clicked too.
@@ -287,12 +222,7 @@ export default function ScheduleForm({
     const availability = (part, id) => {
         if (!busy || !isTimed) return null;
 
-        const row = inTheWay(part, id) ?? (part === 'instructor' ? inTheWayOfSecond(id) : undefined);
-        const [tone, text] = !row
-            ? ['good', 'free']
-            : row.warnsOnly ? ['warn', 'has NSTP'] : ['stop', part === 'room' ? 'taken' : 'has a class'];
-
-        return <span className={cn('shrink-0 text-xs', MESSAGES[tone])}>{text}</span>;
+        return <Availability part={part} row={inTheWay(part, id) ?? (part === 'instructor' ? inTheWayOfSecond(id) : undefined)} />;
     };
 
     // ---- What is saved ----
@@ -363,52 +293,17 @@ export default function ScheduleForm({
         set({ days: next, tba: { day: false } });
     };
 
-    const tbaButton = (part, name, text = 'TBA') => (
-        <Button
-            type="button"
-            variant="outline"
-            aria-pressed={tba[part]}
-            aria-label={`${name} to be announced`}
-            title="To be announced"
-            disabled={isLocked(part)}
-            onClick={() => set({ tba: { [part]: !tba[part] } })}
-            className={cn('h-11 px-0 text-[13px] sm:h-9', tba[part] && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary')}
-        >
-            {text}
-        </Button>
+    const tbaButton = (part, name, text) => (
+        <TbaButton isOn={tba[part]} name={name} disabled={isLocked(part)} onClick={() => set({ tba: { [part]: !tba[part] } })}>{text}</TbaButton>
     );
 
     const starts = START_TIMES.includes(start) ? START_TIMES : [...START_TIMES, start].sort((a, b) => a - b);
     const lengths = (LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b))
         .filter((minutes) => minutes === length || start + minutes <= LATEST_END);
-    const field = 'h-11 sm:h-9';
 
-    const roomOptions = withCurrent(rooms, schedule.room);
-    const instructorOptions = withCurrent(instructors, schedule.instructor);
-
-    const dayButtons = DAYS.map((day) => {
-        const isOn = !tba.day && days.includes(day);
-        const Mark = isOn ? Check : Plus;
-
-        return (
-            <Button
-                key={day}
-                type="button"
-                variant="outline"
-                aria-pressed={isOn}
-                aria-label={day}
-                disabled={isLocked('day')}
-                onClick={() => pickDay(day)}
-                className={cn(
-                    field, 'min-w-0 px-0 text-[13px]', isWide ? 'gap-1' : 'flex-1 sm:max-w-14',
-                    isOn && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary',
-                )}
-            >
-                {isWide && <Mark className={cn('size-3.5', !isOn && 'opacity-50')} aria-hidden="true" />}
-                {dayShort(day)}
-            </Button>
-        );
-    });
+    const dayButtons = DAYS.map((day) => (
+        <DayButton key={day} day={day} isOn={!tba.day && days.includes(day)} isAboveWeek={isWide} disabled={isLocked('day')} onClick={() => pickDay(day)} />
+    ));
 
     const startsLine = (
         <Line label="Starts" note={note('time')} htmlFor="schedule-start" side={tbaButton('time', 'Time')} stacked={isWide} className={isFull ? 'max-xl:col-span-2 max-xl:w-fit' : 'max-2xl:col-span-2 max-2xl:w-fit'}>
@@ -418,7 +313,7 @@ export default function ScheduleForm({
                     disabled={isLocked('time')}
                     onValueChange={(value) => value && set({ start: Number(value), length: Math.min(length, LATEST_END - value), tba: { time: false } })}
                 >
-                    <SelectTrigger id="schedule-start" className={cn(field, 'w-28')}><SelectValue placeholder="TBA" /></SelectTrigger>
+                    <SelectTrigger id="schedule-start" className={cn(FIELD, 'w-28')}><SelectValue placeholder="TBA" /></SelectTrigger>
                     <SelectContent>
                         {starts.map((minutes) => <SelectItem key={minutes} value={String(minutes)}>{timeText(minutes)}</SelectItem>)}
                     </SelectContent>
@@ -430,7 +325,7 @@ export default function ScheduleForm({
                     disabled={isLocked('time')}
                     onValueChange={(value) => set({ length: Number(value) })}
                 >
-                    <SelectTrigger aria-label="Length" className={cn(field, 'w-28')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Length" className={cn(FIELD, 'w-28')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         {lengths.map((minutes) => <SelectItem key={minutes} value={String(minutes)}>{lengthText(minutes)}</SelectItem>)}
                     </SelectContent>
@@ -445,25 +340,15 @@ export default function ScheduleForm({
 
     const roomLine = (
         <Line label="Room" note={note('room')} htmlFor="schedule-room" side={tbaButton('room', 'Room')} stacked={isWide}>
-            <Select
-                value={chosen.room ? String(chosen.room) : ''}
+            <RoomSelect
+                rooms={withCurrent(rooms, schedule.room)}
+                value={chosen.room}
+                onChange={(room) => set({ room, tba: { room: false } })}
                 disabled={isLocked('room') || loadingRooms}
-                onValueChange={(value) => value && set({ room: Number(value), tba: { room: false } })}
-            >
-                <SelectTrigger id="schedule-room" className={cn(field, isStopped('room') && 'border-destructive')}>
-                    <SelectValue placeholder={tba.room ? 'To be announced' : loadingRooms ? 'Loading rooms' : 'Choose a room'} />
-                </SelectTrigger>
-                <SelectContent>
-                    {roomOptions.map((room) => (
-                        <SelectItem key={room.id} value={String(room.id)}>
-                            <span className="inline-flex items-center gap-2">{room.room_name} {availability('room', room.id)}</span>
-                        </SelectItem>
-                    ))}
-                    {roomOptions.length === 0 && (
-                        <p className="px-2 py-1.5 text-sm text-muted-foreground">No rooms are assigned to your department.</p>
-                    )}
-                </SelectContent>
-            </Select>
+                invalid={isStopped('room')}
+                placeholder={tba.room ? 'To be announced' : loadingRooms ? 'Loading rooms' : 'Choose a room'}
+                availability={availability}
+            />
         </Line>
     );
 
@@ -471,7 +356,7 @@ export default function ScheduleForm({
         <Line label="Instructor" note={note('instructor')} side={keepsInstructor ? null : tbaButton('instructor', 'Instructor')} stacked={isWide}>
             <InstructorPicker
                 label="Instructor"
-                instructors={instructorOptions}
+                instructors={withCurrent(instructors, schedule.instructor)}
                 value={chosen.instructor}
                 onChange={(instructor) => set({ instructor, tba: { instructor: false } })}
                 disabled={keepsInstructor || isLocked('instructor') || loadingInstructors}
@@ -502,7 +387,7 @@ export default function ScheduleForm({
                     ))}
                     {freeRoom && (
                         <Button type="button" variant="outline" className="h-11 sm:h-8 sm:text-xs" onClick={() => set({ room: freeRoom.id })}>
-                            Use {/^\d/.test(freeRoom.room_name) ? 'room ' : ''}{freeRoom.room_name}
+                            Use {roomText(freeRoom)}
                         </Button>
                     )}
                     {!isLocked('time') && freeTimes.length === 0 && (

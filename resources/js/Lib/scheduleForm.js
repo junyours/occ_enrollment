@@ -80,6 +80,40 @@ export function clashOf(busy, meeting) {
     return met.find((row) => !row.warnsOnly) ?? met[0];
 }
 
+// What is said about something in the way of a class: it stops the save, or only warns.
+export function clashText(part, row, nstpPage = false) {
+    const [stop, warn] = {
+        section: [nstpPage ? 'Same time as' : 'This section already has'],
+        room: ['This room is taken by', 'This room is also used by'],
+        instructor: ['This instructor already teaches', 'This instructor also teaches'],
+    }[part];
+
+    return row.warnsOnly
+        ? { tone: 'warn', text: `${warn} ${busyText(row)}. You can still save.` }
+        : { tone: 'stop', text: `${stop} ${busyText(row)}.` };
+}
+
+// When a new instructor of a class is not free for its second schedule.
+export const secondClashText = (row) => ({
+    tone: row.warnsOnly ? 'warn' : 'stop',
+    text: `This instructor already teaches ${busyText(row)}, when the second schedule of this class meets.`,
+});
+
+// And when nothing is, for the room and instructor that are chosen.
+export function freeMessages({ room, instructor }) {
+    const unknown = [!room && 'room', !instructor && 'instructor'].filter(Boolean);
+    const free = {
+        0: 'Free: nothing else is on at this time.',
+        1: `The section and ${room ? 'room' : 'instructor'} are free at this time.`,
+        2: 'The section is free at this time.',
+    }[unknown.length];
+
+    return [
+        { tone: 'good', text: free },
+        ...(unknown.length ? [{ tone: 'plain', text: `No ${unknown.join(' or ')} yet.` }] : []),
+    ];
+}
+
 // The times a class gets by moving it on the strip or the week, in half-hour steps and within
 // the school day. Its length stays the same when it moves.
 export function movedTo(start, length) {
@@ -116,9 +150,9 @@ export function freeSpans(busy, meeting, starts = START_TIMES) {
     }, []);
 }
 
-// How the busy times of one day are drawn. Those at the same time sit side by side,
-// and where three or more meet (online rooms), they become one block.
-export function blocksOf(rows) {
+// The times of one day in groups that touch each other. `places` says where each is when
+// they sit side by side, out of `lanes`.
+function groupsOf(rows) {
     const groups = [];
 
     [...rows].sort((a, b) => a.start - b.start).forEach((row) => {
@@ -129,20 +163,27 @@ export function blocksOf(rows) {
         last.end = Math.max(last.end, row.end);
     });
 
-    return groups.flatMap((group, number) => {
+    return groups.map((group) => {
         const laneEnds = [];
-        const lanes = group.rows.map((row) => {
+        const places = group.rows.map((row) => {
             const open = laneEnds.findIndex((end) => end <= row.start);
             const lane = open < 0 ? laneEnds.length : open;
             laneEnds[lane] = row.end;
             return lane;
         });
 
-        return laneEnds.length > 2
-            ? [{ ...group, group: number, lane: 0, lanes: 1 }]
-            : group.rows.map((row, i) => ({ rows: [row], start: row.start, end: row.end, group: number, lane: lanes[i], lanes: laneEnds.length }));
+        return { ...group, places, lanes: laneEnds.length };
     });
 }
+
+// How the busy times of one day are drawn. Those at the same time sit side by side,
+// and where three or more meet (online rooms), they become one block.
+export const blocksOf = (rows) => groupsOf(rows).flatMap(({ rows, start, end, places, lanes }, group) => (lanes > 2
+    ? [{ rows, start, end, group, lane: 0, lanes: 1 }]
+    : rows.map((row, i) => ({ rows: [row], start: row.start, end: row.end, group, lane: places[i], lanes }))));
+
+// The same for times that each keep a block of their own, however many there are.
+export const sideBySide = (rows) => groupsOf(rows).flatMap(({ rows, places, lanes }) => rows.map((row, i) => ({ row, lane: places[i], lanes })));
 
 // The free start times nearest to the meeting's own, earliest first.
 export function freeStarts(busy, meeting, limit = 2) {
