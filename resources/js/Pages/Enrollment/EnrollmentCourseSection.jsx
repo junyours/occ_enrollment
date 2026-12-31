@@ -221,6 +221,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                     clearErrors={clearErrors}
                                     forSchoolYear={forSchoolYear}
                                     courseId={courseId}
+                                    courseName={course.course_name_abbreviation}
                                     setData={setData}
                                     submitEdit={submitEdit}
                                     post={post}

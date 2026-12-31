@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import axios from 'axios';
 import { cn } from "@/Lib/Utils";
 import { correction } from "@/Lib/semester";
+import CantDeleteDialog from "../CantDeleteDialog";
 import {
     Users, BookOpen, UserPlus, FileStack, Pencil,
     Trash, Download, MoreVertical, FolderOpen, Search, ArrowUpDown, Lock
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 function YearLevelSections({
     yearLevel, editing, data, sectionOnChange, errors, maxStudentsOnChange,
-    setEditing, reset, clearErrors, forSchoolYear = false, courseId, setData,
+    setEditing, reset, clearErrors, forSchoolYear = false, courseId, courseName, setData,
     submitEdit, post, getEnrollmentCourseSection, setIsDownloading,
     schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, showLockError
 }) {
@@ -244,6 +245,7 @@ function YearLevelSections({
                                                     setSelectedSection={setSelectedSection}
                                                     handleDownload={handleDownload}
                                                     deleteSection={deleteSection} sectionsLocked={sectionsLocked}
+                                                    courseName={courseName} refresh={getEnrollmentCourseSection}
                                                 />
                                             </div>
                                         </TableCell>
@@ -317,6 +319,7 @@ function YearLevelSections({
                                         setSelectedSection={setSelectedSection}
                                         handleDownload={handleDownload}
                                         deleteSection={deleteSection} sectionsLocked={sectionsLocked}
+                                        courseName={courseName} refresh={getEnrollmentCourseSection}
                                         mobile={true}
                                     />
                                 </div>
@@ -332,7 +335,7 @@ function YearLevelSections({
 // Extracted Action Buttons component
 function ActionButtons({
     section, yearLevel, courseId, schoolYearId, schoolYear, forSchoolYear, allowEnrollment, viewOnly, userRole,
-    setEditing, setData, setSelectedSection, handleDownload, deleteSection, sectionsLocked, mobile = false
+    setEditing, setData, setSelectedSection, handleDownload, deleteSection, sectionsLocked, courseName, refresh, mobile = false
 }) {
 
     const getRoute = (baseRoute) => {
@@ -463,7 +466,7 @@ function ActionButtons({
                                     <AlertDialog>
                                         <AlertDialogTrigger asChild>
                                             <Button
-                                                disabled={!!section.student_count || sectionsLocked}
+                                                disabled={!!section.student_count || !!section.other_student_count || sectionsLocked}
                                                 variant="ghost"
                                                 className="w-full justify-start text-sm text-destructive hover:text-destructive hover:bg-destructive/10"
                                                 onClick={() => setSelectedSection(section.id)}
@@ -489,6 +492,28 @@ function ActionButtons({
                                             </AlertDialogFooter>
                                         </AlertDialogContent>
                                     </AlertDialog>
+                                    {section.student_count > 0 && !sectionsLocked && (
+                                        <p className="pb-1 pl-12 text-xs text-muted-foreground">
+                                            It has {section.student_count} {section.student_count === 1 ? 'student' : 'students'}
+                                        </p>
+                                    )}
+                                    {/* These are not on the section's own list of students. */}
+                                    {!section.student_count && section.other_student_count > 0 && !sectionsLocked && (
+                                        <p className="pb-1 pl-12 text-xs text-muted-foreground">
+                                            It has {section.other_student_count === 1 ? '1 student from another section' : `${section.other_student_count} students from other sections`}.{' '}
+                                            <CantDeleteDialog
+                                                refresh={refresh}
+                                                url={route('enrollment.section-class-students', section.id)}
+                                                section={`${courseName}-${section.year_level_id}${section.section}`}
+                                                count={section.other_student_count}
+                                                trigger={(
+                                                    <button type="button" className="rounded-sm font-semibold text-primary underline underline-offset-4 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                                        See who
+                                                    </button>
+                                                )}
+                                            />
+                                        </p>
+                                    )}
                                 </>
                             )}
                         </div>

@@ -610,6 +610,7 @@ class ScheduleLocksTest extends TestCase
         });
         Schema::create('student_subjects', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('enrolled_students_id')->nullable()->constrained('enrolled_students');
             $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects');
         });
         Schema::create('grade_submissions', function (Blueprint $table) {

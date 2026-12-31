@@ -18,6 +18,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SubjectChanges
 {
+    private const NSTP_SECTION = 'an NSTP section';
+
     /** What a save takes away or adds, as the history keeps it. */
     public function taken(array $studentSubjectIds): array
     {
@@ -42,31 +44,45 @@ class SubjectChanges
     public function removals(int $enrolledStudentId, array $studentSubjectIds): array
     {
         $subjects = $this->subjects('student_subjects.id', $studentSubjectIds)->where('enrolled_students_id', $enrolledStudentId);
-        $ids = $subjects->pluck('id')->all();
-        $exams = $this->count('exam_scores', $ids);
-        $assessments = $this->count('assessment_scores', $ids);
-        $answers = $this->count('student_answers', $ids);
-        $reasons = $this->reasons($ids);
+        $records = $this->records($subjects->pluck('id')->all());
 
         return $subjects->map(fn ($subject) => [
             'id' => $subject->id,
             ...$this->label($subject),
             'midterm' => $subject->midterm_grade,
             'final' => $subject->final_grade,
-            'scores' => ($exams[$subject->id] ?? 0) + ($assessments[$subject->id] ?? 0),
-            'evaluated' => isset($answers[$subject->id]),
-            'blocked' => $reasons[$subject->id] ?? null,
+            'scores' => $records[$subject->id]['scores'],
+            'evaluated' => $records[$subject->id]['evaluated'],
+            'blocked' => $this->reason($records[$subject->id]['kept']),
         ])->values()->all();
+    }
+
+    /**
+     * What there is in each of these subjects besides the grades, by student subject.
+     * A subject with something in "kept" can't be removed.
+     */
+    public function records(array $studentSubjectIds): array
+    {
+        $exams = $this->count('exam_scores', $studentSubjectIds);
+        $assessments = $this->count('assessment_scores', $studentSubjectIds);
+        $answers = $this->count('student_answers', $studentSubjectIds);
+        $kept = $this->kept($studentSubjectIds);
+
+        return collect($studentSubjectIds)->mapWithKeys(fn ($id) => [$id => [
+            'scores' => ($exams[$id] ?? 0) + ($assessments[$id] ?? 0),
+            'evaluated' => isset($answers[$id]),
+            'kept' => $kept[$id] ?? [],
+        ]])->all();
     }
 
     /** Stops the whole change when one of these subjects can't be removed. The database refuses it too, but without a reason. */
     public function guardRemoval(array $studentSubjectIds): void
     {
-        if ($reasons = $this->reasons($studentSubjectIds)) {
-            $id = array_key_first($reasons);
+        if ($kept = $this->kept($studentSubjectIds)) {
+            $id = array_key_first($kept);
             $code = $this->subjects('student_subjects.id', [$id])->first()?->subject_code;
 
-            throw ValidationException::withMessages(['subjects' => "{$code} can't be removed. {$reasons[$id]}"]);
+            throw ValidationException::withMessages(['subjects' => "{$code} can't be removed. {$this->reason($kept[$id])}"]);
         }
     }
 
@@ -135,27 +151,34 @@ class SubjectChanges
         ];
     }
 
-    /** Records the database won't delete with a subject. @return array<int, string> why, by student subject */
-    private function reasons(array $ids): array
+    /** Why a subject with these kept records can't be removed, or null without any. */
+    private function reason(array $kept): ?string
+    {
+        if ($kept === []) {
+            return null;
+        }
+
+        return 'The student already has '.collect($kept)->join(', ', ' and ').' in this class.'
+            .(in_array(self::NSTP_SECTION, $kept, true) ? ' The NSTP director can take them out of the NSTP section first.' : '');
+    }
+
+    /** @return array<int, list<string>> the records that the database won't delete with a subject, by student subject */
+    private function kept(array $ids): array
     {
         $placed = $this->count('student_subject_nstp_schedule', $ids);
         $attendance = $this->count('attendance_records', $ids);
         $work = $this->count('class_submissions', $ids);
 
-        $reasons = [];
+        $kept = [];
         foreach ($ids as $id) {
-            $has = array_filter([
-                isset($placed[$id]) ? 'an NSTP section' : null,
+            $kept[$id] = array_values(array_filter([
+                isset($placed[$id]) ? self::NSTP_SECTION : null,
                 isset($attendance[$id]) ? 'attendance records' : null,
                 isset($work[$id]) ? 'classwork' : null,
-            ]);
-            if ($has !== []) {
-                $reasons[$id] = 'The student already has '.collect($has)->join(', ', ' and ').' in this class.'
-                    .(isset($placed[$id]) ? ' The NSTP director can take them out of the NSTP section first.' : '');
-            }
+            ]));
         }
 
-        return $reasons;
+        return array_filter($kept);
     }
 
     /** @return array<int, int> how many rows, by student subject */

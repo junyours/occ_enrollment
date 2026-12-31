@@ -34,6 +34,8 @@ use DateTime;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use function Symfony\Component\Clock\now;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -163,14 +165,44 @@ class EnrollmentCourseSectionController extends Controller
         $semesters->guardSection($section->id);
         $locks->guardClasses($section->id);
 
-        GradeSubmission::whereIn(
-            'year_section_subjects_id',
-            $section->Classes()->pluck('id')
-        )->delete();
+        DB::transaction(function () use ($section) {
+            // Locked, so nobody is enrolled in it meanwhile: the database deletes enrollments with their section.
+            YearSection::whereKey($section->id)->lockForUpdate()->first();
 
-        $section->Classes()->delete();
+            if ($students = $section->EnrolledStudents()->count()) {
+                $this->refuseDeleting('This section has', $students);
+            }
 
-        $section->delete();
+            // Irregular students can take a class of a section that they are not enrolled in.
+            $taken = $section->Classes()->has('Students')->with('Subject')->get();
+
+            if ($taken->isNotEmpty()) {
+                $students = StudentSubject::whereIn('year_section_subjects_id', $taken->modelKeys())->distinct()->count('enrolled_students_id');
+
+                $this->refuseDeleting('This section has', $students, " from other sections in {$taken->pluck('Subject.descriptive_title')->join(', ', ' and ')}");
+            }
+
+            $this->deleteClasses($section->Classes()->pluck('id')->all());
+            $section->delete();
+        });
+    }
+
+    /** Deletes classes without students, all of them or none. An instructor who opened one left an empty grade record. */
+    private function deleteClasses(array $ids): void
+    {
+        DB::transaction(function () use ($ids) {
+            GradeSubmission::whereIn('year_section_subjects_id', $ids)->delete();
+            YearSectionSubjects::whereKey($ids)->delete();
+        });
+    }
+
+    /** Grades, attendance and submitted work belong to a class, so it stays while it has students. */
+    private function refuseDeleting(string $has, int $students, string $more = ''): never
+    {
+        throw ValidationException::withMessages([
+            // The key that the pages already show (App\Services\ScheduleLocks).
+            'schedule_lock' => "{$has} {$students} ".Str::plural('student', $students)."{$more}, so it can’t be deleted.",
+        ]);
     }
 
     public function getEnrollmentCourseSections($hashedCourseId, $schoolYearId, ScheduleLocks $locks, OwnDepartment $ownDepartment)
@@ -208,7 +240,17 @@ class EnrollmentCourseSectionController extends Controller
                             'year_section.section',
                             'year_section.max_students'
                         )
-                        ->selectRaw('COUNT(enrolled_students.id) as student_count');
+                        ->selectRaw('COUNT(enrolled_students.id) as student_count')
+                        // Students of other sections can take its classes too, and then it can't be deleted.
+                        ->selectSub(
+                            DB::table('student_subjects')
+                                ->join('year_section_subjects', 'year_section_subjects.id', '=', 'student_subjects.year_section_subjects_id')
+                                ->join('enrolled_students as takers', 'takers.id', '=', 'student_subjects.enrolled_students_id')
+                                ->whereColumn('year_section_subjects.year_section_id', 'year_section.id')
+                                ->whereColumn('takers.year_section_id', '<>', 'year_section.id')
+                                ->selectRaw('COUNT(DISTINCT takers.id)'),
+                            'other_student_count'
+                        );
                 }
             ])
             ->get();
@@ -898,10 +940,11 @@ class EnrollmentCourseSectionController extends Controller
         $semesters->guardSection($sectionId);
         $locks->guardClasses($sectionId);
 
-        // StudentSubject::where('year_section_subjects_id', '=', $id)->delete();
-        GradeSubmission::where('year_section_subjects_id', '=', $id)->delete();
-        YearSectionSubjects::where('id', '=', $id)
-            ->delete();
+        if ($students = StudentSubject::where('year_section_subjects_id', $id)->count()) {
+            $this->refuseDeleting('This class has', $students);
+        }
+
+        $this->deleteClasses([$id]);
 
         return response()->json(['message' => 'success'], 200);
     }

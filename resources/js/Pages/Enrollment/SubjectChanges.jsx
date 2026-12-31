@@ -20,7 +20,7 @@ const grade = (value) => new Intl.NumberFormat("en", { minimumFractionDigits: 1,
 const hasGrade = (value) => value !== null && value !== undefined && value !== "";
 
 /** ["midterm 1.5", "final 1.8"], only the ones there are. */
-const gradesOf = (subject) => [
+export const gradesOf = (subject) => [
     hasGrade(subject.midterm) && `midterm ${grade(subject.midterm)}`,
     hasGrade(subject.final) && `final ${grade(subject.final)}`,
 ].filter(Boolean);

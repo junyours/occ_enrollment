@@ -23,10 +23,8 @@ function ClassList({
     setEditing,
     clashKeys = [],
     onPlan,
-    setClassIdToDelete,
+    onDelete,
     colorful,
-    setClassType,
-    setOpenDeleteDialog,
     getCLasses
 }) {
     const { courseName, yearlevel, section } = usePage().props;
@@ -61,22 +59,25 @@ function ClassList({
         );
     };
 
-    const deleteButton = (id, type) => (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <Trash
-                    onClick={() => {
-                        setClassIdToDelete(id);
-                        setClassType(type);
-                        setOpenDeleteDialog(true);
-                    }}
-                    size={15}
-                    className={cn('cursor-pointer text-red-500', editing && 'invisible')}
-                />
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-        </Tooltip>
-    );
+    const deleteButton = (classInfo, type) => {
+        const students = type === 'main' ? classInfo.students_count : 0;
+
+        return (
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <button
+                        type="button"
+                        onClick={() => onDelete(classInfo, type)}
+                        className={cn('-m-1.5 rounded p-1.5', students ? 'text-muted-foreground/60' : 'text-red-500', editing && 'invisible')}
+                        aria-label={`Delete ${type === 'second' ? 'the second schedule of ' : ''}${classInfo.subject.descriptive_title}`}
+                    >
+                        <Trash size={15} />
+                    </button>
+                </TooltipTrigger>
+                <TooltipContent>{students ? `Can’t be deleted, it has ${students} ${students === 1 ? 'student' : 'students'}` : 'Delete'}</TooltipContent>
+            </Tooltip>
+        );
+    };
 
     const addSecondSchedule = async (id) => {
         setAdding(true);
@@ -173,7 +174,7 @@ function ClassList({
                                                             </Tooltip>
                                                         ) : null}
                                                         {editButton(classInfo, 'main')}
-                                                        {canAddOrDelete && deleteButton(classInfo.id, 'main')}
+                                                        {canAddOrDelete && deleteButton(classInfo, 'main')}
                                                     </div>
                                                 </TableCell>
                                             )}
@@ -206,7 +207,7 @@ function ClassList({
                                                     <TableCell className="row-actions">
                                                         <div className="flex items-center justify-end gap-2">
                                                             {editButton(classInfo, 'second')}
-                                                            {canAddOrDelete && deleteButton(classInfo.secondary_schedule.id, 'second')}
+                                                            {canAddOrDelete && deleteButton(classInfo, 'second')}
                                                         </div>
                                                     </TableCell>
                                                 )}

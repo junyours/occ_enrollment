@@ -29,9 +29,9 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
     const [clashKeys, setClashKeys] = useState([]);
     const [isPlanning, setIsPlanning] = useState(false);
 
-    const [classIdToDelete, setClassIdToDelete] = useState(0);
+    // What is being deleted: { classInfo, type }, with the same types. It stays while the window fades out.
+    const [toDelete, setToDelete] = useState(null);
     const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
-    const [classType, setClassType] = useState('main');
 
     const { data: schedule, isLoading, refetch } = useQuery({
         queryKey: ['/api/enrollment/get-classes', yearSectionId],
@@ -71,10 +71,11 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 setEditing={setEditing}
                 clashKeys={clashKeys}
                 onPlan={() => setIsPlanning(true)}
-                setClassIdToDelete={setClassIdToDelete}
+                onDelete={(classInfo, type) => {
+                    setToDelete({ classInfo, type });
+                    setOpenDeleteDialog(true);
+                }}
                 colorful={colorful}
-                setClassType={setClassType}
-                setOpenDeleteDialog={setOpenDeleteDialog}
                 getCLasses={refetch}
             />
 
@@ -144,13 +145,12 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} forSchoolYear={forSchoolYear} />
             )}
 
-            < DeletionDialog
-                openDeleteDialog={openDeleteDialog}
-                setOpenDeleteDialog={setOpenDeleteDialog}
-                classType={classType}
-                classIdToDelete={classIdToDelete}
+            <DeletionDialog
+                open={openDeleteDialog}
+                setOpen={setOpenDeleteDialog}
+                {...toDelete}
+                section={`${courseName}-${yearlevel}${section}`}
                 getCLasses={refetch}
-                setClassIdToDelete={setClassIdToDelete}
                 forSchoolYear={forSchoolYear}
             />
         </div >
