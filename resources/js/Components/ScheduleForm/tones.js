@@ -25,3 +25,11 @@ export const BARS = {
     stop: 'bg-destructive',
     mine: 'border-2 border-primary',
 };
+
+// The icons that say whose time is taken. Not in blue, green, amber or red: those
+// already say something in the week.
+export const PARTS = {
+    section: 'bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900',
+    room: 'bg-cyan-700 text-white dark:bg-cyan-500 dark:text-cyan-950',
+    instructor: 'bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950',
+};

@@ -7,7 +7,7 @@ import {
     blocksOf, busyText, dayMoved, dragged, freeSpans, movedTo, overlap, timeText,
 } from '@/Lib/scheduleForm';
 import { cn } from '@/Lib/Utils';
-import { BLOCKS } from './tones';
+import { BLOCKS, PARTS } from './tones';
 
 const ICONS = { section: GraduationCap, room: DoorClosed, instructor: User };
 // Whether a busy time is the section's, the room's or the instructor's, always in this order.
@@ -72,7 +72,7 @@ const Lines = ({ span, height, children }) => (
 
 const Icons = ({ parts = [] }) => parts.map((part) => {
     const Icon = ICONS[part];
-    return <Icon key={part} className="mr-0.5 inline size-3 align-[-2px]" aria-hidden="true" />;
+    return <Icon key={part} strokeWidth={2.5} className={cn('mr-0.5 inline size-3 rounded-[3px] p-px align-[-2px]', PARTS[part])} aria-hidden="true" />;
 });
 
 // A name over more lines. A word that is too long for a line ends in dots.
@@ -270,7 +270,9 @@ export default function WeekTimetable({
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>Busy:</span>
                     {Object.entries(ICONS).map(([part, Icon]) => (
-                        <span key={part} className="inline-flex items-center gap-1"><Icon className="size-3.5" aria-hidden="true" /> {labels[part]}</span>
+                        <span key={part} className="inline-flex items-center gap-1.5">
+                            <Icon className={cn('size-[18px] rounded p-[2.5px]', PARTS[part])} aria-hidden="true" /> {labels[part]}
+                        </span>
                     ))}
                     {hint && <span>{hint}</span>}
                     {dayNote && <span className="ml-auto font-medium text-primary">{dayNote}</span>}
