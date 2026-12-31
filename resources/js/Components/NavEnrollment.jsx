@@ -7,6 +7,7 @@ import {
     LayoutDashboard,
     NotebookText,
     User,
+    UserCheck,
 } from "lucide-react";
 import { cn } from "@/Lib/Utils";
 import {
@@ -47,6 +48,7 @@ export function NavEnrollment() {
         { name: "Rooms", tooltip: "Room Schedules", route: "enrollment.room-schedules", params: inSemester, icon: DoorClosed },
         { name: "Faculty", tooltip: "Faculty Schedules", route: "enrollment.faculties-schedules", params: inSemester, icon: User },
         { name: "Subjects", tooltip: "Subject Schedules", route: "enrollment.subjects-schedules", params: inSemester, icon: NotebookText },
+        { name: "Assign Instructors", route: "enrollment.assign-instructors", params: inSemester, icon: UserCheck },
     ] : [];
 
     function isOpen(item) {

@@ -200,16 +200,16 @@ class ScheduleConflictsTest extends TestCase
         $thursday = ['type' => 'main', 'id' => $one, 'day' => 'Thursday'];
         $refused(
             [$thursday, ['type' => 'main', 'id' => $two, 'day' => 'Monday', 'room_id' => 1]],
-            'Subject 3: The room is already used by Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
+            'Subject 3 (BSIT-1A): The room is already used by Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
         );
         $refused(
             [$thursday, ['type' => 'main', 'id' => $two, 'day' => 'Thursday']],
-            'Subject 2: This section already has Subject 3 (BSIT-1A) on Thursday, 7:30 AM to 10:30 AM. Nothing was saved.',
+            'Subject 2 (BSIT-1A): This section already has Subject 3 (BSIT-1A) on Thursday, 7:30 AM to 10:30 AM. Nothing was saved.',
         );
         // A new instructor must be free for the second schedule too, where that is after the save.
         $refused(
             [['type' => 'second', 'id' => $second, 'day' => 'Monday'], ['type' => 'main', 'id' => $two, 'faculty_id' => 50]],
-            'Subject 3: The instructor already teaches Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
+            'Subject 3 (BSIT-1A): The instructor already teaches Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.',
         );
         // With one class, the message doesn't have to say which.
         $refused(

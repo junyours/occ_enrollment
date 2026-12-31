@@ -55,9 +55,10 @@ class ScheduleConflicts
 
             foreach ($schedules as [$schedule]) {
                 if ($clash = $this->clashOf($schedule, $all)) {
-                    $class = count($schedules) > 1 ? "{$this->classOf($schedule)->Subject->descriptive_title}: " : '';
+                    $class = $this->classOf($schedule);
+                    $which = count($schedules) > 1 ? "{$class->Subject->descriptive_title} ({$class->class_code}): " : '';
 
-                    throw ValidationException::withMessages(['schedule_conflict' => $class.$clash]);
+                    throw ValidationException::withMessages(['schedule_conflict' => $which.$clash]);
                 }
             }
         });

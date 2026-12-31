@@ -10,7 +10,7 @@ class InstructorsController extends Controller
 {
     public function getInstructors()
     {
-        return User::select('users.id', 'first_name', 'last_name', 'middle_name')
+        return User::select('users.id', 'first_name', 'last_name', 'middle_name', 'department_id')
             ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
             ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
             ->where('faculty.active', '=', 1)

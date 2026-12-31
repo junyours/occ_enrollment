@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Curriculum\CurriculumController;
+use App\Http\Controllers\Enrollment\ClassScheduling\AssignInstructorsController;
 use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingController;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\HomeController;
@@ -23,6 +24,10 @@ Route::middleware(['auth', 'maintenance', 'program_head'])->group(function () {
     Route::get('/faculties-schedules', [EnrollmentClassSchedulingController::class, 'viewFacultySchedules'])->name('enrollment.faculties-schedules');
 
     Route::get('/subjects-schedules', [EnrollmentClassSchedulingController::class, 'viewSubjectSchedules'])->name('enrollment.subjects-schedules');
+
+    Route::get('/assign-instructors', [AssignInstructorsController::class, 'view'])->name('enrollment.assign-instructors');
+    Route::get('/api/enrollment/assign-instructors/{schoolYear}', [AssignInstructorsController::class, 'subjects'])->whereNumber('schoolYear')->name('enrollment.assign-instructors.subjects');
+    Route::post('/api/enrollment/assign-instructors/{schoolYear}', [AssignInstructorsController::class, 'save'])->whereNumber('schoolYear')->name('enrollment.assign-instructors.save');
 });
 
 Route::middleware(['auth', 'maintenance'])->group(function () {
