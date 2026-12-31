@@ -488,6 +488,9 @@ export default function StudentSubjects() {
                                                     <Badge variant="outline">Net Units: {(totalUnitsAdded - totalUnitsRemoved) > 0 ? '+' : ''}{totalUnitsAdded - totalUnitsRemoved}</Badge>
                                                 </div>
                                                 {stagedAdds.length > 0 && <ChecksSummary check={check} className="mt-2 max-w-xl" />}
+                                                {activeSubjectsCount === 0 && (
+                                                    <p className="mt-2 max-w-xl text-sm">At least one subject has to stay. To remove them all, unenroll the student instead.</p>
+                                                )}
                                             </>
                                         ) : (
                                             <span className="text-sm text-muted-foreground">No pending changes.</span>

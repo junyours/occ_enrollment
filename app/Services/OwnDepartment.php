@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  */
 class OwnDepartment
 {
+    /** The roles that only open the students of their own department. */
+    private const LIMITED_FOR_STUDENTS = ['program_head', 'evaluator'];
+
     /** Stops a program head from another department's sections and schedules. */
     public function guardDepartment(?int $departmentId): void
     {
@@ -35,7 +38,13 @@ class OwnDepartment
     /** Stops a program head or evaluator from the students of another department. */
     public function guardStudents(?int $departmentId): void
     {
-        $this->guard(['program_head', 'evaluator'], $departmentId, 'open and enroll the students');
+        $this->guard(self::LIMITED_FOR_STUDENTS, $departmentId, 'open and enroll the students');
+    }
+
+    /** The same as a question, for lists that also have students of other departments. */
+    public function canOpenStudents(?int $departmentId): bool
+    {
+        return $this->allows(self::LIMITED_FOR_STUDENTS, $departmentId);
     }
 
     /** The same, by section. One that no longer exists is left to the action itself. */
@@ -113,18 +122,22 @@ class OwnDepartment
 
     private function guard(array $roles, ?int $departmentId, string $what): void
     {
+        if (! $this->allows($roles, $departmentId)) {
+            throw new AuthorizationException("This belongs to another department. You can only {$what} of your own department.");
+        }
+    }
+
+    /** Only these roles are limited to their own department. */
+    private function allows(array $roles, ?int $departmentId): bool
+    {
         $user = Auth::user();
 
         if (! in_array($user?->user_role, $roles, true)) {
-            return;
+            return true;
         }
 
         // Nobody's department is not everybody's: a program or a person without one is refused.
-        $own = $departmentId !== null
+        return $departmentId !== null
             && Faculty::where('faculty_id', $user->id)->where('department_id', $departmentId)->exists();
-
-        if (! $own) {
-            throw new AuthorizationException("This belongs to another department. You can only {$what} of your own department.");
-        }
     }
 }

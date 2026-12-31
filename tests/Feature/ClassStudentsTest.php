@@ -25,6 +25,11 @@ class ClassStudentsTest extends TestCase
         $this->withoutMiddleware([EnsurePasswordChanged::class, HandleInertiaRequests::class]);
         $this->addMissingTables();
 
+        DB::table('semesters')->insert(['id' => 1, 'semester_name' => 'First']);
+        DB::table('school_years')->insert([
+            'id' => 1, 'semester_id' => 1, 'start_year' => 2026, 'end_year' => 2027,
+            'start_date' => now()->subMonth()->toDateString(), 'end_date' => now()->addDay()->toDateString(),
+        ]);
         DB::table('year_level')->insert(['id' => 2, 'year_level_name' => 'Second Year']);
         DB::table('course')->insert(['id' => 1, 'department_id' => 1, 'course_name' => 'Information Technology', 'course_name_abbreviation' => 'BSIT']);
         DB::table('subjects')->insert([
@@ -53,14 +58,16 @@ class ClassStudentsTest extends TestCase
             DB::table($table)->insert(['student_subject_id' => $ana]);
         }
 
-        $students = $this->getJson(route('enrollment.class-students', 1))->assertOk()->json();
+        $students = $this->getJson(route('enrollment.class-students', 1))->assertOk()->json('students');
 
         // First the one whose records stay, then the one from another section, then by last name.
         $this->assertSame([
             ['Abad', 'BSIT-2A', false, 2, true, ['attendance records', 'classwork']],
             [
                 'id' => $juan, 'user_id_no' => 'Juan-Dela Cruz', 'first_name' => 'Juan', 'middle_name' => 'Tan', 'last_name' => 'Dela Cruz',
-                'section' => 'BSIT-2C', 'from_other_section' => true, 'class_id' => 1, 'class' => 'Data Structures', 'is_nstp' => false,
+                'section' => 'BSIT-2C', 'from_other_section' => true,
+                'subjects_url' => '/enrollment/'.md5('1').'/students/Second-Year/subjects?id-no=Juan-Dela%20Cruz&section=C&semester=1',
+                'class_id' => 1, 'class' => 'Data Structures', 'is_nstp' => false,
                 'midterm' => 1.75, 'final' => null, 'scores' => 0, 'evaluated' => false, 'kept' => [],
             ],
             ['Bautista', 'BSIT-2A', false, 0, false, []],
@@ -77,13 +84,43 @@ class ClassStudentsTest extends TestCase
         $this->enroll('Ana', 'Abad', section: 1, classes: [1, 3]);
         DB::table('student_subject_nstp_schedule')->insert(['student_subject_id' => $juan, 'nstp_section_schedule_id' => 1]);
 
-        $students = $this->getJson(route('enrollment.section-class-students', 2))->assertOk()->json();
+        $students = $this->getJson(route('enrollment.section-class-students', 2))->assertOk()->json('students');
 
         $this->assertSame([
             ['Data Structures', false, 'Dela Cruz', 'BSIT-2C', []],
             ['National Service Training', true, 'Dela Cruz', 'BSIT-2C', ['an NSTP section']],
             ['National Service Training', true, 'Abad', 'BSIT-2A', []],
         ], array_map(fn ($student) => [$student['class'], $student['is_nstp'], $student['last_name'], $student['section'], $student['kept']], $students));
+    }
+
+    public function test_a_student_links_to_their_subjects_unless_they_are_in_another_department(): void
+    {
+        DB::table('course')->insert(['id' => 2, 'department_id' => 2, 'course_name' => 'Business Administration', 'course_name_abbreviation' => 'BSBA']);
+        DB::table('year_section')->insert(['id' => 4, 'school_year_id' => 1, 'course_id' => 2, 'year_level_id' => 2, 'section' => 'A', 'max_students' => 50]);
+        $this->enroll('Maria', 'Cruz', section: 4, classes: [1]);
+        $this->enroll('Juan', 'Dela Cruz', section: 3, classes: [1]);
+
+        [$maria, $juan] = $this->getJson(route('enrollment.class-students', 1))->assertOk()->json('students');
+
+        $this->assertSame(['BSBA-2A', null], [$maria['section'], $maria['subjects_url']]);
+        $this->get($juan['subjects_url'], ['X-Inertia' => 'true'])->assertOk()->assertJson([
+            'component' => 'Enrollment/StudentSubjects',
+            'url' => $juan['subjects_url'], // the same, or a new tab gets a Back button that leads nowhere
+            'props' => ['courseName' => 'BSIT', 'yearlevel' => '2', 'section' => 'C', 'schoolYear' => ['id' => 1], 'student' => ['user_id_no' => 'Juan-Dela Cruz']],
+        ]);
+    }
+
+    public function test_it_tells_when_the_semester_is_closed(): void
+    {
+        $this->enroll('Juan', 'Dela Cruz', section: 3, classes: [1, 2]);
+
+        foreach ([[now()->addDay(), false], [now()->subDay(), true]] as [$end, $closed]) {
+            DB::table('school_years')->update(['end_date' => $end->toDateString()]);
+
+            foreach (['enrollment.class-students' => 1, 'enrollment.section-class-students' => 2] as $route => $id) {
+                $this->assertSame($closed, $this->getJson(route($route, $id))->assertOk()->json('closed'), $route);
+            }
+        }
     }
 
     public function test_the_sections_page_counts_each_student_of_another_section_once(): void
@@ -132,6 +169,10 @@ class ClassStudentsTest extends TestCase
 
     private function addMissingTables(): void
     {
+        Schema::table('school_years', function (Blueprint $table) {
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+        });
         Schema::table('year_section', fn (Blueprint $table) => $table->integer('max_students'));
         Schema::table('student_subjects', function (Blueprint $table) {
             $table->double('midterm_grade')->nullable();

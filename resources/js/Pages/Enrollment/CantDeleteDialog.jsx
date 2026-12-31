@@ -30,49 +30,76 @@ const people = (count) => `${count} ${count === 1 ? 'student' : 'students'}`;
 /** Someone who takes two classes of a section is on its list twice. */
 const countPeople = (students) => new Set(students.map((student) => student.user_id_no)).size;
 
-/** Why it can't be deleted, and once the students are known also what to do about it. */
-function explain(subject, count, students) {
+/** Why it can't be deleted. How many are from other sections is only known once the students are here. */
+function explain(subject, count, students = []) {
     const one = count === 1;
-    const others = countPeople((students ?? []).filter((student) => student.from_other_section));
+    const others = countPeople(students.filter((student) => student.from_other_section));
     const allOthers = !subject || others === count;
 
     const takers = `${people(count)}${allOthers ? ` from ${one ? 'another section' : 'other sections'}` : ''} ${one ? 'takes' : 'take'}`;
-    const why = subject
+
+    return subject
         ? `${takers} this class${others > 0 && !allOthers ? `, ${others} from other sections` : ''}.`
         : `No one is enrolled in this section, but ${takers} its classes.`;
+}
 
-    if (!students) return why;
-
-    const what = subject ? 'class' : 'section';
+/** What to do about it, and who can do it. */
+function advise(subject, students, closed) {
+    const count = countPeople(students);
     const kept = students.filter((student) => student.kept.length > 0);
+    const elsewhere = countPeople(students.filter((student) => !student.subjects_url));
+    const what = subject ? 'class' : 'section';
+    const it = subject ? 'the subject' : 'these subjects';
 
+    if (closed) {
+        return 'This semester is closed, so their subjects can’t be changed any more.';
+    }
     if (kept.some((student) => student.is_nstp)) {
-        return `${why} The NSTP director has to take them out of their NSTP section first.`;
+        return 'The NSTP director has to take them out of their NSTP section first.';
     }
     if (kept.length > 0) {
         const whose = countPeople(kept) === count ? 'Their records' : `The records of ${people(countPeople(kept))}`;
 
-        return `${why} ${whose} can’t be removed, so the ${what} has to stay.`;
+        return `${whose} can’t be removed, so the ${what} has to stay.`;
+    }
+    if (elsewhere === count) {
+        return `${count === 1 ? 'This student is' : 'They are'} in another department, so ask their program head or the registrar to remove ${it} first.`;
     }
 
-    return `${why} Remove ${subject ? 'the subject' : 'these subjects'} from ${one ? 'the student' : 'each student'} first, then you can delete the ${what}.`;
+    const steps = `Click ${count === 1 ? 'the name' : 'each name'} and remove ${it} there, then you can delete the ${what}.`;
+
+    return elsewhere === 0 ? steps : `${steps} For the ${elsewhere} in another department, ask their program head or the registrar.`;
 }
 
-function Student({ student }) {
+function Student({ student, closed }) {
+    const name = formatName(student, { format: 'LFM' });
+
     return (
         <tr className="border-t align-top">
             <td className={CELL}>
-                <p className="font-medium">{formatName(student, { format: 'LFM' })}</p>
+                {/* In a new tab, so this list stays for the next student. */}
+                {student.subjects_url ? (
+                    <a
+                        href={student.subjects_url}
+                        target="_blank"
+                        rel="noopener"
+                        title="Open their subjects in a new tab"
+                        className="rounded-sm font-medium underline decoration-muted-foreground/50 underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {name}
+                    </a>
+                ) : <p className="font-medium">{name}</p>}
                 <p className="text-xs tabular-nums text-muted-foreground">{student.user_id_no}</p>
             </td>
             <td className={cn(CELL, 'text-xs leading-5 sm:text-sm')}>
                 {student.from_other_section
                     ? <span className="inline-block rounded bg-blue-100 px-1.5 font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-300">{student.section}</span>
                     : student.section}
+                {!student.subjects_url && <p className="text-xs text-muted-foreground">Another department</p>}
             </td>
             <td className={CELL}>
                 <p className={cn(belongings(student) === 'Nothing yet' && 'text-muted-foreground')}>{belongings(student)}</p>
-                {student.kept.length > 0 && (
+                {!closed && student.kept.length > 0 && (
                     <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
                         <Lock className="size-3 shrink-0" aria-hidden="true" />Can’t be removed
                     </p>
@@ -91,8 +118,8 @@ const LoadingRow = () => (
 );
 
 function Content({ url, section, subject, count }) {
-    // Always asked again: the program head may be removing the subject in another tab.
-    const { data: students, isError, isFetching, refetch } = useQuery({
+    // Asked again on coming back from a student's subjects, which open in another tab.
+    const { data: { students, closed } = {}, isError, isFetching, refetch } = useQuery({
         queryKey: ['enrollment.cant-delete', url],
         queryFn: async () => (await axios.get(url)).data,
         staleTime: 0,
@@ -113,7 +140,7 @@ function Content({ url, section, subject, count }) {
             'Enrolled in': student.section,
             Class: `${student.class} (${section})`,
             'Has in this class': belongings(student),
-            'Can be removed': student.kept.length > 0 ? 'No' : 'Yes',
+            'Can be removed': closed || student.kept.length > 0 ? 'No' : 'Yes',
         })),
     );
 
@@ -124,7 +151,7 @@ function Content({ url, section, subject, count }) {
                 <DialogDescription>
                     {isFree
                         ? `No one takes ${subject ? 'this class' : 'its classes'} any more. Close this window, then delete it.`
-                        : explain(subject, students ? countPeople(students) : count, students)}
+                        : `${explain(subject, students ? countPeople(students) : count, students)} ${students ? advise(subject, students, closed) : ''}`}
                 </DialogDescription>
             </DialogHeader>
 
@@ -144,7 +171,7 @@ function Content({ url, section, subject, count }) {
                                     {!subject && student.class_id !== students[index - 1]?.class_id && (
                                         <tr className="border-t"><th colSpan={3} className={cn(CELL, 'bg-muted/50 font-semibold')}>{student.class}</th></tr>
                                     )}
-                                    <Student student={student} />
+                                    <Student student={student} closed={closed} />
                                 </Fragment>
                             )) ?? Array.from({ length: Math.min(count, 15) }, (_, index) => <LoadingRow key={index} />)}
                         </tbody>
