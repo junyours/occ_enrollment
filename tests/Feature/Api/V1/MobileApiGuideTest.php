@@ -11,6 +11,9 @@ use Tests\TestCase;
  * asks for, so it has to cover every /api/v1 request. Each one has a heading
  * with its method and address, such as ## `GET /api/v1/classes/{classId}`,
  * and a row in the README's table.
+ *
+ * The app doesn't use /api/v1/public. That is for the school website, with its
+ * own guide: docs/public-api.md.
  */
 class MobileApiGuideTest extends TestCase
 {
@@ -54,7 +57,7 @@ class MobileApiGuideTest extends TestCase
         $requests = [];
 
         foreach (Route::getRoutes()->getRoutes() as $route) {
-            if (! str_starts_with($route->uri(), 'api/v1/')) {
+            if (! str_starts_with($route->uri(), 'api/v1/') || str_starts_with($route->uri(), 'api/v1/public/')) {
                 continue;
             }
             foreach (array_diff($route->methods(), ['HEAD']) as $method) {

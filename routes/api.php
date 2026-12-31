@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\GradeController as AppGradeController;
 use App\Http\Controllers\Api\V1\NotificationController as AppNotificationController;
 use App\Http\Controllers\Api\V1\PasswordResetController as AppPasswordResetController;
 use App\Http\Controllers\Api\V1\PostController as AppPostController;
+use App\Http\Controllers\Api\V1\PublicEnrollmentController;
 use App\Http\Middleware\EnsureAppRole;
 use App\Http\Middleware\EnsureSupportedAppBuild;
 use App\Http\Controllers\Mobile\AuthController;
@@ -72,6 +73,12 @@ Route::middleware('guest')->group(function () {
     Route::post('/mobile/login', [AuthController::class, 'login'])->middleware('throttle:mobile-login');
     Route::post('/csg-attendance/login', [CsgAttendanceController::class, 'csgAttendanceLogin'])->middleware('throttle:csg-login');
 });
+
+// Enrollment totals for the school website (docs/public-api.md). Anyone may read them, from any
+// website. The limit has a name, so it isn't shared with the app's requests from that address.
+Route::get('/v1/public/enrollment', PublicEnrollmentController::class)
+    ->middleware(['throttle:120,1,public-enrollment:', 'cache.headers:public;max_age=60'])
+    ->name('api.v1.public.enrollment');
 
 // The SIS mobile app (sis-mobile-app). Versioned, so copies already installed on
 // phones keep working when the API changes.

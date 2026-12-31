@@ -26,8 +26,8 @@ class VisitorAccessTest extends TestCase
         'login', 'find-user', 'forgot-password', 'forgot-password/restart', 'reset-password', 'reset-password/{token}', 'reset-password/verify',
         'api/mobile/login', 'api/csg-attendance/login', 'api/v1/auth/login', 'api/v1/auth/forgot-password/find', 'api/v1/auth/forgot-password/code',
         'api/v1/auth/forgot-password/verify', 'api/v1/auth/forgot-password/reset', 'oauth/authorize', 'oauth/token', 'sanctum/csrf-cookie',
-        // The public enrollment page: totals only.
-        'enrollment-dashboard', 'enrollment-data', 'guest/enrollment-data', 'school-years',
+        // The public enrollment page and the school website: totals only.
+        'enrollment-dashboard', 'enrollment-data', 'guest/enrollment-data', 'school-years', 'api/v1/public/enrollment',
         // "/" goes on to the sign-in page. The two file addresses need a signed link.
         '/', 'up', 'api/v1/app/config', 'api/questions/exists', 'api/v1/files/{fileId}', 'storage/{path}',
     ];

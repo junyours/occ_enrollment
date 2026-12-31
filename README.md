@@ -182,6 +182,10 @@ php artisan passport:keys
 
 The keys are written to `storage/oauth-private.key` and `storage/oauth-public.key`, which Git ignores. Keep them across deploys. The documentation for MIS, app developers, and server administrators is in [docs/oauth](docs/oauth/README.md).
 
+### School website
+
+The school website can show live enrollment totals. Any website may read them at `/api/v1/public/enrollment`, without a key. The guide for whoever makes the website, with an example to copy, is [docs/public-api.md](docs/public-api.md).
+
 ### PWA and attendance synchronization
 
 PWA settings live in `config/pwa.php`, with browser assets in `public/manifest.json`, `public/sw.js`, and `public/offline.html`. The service worker provides an offline navigation fallback; it does not make every SIS screen available offline.
@@ -212,6 +216,7 @@ occ_enrollment/
 |   `-- seeders/             Data/account seeders requiring review before use
 |-- docs/
 |   |-- oauth/               Continue with SIS-OCC guides
+|   |-- public-api.md        Enrollment totals for the school website
 |   `-- prototypes/          Clickable design prototypes
 |-- public/                  Web entry point, public assets, and PWA files
 |-- resources/
