@@ -130,7 +130,7 @@ function Preview({ season, active }) {
 
     let hint = 'The dashboard gets the greeting, ribbon and effect, and pictures 1, 2, 4 and 6; every page the logo badge, the avatar ring and picture 3; the other pages picture 5. Never behind attendance, and nothing prints.'
     if (!shown) hint = `Not shown to ${AUDIENCES[viewer].replace(' (everyone else)', '').toLowerCase()}: they’re not in Show to.`
-    else if (viewer === 'staff') hint = 'Staff have no seasonal dashboard: they get the logo badge, the avatar ring, picture 3 in the sidebar and picture 5 behind every page.'
+    else if (viewer === 'staff') hint = 'The registrar’s Dashboard is decorated like an instructor’s. Other staff get the logo badge, the avatar ring, picture 3 in the sidebar and picture 5 behind every page.'
     if (shown && phone) hint += ' On phones the sidebar, with picture 3, opens from the menu.'
 
     return (

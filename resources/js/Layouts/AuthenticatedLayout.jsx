@@ -19,8 +19,9 @@ import { semesterName } from "@/Lib/semester"
 // overflow-auto on <main> makes it the sticky container (and it never scrolls itself), so
 // pages that opt in get overflow-x-clip instead; their wide tables keep their own scroll.
 // seasonal: the dashboards, where the live season's band, scene and dashboard background show
-// (other pages get the other-pages background).
-export default function AuthenticatedLayout({ children, title, headerContent, fullWidth = false, stickyContent = false, seasonal = false }) {
+// (other pages get the other-pages background). seasonScene={false}: the page draws the scene
+// itself, because it has something else in that corner.
+export default function AuthenticatedLayout({ children, title, headerContent, fullWidth = false, stickyContent = false, seasonal = false, seasonScene = true }) {
     const { impersonating } = usePage().props.auth
     const [loading, setLoading] = useState(false)
     // Only the enrollment pages send viewOnly: true for a closed semester.
@@ -102,7 +103,7 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                     className={`flex-1 p-4 pb-[calc(1rem+var(--bottom-bar,0px))] ${stickyContent ? "overflow-x-clip" : "overflow-auto"} ${seasonal ? "relative" : ""} ${wallpaper ? "print:!bg-none" : ""}`}
                     style={wallpaper}
                 >
-                    {seasonal && <DashboardSeasonBackdrop />}
+                    {seasonal && seasonScene && <DashboardSeasonBackdrop />}
                     {seasonal && <DashboardSeasonBand />}
                     {/* relative when seasonal: the page paints over the background. */}
                     <div className={`${fullWidth ? "mx-auto w-full" : "container mx-auto max-w-7xl"} ${seasonal ? "relative" : ""}`}>

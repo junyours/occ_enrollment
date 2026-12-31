@@ -232,7 +232,7 @@ export default function LayoutPreview({ season, viewer, page, phone, marks, maxH
     const scale = width ? Math.min(width / screen.width, maxHeight / screen.height) : 0
     const decorations = season.decorations
     const shown = season.audience.includes(viewer)
-    // Staff have no seasonal dashboard: theirs is like any other page.
+    // Of the staff, only the registrar has a seasonal dashboard. This shows what the others get.
     const dashboard = page === 'dashboard' && viewer !== 'staff'
     const name = viewer === 'students' ? 'Maria' : 'Barry'
     const text = viewer === 'students' && season.student_greeting ? season.student_greeting : season.greeting

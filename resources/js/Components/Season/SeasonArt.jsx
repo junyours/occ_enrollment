@@ -766,15 +766,20 @@ export function useSeasonWallpaper(dashboard) {
 }
 
 /**
- * A scene at the top right of a dashboard, on wide screens, with the built-in
- * background (an own background is the whole picture). Its parent needs `relative`.
+ * The scene of a dashboard, on wide screens, with the built-in background (an
+ * own background is the whole picture). Its parent needs `relative`.
  */
-export function DashboardSeasonBackdrop() {
+export function DashboardSeasonScene({ className }) {
     const found = useSeasonSpot('background')
     if (!found?.art) return null
+    return <SeasonScene art={found.art} colors={found.colors} mirrored className={cn('absolute hidden h-auto w-44 text-primary xl:block', className)} />
+}
+
+/** The scene in its usual place, the top right corner. */
+export function DashboardSeasonBackdrop() {
     return (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-primary print:hidden">
-            <SeasonScene art={found.art} colors={found.colors} mirrored className="absolute right-0 top-10 hidden h-auto w-44 xl:block" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden print:hidden">
+            <DashboardSeasonScene className="right-0 top-10" />
         </div>
     )
 }

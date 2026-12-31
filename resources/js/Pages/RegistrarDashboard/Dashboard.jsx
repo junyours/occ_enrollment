@@ -1,6 +1,6 @@
 import { Link, usePage } from "@inertiajs/react";
 import { CalendarPlus } from "lucide-react";
-import { CardSeasonCorner } from "@/Components/Season/SeasonArt";
+import { CardSeasonCorner, DashboardSeasonScene } from "@/Components/Season/SeasonArt";
 import SeasonGreeting from "@/Components/Season/SeasonGreeting";
 import { Button } from "@/Components/ui/button";
 import { useFreshDashboard } from "@/hooks/use-fresh-dashboard";
@@ -35,7 +35,9 @@ export default function Dashboard({ dashboard }) {
 
     return (
         <div className="space-y-5 pb-8">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="relative isolate flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                {/* Beside the search bar, standing on the first card, with its sides faded out. */}
+                <DashboardSeasonScene className="-bottom-5 right-[27rem] -z-10 [mask-image:linear-gradient(to_right,transparent,black_16%,black_84%,transparent)]" />
                 <div>
                     <SeasonGreeting
                         className="text-2xl font-semibold tracking-tight"
@@ -67,4 +69,5 @@ export default function Dashboard({ dashboard }) {
     );
 }
 
-Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" seasonal children={page} />;
+// The search bar has the corner where the other dashboards show the season's scene.
+Dashboard.layout = (page) => <AuthenticatedLayout title="Dashboard" seasonal seasonScene={false} children={page} />;
