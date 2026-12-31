@@ -4,12 +4,11 @@ namespace App\Http\Controllers\Enrollment;
 
 use App\Http\Controllers\Controller;
 use App\Models\Faculty;
-use App\Models\Course;
+use App\Models\SchoolYear;
 use App\Services\EnrollmentSemester;
+use App\Services\EnrollmentStatistics;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class EnrollmentStatisticsController extends Controller
 {
@@ -25,260 +24,17 @@ class EnrollmentStatisticsController extends Controller
         ]);
     }
 
-    public function getEnrollmentStatistics(Request $request)
+    /** Every program for the registrar, and only those of their department for the others. */
+    public function getEnrollmentStatistics(Request $request, EnrollmentStatistics $statistics)
     {
-        $user = Auth::user();
+        $request->validate(['schoolYearId' => ['required', 'integer']]);
 
-        $schoolYearId = $request->schoolYearId;
+        $departmentIds = $request->user()->user_role === 'registrar'
+            ? null
+            : Faculty::where('faculty_id', $request->user()->id)->whereNotNull('department_id')->pluck('department_id');
 
-        $coursesReports =  [];
-    
-        if ($user->user_role == "program_head" || $user->user_role == "evaluator") {
-            $coursesReports =
-                Faculty::where('faculty_id', $user->id)
-                ->with([
-                    'Department.Course' => function ($query) use ($schoolYearId) {
-                        $query->withCount([
-                            // Total Male Students in All First-Year
-                            'YearSection as first_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 1)
-                                    ->where('gender', 'Male');
-                            },
-                            // Total Female Students in All First-Year
-                            'YearSection as first_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 1)
-                                    ->where('gender', 'Female');
-                            },
-                            // Total Male Students in All Second-Year
-                            'YearSection as second_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 2)
-                                    ->where('gender', 'Male');
-                            },
-                            // Total Female Students in All Second-Year
-                            'YearSection as second_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 2)
-                                    ->where('gender', 'Female');
-                            },
-                            // Total Male Students in All Second-Year
-                            'YearSection as third_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 3)
-                                    ->where('gender', 'Male');
-                            },
-                            // Total Female Students in All Second-Year
-                            'YearSection as third_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 3)
-                                    ->where('gender', 'Female');
-                            },
-                            // Total Male Students in All Second-Year
-                            'YearSection as fourth_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 4)
-                                    ->where('gender', 'Male');
-                            },
-                            // Total Female Students in All Second-Year
-                            'YearSection as fourth_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                                    ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                                    ->where('year_level_id', '=', 4)
-                                    ->where('gender', 'Female');
-                            },
-                            // Total Freshman
-                            'YearSection as freshman_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->where('student_type_id', '=', 1);
-                            },
-                            // Total Transferee
-                            'YearSection as transferee_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->where('student_type_id', '=', 2);
-                            },
-                            // Total Old
-                            'YearSection as old_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->where('student_type_id', '=', 3);
-                            },
-                            // Total Returnee
-                            'YearSection as returnee_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                                    ->where('student_type_id', '=', 4);
-                            },
-                            // Total students enrolled
-                            'YearSection as enrolled_student_count' => function ($sectionQuery) use ($schoolYearId) {
-                                $sectionQuery->where('school_year_id', $schoolYearId)
-                                    ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id');
-                            },
-                        ])->with(['YearSection' => function ($query) use ($schoolYearId) {
-                            $query->join('enrolled_students', 'year_section.id', '=', 'enrolled_students.year_section_id')
-                                ->join('course', 'course.id', '=', 'year_section.course_id')
-                                ->select(
-                                    'enrolled_students.date_enrolled',  // Only select the enrollment date
-                                    'course_id',
-                                    'course_name_abbreviation',
-                                    DB::raw('COUNT(enrolled_students.id) as total_students')
-                                )
-                                ->where('school_year_id', '=', $schoolYearId)
-                                ->groupBy('enrolled_students.date_enrolled', 'course_id', 'course_name_abbreviation'); // Group by date and course
-                        }]);
-                    },
-                ])
-                ->first();
-        } else if ($user->user_role == "registrar") {
-            $coursesReports =
-                Course::withCount([
-                    // Total Male Students in All First-Year
-                    'YearSection as first_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 1)
-                            ->where('gender', 'Male');
-                    },
-                    // Total Female Students in All First-Year
-                    'YearSection as first_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 1)
-                            ->where('gender', 'Female');
-                    },
-                    // Total Male Students in All Second-Year
-                    'YearSection as second_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 2)
-                            ->where('gender', 'Male');
-                    },
-                    // Total Female Students in All Second-Year
-                    'YearSection as second_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 2)
-                            ->where('gender', 'Female');
-                    },
-                    // Total Male Students in All Second-Year
-                    'YearSection as third_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 3)
-                            ->where('gender', 'Male');
-                    },
-                    // Total Female Students in All Second-Year
-                    'YearSection as third_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 3)
-                            ->where('gender', 'Female');
-                    },
-                    // Total Male Students in All Second-Year
-                    'YearSection as fourth_year_male_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 4)
-                            ->where('gender', 'Male');
-                    },
-                    // Total Female Students in All Second-Year
-                    'YearSection as fourth_year_female_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->join('users', 'users.id',  '=',  'enrolled_students.student_id')
-                            ->join('user_information', 'users.id',  '=',  'user_information.user_id')
-                            ->where('year_level_id', '=', 4)
-                            ->where('gender', 'Female');
-                    },
-                    // Total Freshman
-                    'YearSection as freshman_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->where('student_type_id', '=', 1);
-                    },
-                    // Total Transferee
-                    'YearSection as transferee_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->where('student_type_id', '=', 2);
-                    },
-                    // Total Old
-                    'YearSection as old_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->where('student_type_id', '=', 3);
-                    },
-                    // Total Returnee
-                    'YearSection as returnee_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id')
-                            ->where('student_type_id', '=', 4);
-                    },
-                    // Total students enrolled
-                    'YearSection as enrolled_student_count' => function ($sectionQuery) use ($schoolYearId) {
-                        $sectionQuery->where('school_year_id', $schoolYearId)
-                            ->join('enrolled_students', 'year_section.id',  '=',  'enrolled_students.year_section_id');
-                    },
-                ])
-                ->with(['YearSection' => function ($query) use ($schoolYearId) {
-                    $query->join('enrolled_students', 'year_section.id', '=', 'enrolled_students.year_section_id')
-                        ->join('course', 'course.id', '=', 'year_section.course_id')
-                        ->select(
-                            'enrolled_students.date_enrolled',  // Only select the enrollment date
-                            'course_id',
-                            'course_name_abbreviation',
-                            DB::raw('COUNT(enrolled_students.id) as total_students')
-                        )
-                        ->where('school_year_id', '=', $schoolYearId)
-                        ->groupBy('enrolled_students.date_enrolled', 'course_id', 'course_name_abbreviation'); // Group by date and course
-                }])
-                ->get();
-        }
-
-        return response([
-            "message" => "success",
-            "coursesReports" => $coursesReports,
-        ]);
+        return response()->json(
+            $statistics->forSemester(SchoolYear::findOrFail($request->integer('schoolYearId')), $departmentIds)
+        );
     }
-
 }

@@ -15,7 +15,8 @@ use Tests\TestCase;
 
 /**
  * Which semester the enrollment pages show, and the menu that switches it. What a closed one
- * refuses is in ScheduleLocksTest and StudentPagesDepartmentTest.
+ * refuses is in ScheduleLocksTest and StudentPagesDepartmentTest, and the numbers of the
+ * statistics page are in EnrollmentStatisticsTest.
  */
 class EnrollmentSemesterTest extends TestCase
 {
@@ -141,35 +142,6 @@ class EnrollmentSemesterTest extends TestCase
         // The NSTP director has a dashboard and a menu of their own.
         $this->actingAs($this->person('nstp_director'));
         $this->open('/enrollment-statistics')->assertNotFound()->assertJsonMissingPath('props.auth.semesters');
-    }
-
-    public function test_the_statistics_count_the_students_of_their_semester(): void
-    {
-        $this->threeSemesters();
-        Schema::table('user_information', fn (Blueprint $table) => $table->string('gender')->nullable());
-        Schema::table('enrolled_students', function (Blueprint $table) {
-            $table->foreignId('student_type_id')->default(1);
-            $table->date('date_enrolled')->default('2026-12-01');
-        });
-        // One BSIT student in the closed semester; two of BSIT and one of BSBA in the open one.
-        foreach ([[1, 1], [2, 1], [2, 1], [2, 2]] as $student => [$semester, $program]) {
-            $section = DB::table('year_section')->insertGetId([
-                'school_year_id' => $semester, 'course_id' => $program, 'year_level_id' => 1, 'section' => 'A',
-            ]);
-            DB::table('enrolled_students')->insert(['student_id' => $student, 'year_section_id' => $section]);
-        }
-        $students = fn (int $semester, string $programs) => collect(
-            $this->postJson('/api/get-enrollment-statistics', ['schoolYearId' => $semester])->assertOk()->json($programs)
-        )->pluck('enrolled_student_count', 'course_name_abbreviation')->all();
-
-        $this->assertSame(['BSIT' => 1, 'BSBA' => 0], $students(1, 'coursesReports'));
-        $this->assertSame(['BSIT' => 2, 'BSBA' => 1], $students(2, 'coursesReports'));
-
-        foreach (['program_head', 'evaluator'] as $role) {
-            $this->actingAs($this->person($role, 1));
-            $this->assertSame(['BSIT' => 1], $students(1, 'coursesReports.department.course'), $role);
-            $this->assertSame(['BSIT' => 2], $students(2, 'coursesReports.department.course'), $role);
-        }
     }
 
     public function test_the_old_address_leads_to_the_statistics(): void
