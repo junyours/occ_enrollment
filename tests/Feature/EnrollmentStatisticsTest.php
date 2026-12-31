@@ -150,6 +150,57 @@ class EnrollmentStatisticsTest extends TestCase
         $this->assertSame(['BSIT' => null], $returning(self::LAST_SUMMER));
     }
 
+    public function test_it_names_the_ones_who_did_not_come_back(): void
+    {
+        $it = $this->section(self::LAST_SECOND, 'BSIT', 1, 'B');
+        $second = $this->section(self::LAST_SECOND, 'BSIT', 2, 'A');
+        $business = $this->section(self::LAST_SECOND, 'BSBA', 1, 'A');
+        $people = [
+            'Santos' => $this->enroll($second, self::OLD, 'Female', '2026-01-05'),
+            'Reyes' => $this->enroll($it, self::OLD, 'Male', '2026-01-05'),
+            'Dela Cruz' => $this->enroll($it, self::OLD, 'Male', '2026-01-05'),
+            'Garcia' => $this->enroll($business, self::OLD, 'Male', '2026-01-05'),
+            'Stays' => $this->enroll($it, self::OLD, 'Male', '2026-01-05'),
+            'Shifts' => $this->enroll($it, self::OLD, 'Male', '2026-01-05'),
+            'Graduates' => $this->enroll($this->section(self::LAST_SECOND, 'BSIT', 4), self::OLD, 'Male', '2026-01-05'),
+        ];
+        foreach ($people as $lastName => $id) {
+            DB::table('users')->insert(['id' => $id, 'user_id_no' => "TEST-{$id}", 'user_role' => 'student', 'password' => 'not-a-real-password']);
+            DB::table('user_information')->where('user_id', $id)->update(['first_name' => 'Juan', 'middle_name' => 'D', 'last_name' => $lastName]);
+        }
+        $this->enroll($this->section(self::FIRST, 'BSIT', 2), self::OLD, 'Male', '2026-07-01', $people['Stays']);
+        $this->enroll($this->section(self::FIRST, 'BSBA', 2), self::OLD, 'Male', '2026-07-01', $people['Shifts']);
+
+        // By program, year level and last name.
+        $list = $this->notBack(self::FIRST);
+        $this->assertSame(['Dela Cruz', 'Reyes', 'Santos', 'Garcia'], array_column($list, 'last_name'));
+        // Nothing else about them, such as a contact number.
+        $this->assertSame([
+            'id' => $people['Dela Cruz'], 'user_id_no' => "TEST-{$people['Dela Cruz']}",
+            'last_name' => 'Dela Cruz', 'first_name' => 'Juan', 'middle_name' => 'D',
+            'program' => 2, 'year' => 1, 'section' => 'B',
+        ], $list[0]);
+
+        // As many names as the number on the page.
+        $returning = array_filter(array_column($this->statistics(self::FIRST)['programs'], 'returning'));
+        $this->assertCount(array_sum(array_column($returning, 'expected')) - array_sum(array_column($returning, 'back')), $list);
+
+        // A Summer follows no semester, and the first year of the SIS has nothing before it.
+        $this->assertSame([], $this->notBack(self::LAST_SUMMER));
+        $this->assertSame([], $this->notBack(self::LAST_FIRST));
+
+        foreach (['program_head', 'evaluator'] as $role) {
+            $this->actingAs($this->person($role, 2));
+            $this->assertSame(['Garcia'], array_column($this->notBack(self::FIRST), 'last_name'), $role);
+            $this->actingAs($this->person($role));
+            $this->assertSame([], $this->notBack(self::FIRST), $role);
+        }
+        foreach (['faculty', 'student', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role, 1));
+            $this->postJson('/api/enrollment-statistics/not-back', ['schoolYearId' => self::FIRST])->assertNotFound();
+        }
+    }
+
     public function test_program_heads_and_evaluators_only_get_their_own_department(): void
     {
         foreach (['BSIT', 'BSBA', 'BSA'] as $program) {
@@ -182,15 +233,22 @@ class EnrollmentStatisticsTest extends TestCase
         );
         $this->assertTrue($this->statistics(self::LAST_SECOND)['closed']);
 
-        $this->postJson('/api/get-enrollment-statistics', ['schoolYearId' => 99])->assertNotFound();
-        foreach ([null, 'First', [1]] as $wrong) {
-            $this->postJson('/api/get-enrollment-statistics', ['schoolYearId' => $wrong])->assertUnprocessable();
+        foreach (['/api/get-enrollment-statistics', '/api/enrollment-statistics/not-back'] as $address) {
+            $this->postJson($address, ['schoolYearId' => 99])->assertNotFound();
+            foreach ([null, 'First', [1]] as $wrong) {
+                $this->postJson($address, ['schoolYearId' => $wrong])->assertUnprocessable();
+            }
         }
     }
 
     private function statistics(int $semester): array
     {
         return $this->postJson('/api/get-enrollment-statistics', ['schoolYearId' => $semester])->assertOk()->json();
+    }
+
+    private function notBack(int $semester): array
+    {
+        return $this->postJson('/api/enrollment-statistics/not-back', ['schoolYearId' => $semester])->assertOk()->json();
     }
 
     private function section(int $semester, string $program, int $year, string $name = 'A', int $places = 40): int

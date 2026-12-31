@@ -4,6 +4,7 @@ import { Card } from "@/Components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/Components/ui/tooltip";
 import { busiestDay, countLastYear, countPlaces, countReturning, enrolledOn, lastYearGoesOn, showDate } from "./counts";
 import { Change } from "./Change";
+import { NotBack } from "./NotBack";
 
 /** Rolls to the new number when another program is picked. */
 function useRollingNumber(target) {
@@ -103,7 +104,7 @@ function FullSections({ programs }) {
     );
 }
 
-export function Tiles({ programs, statistics, total }) {
+export function Tiles({ programs, statistics, total, schoolYearId }) {
     const returning = countReturning(programs);
 
     return (
@@ -118,8 +119,12 @@ export function Tiles({ programs, statistics, total }) {
                     hint="Counts last semester's 1st to 3rd years who are enrolled again. The 4th years are left out because they graduate."
                     value={`${returning.share}%`}
                 >
-                    {returning.missing === 0 ? `All ${returning.expected.toLocaleString()} are enrolled`
-                        : `${returning.missing.toLocaleString()} of ${returning.expected.toLocaleString()} ${statistics.closed ? "did not enroll" : "have not enrolled yet"}`}
+                    {returning.missing === 0 ? `All ${returning.expected.toLocaleString()} are enrolled` : (
+                        <>
+                            {returning.missing.toLocaleString()} of {returning.expected.toLocaleString()} {statistics.closed ? "did not enroll" : "have not enrolled yet"}.{" "}
+                            <NotBack programs={programs} returning={returning} closed={statistics.closed} schoolYearId={schoolYearId} />
+                        </>
+                    )}
                 </Tile>
             )}
         </div>

@@ -13,6 +13,7 @@ use App\Http\Controllers\SchoolYear\SchoolYearController;
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator'])->group(function () {
     Route::get('/enrollment-statistics', [EnrollmentStatisticsController::class, 'view'])->name('enrollment.statistics');
     Route::post('/api/get-enrollment-statistics', [EnrollmentStatisticsController::class, 'getEnrollmentStatistics'])->name('get.enrollment.statistics');
+    Route::post('/api/enrollment-statistics/not-back', [EnrollmentStatisticsController::class, 'getNotBack'])->name('enrollment.statistics.not-back');
 
     // The address it had before, so old bookmarks still work.
     Route::get('/dashboard', fn (Request $request) => redirect()->route('enrollment.statistics', $request->query()))->name('dashboard');

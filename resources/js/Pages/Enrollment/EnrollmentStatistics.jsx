@@ -2,10 +2,9 @@ import { useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import axios from 'axios';
 import { usePage } from '@inertiajs/react';
-import { Button } from '@/Components/ui/button';
 import { Skeleton } from '@/Components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
-import { AlertCircle, RefreshCw, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { useQuery } from '@tanstack/react-query';
 import { semesterName } from '@/Lib/semester';
 import { cn } from '@/Lib/Utils';
@@ -13,6 +12,7 @@ import EnrollmentStatisticsSkeleton from './Skeleton/EnrollmentStatisticsSkeleto
 import { countPlaces } from './StatisticsPartials/counts';
 import { EnrolledPerDay } from './StatisticsPartials/EnrolledPerDay';
 import { Genders } from './StatisticsPartials/Genders';
+import { LoadError } from './StatisticsPartials/LoadError';
 import { ProgramsTable } from './StatisticsPartials/ProgramsTable';
 import { SectionsMap } from './StatisticsPartials/SectionsMap';
 import { StudentTypes } from './StatisticsPartials/StudentTypes';
@@ -25,16 +25,6 @@ const NobodyEnrolled = ({ program }) => (
     <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-16 text-center">
         <Users aria-hidden="true" className="size-10 text-muted-foreground/50" />
         <p className="mt-3 text-sm font-medium">No one is enrolled{program && ` in ${program}`} this semester.</p>
-    </div>
-);
-
-const LoadError = ({ onRetry }) => (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-        <p className="flex items-start gap-2 text-sm">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-            We couldn't load the statistics. Check your connection, then try again.
-        </p>
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}><RefreshCw aria-hidden="true" />Try again</Button>
     </div>
 );
 
@@ -58,7 +48,7 @@ export default function EnrollmentStatistics({ schoolYear, hide }) {
                     {title}
                     {!isError && <Skeleton className="h-9 w-full rounded-lg sm:w-96" />}
                 </div>
-                {isError ? <LoadError onRetry={() => refetch()} /> : <EnrollmentStatisticsSkeleton />}
+                {isError ? <LoadError what="statistics" onRetry={() => refetch()} /> : <EnrollmentStatisticsSkeleton />}
             </div>
         )
     }
@@ -92,7 +82,7 @@ export default function EnrollmentStatistics({ schoolYear, hide }) {
 
             {total === 0 ? <NobodyEnrolled program={every.length > 1 && program?.abbreviation} /> : (
                 <>
-                    <Tiles programs={programs} statistics={data} total={total} />
+                    <Tiles programs={programs} statistics={data} total={total} schoolYearId={schoolYear.id} />
                     <div className={cn('grid gap-4', !isShort && 'min-[1400px]:grid-cols-[minmax(0,1fr)_380px]')}>
                         {program
                             ? <SectionsMap sections={program.sections} />

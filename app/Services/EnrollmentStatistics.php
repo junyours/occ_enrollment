@@ -57,6 +57,38 @@ class EnrollmentStatistics
         ];
     }
 
+    /**
+     * The students behind the "came back" number who are not enrolled again, with the program,
+     * year level and section they had last semester. Without contact details: program heads and
+     * evaluators see this list too.
+     */
+    public function notBack(SchoolYear $semester, ?Collection $departmentIds = null): Collection
+    {
+        return $this->expectedBack($semester)
+            ?->join('course', 'course.id', '=', 'section.course_id')
+            ->join('users', 'users.id', '=', 'enrolled.student_id')
+            ->leftJoin('user_information as info', 'info.user_id', '=', 'users.id')
+            ->whereNull('again.student_id')
+            ->when($departmentIds !== null, fn (Builder $query) => $query->whereIn('course.department_id', $departmentIds))
+            // The programs in the order of the page.
+            ->orderBy('course.department_id')
+            ->orderBy('course.course_name_abbreviation')
+            ->orderBy('section.year_level_id')
+            ->orderBy('info.last_name')
+            ->orderBy('info.first_name')
+            ->get([
+                'users.id',
+                'users.user_id_no',
+                'info.last_name',
+                'info.first_name',
+                'info.middle_name',
+                'section.course_id as program',
+                'section.year_level_id as year',
+                'section.section',
+            ])
+            ?? collect();
+    }
+
     private function programs(?Collection $departmentIds): Collection
     {
         return DB::table('course')
@@ -139,26 +171,29 @@ class EnrollmentStatistics
      */
     private function returning(SchoolYear $semester): Collection
     {
-        $before = $this->semesterBefore($semester);
-
-        if (! $before) {
-            return collect();
-        }
-
-        return $this->enrolled($before)
-            ->leftJoinSub(
-                $this->enrolled($semester)->select('enrolled.student_id')->distinct(),
-                'again', 'again.student_id', '=', 'enrolled.student_id'
-            )
-            ->where('section.year_level_id', '<', self::LAST_YEAR_LEVEL)
-            ->groupBy('section.course_id')
+        return $this->expectedBack($semester)
+            ?->groupBy('section.course_id')
             ->get([
                 'section.course_id',
                 DB::raw('COUNT(DISTINCT enrolled.student_id) as expected'),
                 DB::raw('COUNT(DISTINCT again.student_id) as back'),
             ])
             ->keyBy('course_id')
-            ->map(fn (object $row) => ['expected' => (int) $row->expected, 'back' => (int) $row->back]);
+            ->map(fn (object $row) => ['expected' => (int) $row->expected, 'back' => (int) $row->back])
+            ?? collect();
+    }
+
+    /** Last semester's 1st to 3rd years, with `again.student_id` for the ones who are enrolled again. */
+    private function expectedBack(SchoolYear $semester): ?Builder
+    {
+        $before = $this->semesterBefore($semester);
+
+        return $before ? $this->enrolled($before)
+            ->leftJoinSub(
+                $this->enrolled($semester)->select('enrolled.student_id')->distinct(),
+                'again', 'again.student_id', '=', 'enrolled.student_id'
+            )
+            ->where('section.year_level_id', '<', self::LAST_YEAR_LEVEL) : null;
     }
 
     private function lastYear(SchoolYear $semester): ?SchoolYear
