@@ -38,6 +38,18 @@ class EnrollmentSemester
         return $picked ?? $semesters->firstWhere('id', session(self::REMEMBERED)) ?? $start;
     }
 
+    /**
+     * The semester for a new student's ID number: the one their form showed, or else the one in
+     * the menu. A closed one gives way to the open one. Null when no enrollment is open.
+     */
+    public function forNewStudent(?int $shownId = null): ?SchoolYear
+    {
+        $semesters = $this->all();
+
+        return collect([$semesters->firstWhere('id', $shownId), $this->chosen(), $this->start($semesters)])
+            ->first(fn (?SchoolYear $semester) => $semester && ! $this->isClosed($semester));
+    }
+
     /** Every semester, the newest first. */
     public function all(): Collection
     {
@@ -54,6 +66,7 @@ class EnrollmentSemester
             'id' => $semester->id,
             'start_year' => $semester->start_year,
             'end_year' => $semester->end_year,
+            'semester_id' => $semester->semester_id,
             'semester_name' => $semester->Semester?->semester_name,
             'status' => $this->status($semester),
         ];

@@ -16,7 +16,7 @@ import StudentGrades from '../components/StudentGrades';
 import PaginationPages from '@/Components/ui/PaginationPages';
 import { Dialog, DialogContent } from '@/Components/ui/dialog';
 
-export default function StudentList({ students, filters }) {
+export default function StudentList({ students, filters, newStudentSemester }) {
 
     const [search, setSearch] = useState(filters.search || '');
     const [open, setOpen] = useState(false);
@@ -210,7 +210,7 @@ export default function StudentList({ students, filters }) {
                 </CardContent>
             </Card>
             {(editMode || open) && (
-                <AddStudent open={open} setOpen={setOpen} student={studentEdit} editing={editMode} setEditing={setEditMode} setStudent={setStudentEdit} />
+                <AddStudent open={open} setOpen={setOpen} student={studentEdit} editing={editMode} setEditing={setEditMode} setStudent={setStudentEdit} semester={newStudentSemester} />
             )}
             {selectedStudent?.id && (
                 <Dialog open={!!selectedStudent.id} onOpenChange={setSelectedStudent} className="ourline-none">

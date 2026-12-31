@@ -11,13 +11,13 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { cn, formatPhoneNumber } from '@/Lib/Utils';
+import { semesterName } from '@/Lib/semester';
 import { useForm } from '@inertiajs/react';
 import {
     Check,
     CalendarDays,
     ChevronLeft,
     ChevronRight,
-    CircleHelp,
     LoaderCircle,
     MapPin,
     TriangleAlert,
@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react'
 import { useToast } from '@/hooks/use-toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
 import { Calendar } from '@/Components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover';
 import { Field } from '@/Components/ui/field';
@@ -55,7 +54,24 @@ const Required = () => <span className="text-destructive">*</span>;
 const fieldClass = (hasError) =>
     cn(hasError && 'border-destructive focus-visible:ring-destructive');
 
-function AddStudent({ open, setOpen, student, editing, setEditing, setStudent }) {
+/** What a new student's ID number starts with. The semester is null when no enrollment is open. */
+const NewStudentId = ({ semester }) =>
+    semester ? (
+        <div className="rounded-md bg-muted px-3 py-2">
+            <p className="text-sm">
+                The ID number will start with <span className="font-semibold">{semester.start_year}-{semester.semester_id}</span>.
+            </p>
+            <p className="text-xs text-muted-foreground">
+                For {semesterName(semester)}. Switch the semester in the menu to change it.
+            </p>
+        </div>
+    ) : (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            New students can't be added right now, because no enrollment is open.
+        </p>
+    );
+
+function AddStudent({ open, setOpen, student, editing, setEditing, setStudent, semester }) {
     const [page, setPage] = useState(1);
     const [errorMessage, setErrorMessage] = useState('');
     const { toast } = useToast()
@@ -63,6 +79,7 @@ function AddStudent({ open, setOpen, student, editing, setEditing, setStudent })
     const { data, setData, post, processing, errors, setError, clearErrors, reset } = useForm({
         id: editing ? student.id : 0,
         user_id_no: editing ? student.user_id_no : '',
+        school_year_id: semester?.id,
         first_name: editing ? student.first_name : '',
         middle_name: editing ? student.middle_name : '',
         last_name: editing ? student.last_name : '',
@@ -243,7 +260,15 @@ function AddStudent({ open, setOpen, student, editing, setEditing, setStudent })
     return (
         <div>
             <Dialog open={open} onOpenChange={closeDialog}>
-                <DialogContent className="sm:max-w-lg">
+                <DialogContent
+                    className="sm:max-w-lg"
+                    // Edit doesn't start in its first field: a stray key would replace the ID number.
+                    onOpenAutoFocus={(event) => {
+                        if (!editing) return;
+                        event.preventDefault();
+                        event.currentTarget.focus();
+                    }}
+                >
                     <DialogHeader>
                         <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -303,30 +328,20 @@ function AddStudent({ open, setOpen, student, editing, setEditing, setStudent })
                             >
                                 {page == 1 && (
                                     <div className='flex flex-col gap-4 pt-4'>
-                                        <div className="space-y-1.5">
-                                            <div className='flex gap-2 items-center'>
-                                                <Label htmlFor="user_id_no">
-                                                    ID number {editing && <Required />}
-                                                </Label>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <Button type="button" variant="ghost" size="icon" className="h-5 w-5">
-                                                            <CircleHelp className='h-4 w-4 text-blue-500 cursor-pointer' />
-                                                        </Button>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent>
-                                                        Use this only for old students who don't have records in the system.
-                                                    </TooltipContent>
-                                                </Tooltip>
+                                        {editing ? (
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="user_id_no">ID number <Required /></Label>
+                                                <Input
+                                                    id="user_id_no"
+                                                    name="user_id_no"
+                                                    value={data.user_id_no}
+                                                    onChange={handleChange}
+                                                    className={fieldClass(errors.user_id_no)}
+                                                />
                                             </div>
-                                            <Input
-                                                id="user_id_no"
-                                                name="user_id_no"
-                                                value={data.user_id_no}
-                                                onChange={handleChange}
-                                                className={fieldClass(errors.user_id_no)}
-                                            />
-                                        </div>
+                                        ) : (
+                                            <NewStudentId semester={semester} />
+                                        )}
 
                                         <div className="grid grid-cols-2 gap-3">
                                             <div className="space-y-1.5">

@@ -12,8 +12,8 @@ use App\Models\User;
 use App\Models\UserInformation;
 use App\Models\UserParents;
 use App\Models\UserPresentAddress;
+use App\Services\EnrollmentSemester;
 use App\Services\OwnDepartment;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -175,7 +175,7 @@ class UserController extends Controller
      * Program heads find every student here, but see the email and contact number of their own
      * department's only.
      */
-    public function viewStudent(Request $request, OwnDepartment $ownDepartment)
+    public function viewStudent(Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $user = Auth::user();
         $ownContactsOnly = $user->user_role === 'program_head';
@@ -219,7 +219,8 @@ class UserController extends Controller
         return match ($user->user_role) {
             'registrar' =>  Inertia::render('UserManagement/StudentList', [
                 'students' => $students,
-                'filters' => $request->only(['search'])
+                'filters' => $request->only(['search']),
+                'newStudentSemester' => optional($semesters->forNewStudent(), fn ($semester) => $semesters->describe($semester)),
             ]),
             'program_head' => Inertia::render('ProgramHead/StudentList/Index', [
                 'students' => $students,
@@ -447,19 +448,8 @@ class UserController extends Controller
         return response()->json($data, 200);
     }
 
-    public function addStudent(Request $request)
+    public function addStudent(Request $request, EnrollmentSemester $semesters)
     {
-        if ($request->user_id_no) {
-            $userIdExist = User::where('user_id_no', '=', $request->user_id_no)
-                ->first();
-
-            if ($userIdExist) {
-                return back()->withErrors([
-                    'user_id_no' => 'ID number already exists.',
-                ]);
-            }
-        }
-
         $studentExist = UserInformation::where('first_name', '=', $request->first_name)
             ->where('last_name', '=', $request->last_name)
             ->join('users', 'users.id', '=', 'user_information.user_id')
@@ -481,12 +471,7 @@ class UserController extends Controller
             ]);
         }
 
-        $userId = User::select('user_id_no')
-            ->where('user_role', '=', 'student')
-            ->orderBy('user_id_no', 'desc')
-            ->first();
-
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->forNewStudent($request->integer('school_year_id'));
 
         if (!$schoolYear) {
             return back()->withErrors([
@@ -494,15 +479,12 @@ class UserController extends Controller
             ]);
         }
 
-        $lastFive = substr($userId->user_id_no, -5);
-        $studLastFiveDigits = str_pad(((int) $lastFive + 1), 5, '0', STR_PAD_LEFT);
-
-        $studentID = $schoolYear->start_year . '-' . $schoolYear->semester_id . '-' . $studLastFiveDigits;
+        $studentID = $this->newStudentId($schoolYear);
 
         $password = $this->generateRandomPassword();
 
         $user = User::create([
-            'user_id_no' => $request->user_id_no ?? $studentID,
+            'user_id_no' => $studentID,
             'password' => Hash::make($password),
             'email' => $request->email_address,
             'user_role' => 'student',
@@ -525,7 +507,7 @@ class UserController extends Controller
             "first_name" => ucwords(strtolower($request->first_name)),
             "middle_name" => ucwords(strtolower($request->middle_name)),
             "last_name" => ucwords(strtolower($request->last_name)),
-            "user_id_no" => $request->user_id_no ?? $studentID
+            "user_id_no" => $studentID
         ];
 
         if ($request->email_address) {
@@ -746,48 +728,20 @@ class UserController extends Controller
         return str_shuffle($password);
     }
 
-    private function getPreparingOrOngoingSchoolYear()
+    /**
+     * An ID number like 2026-1-12345: the school year and semester the student starts in, and a
+     * number that keeps counting through both. Two semesters can be open at once, so the ID that
+     * sorts last may not have the highest number. Old students' IDs were typed by hand, so only
+     * the numbers since last school year count.
+     */
+    private function newStudentId(SchoolYear $schoolYear): string
     {
-        $today = Carbon::now(); // Get today's date
-        $twoWeeksBeforeToday = $today->copy()->subWeeks(2); // 2 weeks before today, stored separately
-        $twoWeeksAfterToday = $today->copy()->addWeeks(2); // 2 weeks after today, stored separately
+        $highest = User::where('user_role', 'student')
+            ->where('user_id_no', 'like', '____-_-_____')
+            ->where('user_id_no', '>=', (string) ($schoolYear->start_year - 1))
+            ->max(DB::raw('CAST(SUBSTR(user_id_no, 8) AS UNSIGNED)'));
 
-        // Check if enrollment preparation is within 2 weeks before today and today
-        $enrollmentPreparation = SchoolYear::whereDate('start_date', '>=', $today->toDateString())
-            ->whereDate('start_date', '<=', $twoWeeksAfterToday->toDateString())
-            ->first();
-
-        // Check if enrollment is ongoing (start_date <= today <= end_date)
-        $enrollmentOngoing = SchoolYear::whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->first();
-
-        $schoolYear = null;
-        $status = null;
-        $preparation = false;
-
-        // Determine the status and set the school year accordingly
-        if ($enrollmentOngoing) {
-            // If enrollment is ongoing, set preparation to false
-            $status = 'ongoing';
-            $schoolYear = $enrollmentOngoing;
-            $preparation = false;
-        } elseif ($enrollmentPreparation) {
-            // If enrollment is in preparation, set status to preparing
-            $status = 'preparing';
-            $schoolYear = $enrollmentPreparation;
-            $preparation = true;
-        } else {
-            // No enrollment preparation or ongoing, set status to false
-            $status = false;
-        }
-
-        // Return status, preparation, and school year
-        return [
-            'status' => $status,
-            'preparation' => $preparation,
-            'school_year' => $schoolYear
-        ];
+        return "{$schoolYear->start_year}-{$schoolYear->semester_id}-" . str_pad((int) $highest + 1, 5, '0', STR_PAD_LEFT);
     }
 
     public function searchStudent(Request $request)
