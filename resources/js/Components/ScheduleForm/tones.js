@@ -29,7 +29,7 @@ export const BARS = {
 // The icons that say whose time is taken. Not in blue, green, amber or red: those
 // already say something in the week.
 export const PARTS = {
-    section: 'bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900',
-    room: 'bg-cyan-700 text-white dark:bg-cyan-500 dark:text-cyan-950',
-    instructor: 'bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950',
+    section: 'bg-slate-300 text-slate-800 dark:bg-slate-600 dark:text-slate-100',
+    room: 'bg-cyan-200 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200',
+    instructor: 'bg-violet-200 text-violet-700 dark:bg-violet-900 dark:text-violet-200',
 };
