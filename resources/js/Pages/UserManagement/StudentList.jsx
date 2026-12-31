@@ -82,7 +82,7 @@ export default function StudentList({ students, filters, newStudentSemester }) {
                                     type="text"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Search students by name or email..."
+                                    placeholder="Search by name, ID number or email"
                                     className="pl-10 w-full"
                                 />
                             </div>

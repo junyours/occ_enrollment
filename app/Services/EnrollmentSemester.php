@@ -115,7 +115,7 @@ class EnrollmentSemester
     }
 
     /** The one open for enrollment, or opening within two weeks, or else the current one. */
-    private function start(Collection $semesters): ?SchoolYear
+    public function start(Collection $semesters): ?SchoolYear
     {
         // More than one can be open: the current one goes first.
         $inTurn = $semesters->sortBy([['is_current', 'desc'], ['id', 'asc']]);

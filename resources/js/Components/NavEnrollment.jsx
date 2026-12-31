@@ -4,6 +4,7 @@ import {
     ChartColumn,
     DoorClosed,
     GraduationCap,
+    LayoutDashboard,
     NotebookText,
     User,
 } from "lucide-react";
@@ -96,6 +97,12 @@ export function NavEnrollment() {
 
     return (
         <SidebarGroup className={cn("border-b border-sidebar-border pb-4", expanded ? "gap-4" : "gap-3")}>
+            {user.user_role === "registrar" && (
+                <SidebarMenu className="gap-1">
+                    {renderItem({ name: "Dashboard", route: "dashboard", icon: LayoutDashboard })}
+                </SidebarMenu>
+            )}
+
             {expanded && (
                 <SemesterSwitch
                     semester={semester}

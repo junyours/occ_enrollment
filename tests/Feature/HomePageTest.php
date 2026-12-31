@@ -39,10 +39,10 @@ class HomePageTest extends TestCase
         'nstp_faculty' => '/instructor/dashboard',
         'evaluator' => '/instructor/dashboard',
         'program_head' => '/instructor/dashboard',
-        'registrar' => '/classes',
+        'registrar' => '/dashboard',
     ];
 
-    private const ENROLLMENT_ROLES = ['registrar', 'program_head', 'evaluator'];
+    private const ENROLLMENT_ROLES = ['program_head', 'evaluator'];
 
     protected function setUp(): void
     {
@@ -115,7 +115,10 @@ class HomePageTest extends TestCase
                 $this->actingAs($this->person($role))->get('/')->assertRedirect($isOn ? '/enrollment-statistics' : self::PAGES[$role]);
             }
 
-            $this->actingAs($this->person('faculty'))->get('/')->assertRedirect(self::PAGES['faculty']);
+            // The registrar's dashboard has the enrollment on it, all year.
+            foreach (['faculty', 'registrar'] as $role) {
+                $this->actingAs($this->person($role))->get('/')->assertRedirect(self::PAGES[$role]);
+            }
         }
     }
 

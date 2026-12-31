@@ -73,25 +73,14 @@ class SchoolYearController extends Controller
 
     private function withEnrollmentStatus(SchoolYear $schoolYear)
     {
-        // Compare date-only values in the school's timezone, including the ending day.
-        $today = Carbon::today(config('app.timezone'))->toDateString();
-        $start = substr((string) $schoolYear->start_date, 0, 10);
-        $end = substr((string) $schoolYear->end_date, 0, 10);
-
-        if (! $start || ! $end || $start > $end || $today > $end) {
-            $status = 'closed';
-        } elseif ($today < $start) {
-            $status = 'scheduled';
-        } else {
-            $status = (bool) $schoolYear->allow_enrollment ? 'open' : 'paused';
-        }
+        $status = $schoolYear->enrollmentStatus();
 
         $schoolYear->setAttribute('enrollment_status', $status);
-        $schoolYear->setAttribute('status_date', $today);
+        $schoolYear->setAttribute('status_date', Carbon::today(config('app.timezone'))->toDateString());
         // Retain these response fields for existing consumers.
         $schoolYear->setAttribute('enrollment_ongoing', $status === 'open');
         $schoolYear->setAttribute('preparation', $status === 'scheduled'
-            && $start <= Carbon::today(config('app.timezone'))->addWeeks(2)->toDateString());
+            && substr((string) $schoolYear->start_date, 0, 10) <= Carbon::today(config('app.timezone'))->addWeeks(2)->toDateString());
 
         // Grade upload opens and closes on dates set on the registrar's
         // Grade Submission page.

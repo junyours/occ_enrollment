@@ -1,13 +1,13 @@
 <?php
 
 use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
 use App\Http\Controllers\Enrollment\SubjectChangeController;
 use App\Http\Controllers\Enrollment\EnrollmentStatisticsController;
+use App\Http\Controllers\Registrar\RegistrarDashboardController;
 use App\Http\Controllers\SchoolYear\SchoolYearController;
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator'])->group(function () {
@@ -15,8 +15,7 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::post('/api/get-enrollment-statistics', [EnrollmentStatisticsController::class, 'getEnrollmentStatistics'])->name('get.enrollment.statistics');
     Route::post('/api/enrollment-statistics/not-back', [EnrollmentStatisticsController::class, 'getNotBack'])->name('enrollment.statistics.not-back');
 
-    // The address it had before, so old bookmarks still work.
-    Route::get('/dashboard', fn (Request $request) => redirect()->route('enrollment.statistics', $request->query()))->name('dashboard');
+    Route::get('/dashboard', [RegistrarDashboardController::class, 'view'])->name('dashboard');
 });
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator,nstp_director'])->group(function () {
@@ -84,6 +83,10 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
 });
 
 Route::middleware(['auth', 'maintenance', 'registrar'])->group(function () {
+    // The lists behind the dashboard's "See classes" buttons.
+    Route::get('/api/dashboard/classes-without-teacher', [RegistrarDashboardController::class, 'classesWithoutTeacher'])->name('dashboard.classes-without-teacher');
+    Route::get('/api/dashboard/unfinished-classes', [RegistrarDashboardController::class, 'unfinishedClasses'])->name('dashboard.unfinished-classes');
+
     Route::post('/schoolyear/view-subject-students/{schoolYearId}', [EnrollmentCourseSectionController::class, 'viewSubjectStudents'])->name('enrollment.schoolyear.view-subject-students');
     Route::post('/schoolyear/subjects/{schoolYearId}', [EnrollmentCourseSectionController::class, 'getSubjects'])->name('enrollment.schoolyear.subjects-list');
     Route::get('/enrollment/schoolyear/{schoolYearId}/subject/{subjectId}/students-download', [EnrollmentCourseSectionController::class, 'downloadSubjectStudents'])->name('enrollment.subject.students-download');

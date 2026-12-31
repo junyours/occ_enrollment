@@ -190,9 +190,12 @@ class UserController extends Controller
             'user_information.last_name',
         )->when($request->search, function ($query, $search) use ($ownContactsOnly, $ownDepartment) {
             $query->where(function ($q) use ($search, $ownContactsOnly, $ownDepartment) {
-                $q->where('first_name', 'like', '%' . $search . '%')
-                    ->orWhere('last_name', 'like', '%' . $search . '%')
-                    ->orWhere('user_id_no', 'like', '%' . $search . '%');
+                // Every word has to match, so "Juan Cruz" and "Cruz, Juan" find the same student.
+                $q->where(function ($q) use ($search) {
+                    foreach (preg_split('/[\s,.]+/', $search, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+                        $q->whereAny(['first_name', 'middle_name', 'last_name', 'user_id_no'], 'like', '%' . $word . '%');
+                    }
+                });
 
                 // Finding a student by an email that is hidden would still tell whose it is.
                 $ownContactsOnly

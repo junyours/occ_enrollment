@@ -85,6 +85,10 @@ class StudentListContactsTest extends TestCase
         // Names and ID numbers still find everyone.
         $this->assertSame(['id-other'], $found('id-other'));
         $this->assertSame(['id-other'], $found('Last other'));
+        // A full name too, in either order.
+        $this->assertSame(['id-other'], $found('First Last other'));
+        $this->assertSame(['id-other'], $found('Last other, First'));
+        $this->assertSame([], $found('Last other Nobody'));
 
         $this->actingAs($this->person('registrar', 1));
         $this->assertSame(['id-other'], $found('other.mail@'));

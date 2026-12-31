@@ -89,6 +89,20 @@ class EnrollmentStatistics
             ?? collect();
     }
 
+    /** Three numbers of the whole school, added up as the page does. */
+    public function totals(SchoolYear $semester): array
+    {
+        $sections = $this->sections($semester)->flatten(1);
+        $returning = $this->returning($semester);
+
+        return [
+            'students' => $sections->sum('students'),
+            // A section over its limit has no places left, not fewer than none.
+            'places_left' => $sections->sum(fn (array $section) => max($section['places'] - $section['students'], 0)),
+            'not_back' => $returning->sum('expected') - $returning->sum('back'),
+        ];
+    }
+
     private function programs(?Collection $departmentIds): Collection
     {
         return DB::table('course')

@@ -1,50 +1,17 @@
-import { useEffect, useRef } from 'react'
-import { Link, router, usePage, usePoll } from '@inertiajs/react'
+import { Link, usePage } from '@inertiajs/react'
 import { CalendarDays } from 'lucide-react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
+import { useFreshDashboard } from '@/hooks/use-fresh-dashboard'
 import { formatName } from '@/Lib/InfoUtils'
 import { cn } from '@/Lib/Utils'
 import ClassList from './Partials/ClassList'
 import StudentsToWatch from './Partials/StudentsToWatch'
 import TodayClasses from './Partials/TodayClasses'
 import TodoList from './Partials/TodoList'
-import { formatDay, schoolHour } from './dashboardUtils'
+import { formatDay, greeting, schoolHour } from './dashboardUtils'
 import SeasonGreeting from '@/Components/Season/SeasonGreeting'
 import { CardSeasonCorner } from '@/Components/Season/SeasonArt'
-
-// Keeps the numbers current while the page stays open: every few minutes,
-// and right away on coming back to the tab after a while.
-function useFreshDashboard() {
-    usePoll(3 * 60 * 1000, { only: ['dashboard'] })
-    const hiddenAt = useRef(null)
-
-    useEffect(() => {
-        const onChange = () => {
-            if (document.visibilityState === 'hidden') {
-                hiddenAt.current = Date.now()
-                return
-            }
-
-            if (hiddenAt.current && Date.now() - hiddenAt.current > 60 * 1000) {
-                router.reload({ only: ['dashboard'] })
-            }
-
-            hiddenAt.current = null
-        }
-
-        document.addEventListener('visibilitychange', onChange)
-
-        return () => document.removeEventListener('visibilitychange', onChange)
-    }, [])
-}
-
-function greeting(hour) {
-    if (hour < 12) return 'Good morning'
-    if (hour < 18) return 'Good afternoon'
-
-    return 'Good evening'
-}
 
 function semesterLabel(schoolYear) {
     if (!schoolYear) return null

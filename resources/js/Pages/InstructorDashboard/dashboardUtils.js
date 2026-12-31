@@ -65,6 +65,13 @@ export function schoolHour(iso) {
     }).format(new Date(iso)))
 }
 
+export function greeting(hour) {
+    if (hour < 12) return 'Good morning'
+    if (hour < 18) return 'Good afternoon'
+
+    return 'Good evening'
+}
+
 // A class's page; `tab` opens one of its tabs. The NSTP page has Students
 // and Grades only.
 export function classUrl(ref, tab) {

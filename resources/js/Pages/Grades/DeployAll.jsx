@@ -55,9 +55,10 @@ function Skipped({ skipped, schoolYear }) {
 /**
  * Deploys every verified class of a period at once, after asking: the whole
  * school year's, or one teacher's (`teacher`: their id and name). Shows
- * nothing while there's nothing to deploy or to say.
+ * nothing while there's nothing to deploy or to say, and `placeholder` until
+ * it knows. `onDeployed` runs after a run that deployed any, also one that stopped halfway.
  */
-export default function DeployAllButton({ schoolYear, period, teacher, label = 'Deploy all', size = 'default' }) {
+export default function DeployAllButton({ schoolYear, period, teacher, label = 'Deploy all', size = 'default', placeholder = null, onDeployed }) {
     const client = useQueryClient()
     const [open, setOpen] = useState(false)
     // While deploying: what was confirmed, and how far it is.
@@ -71,7 +72,8 @@ export default function DeployAllButton({ schoolYear, period, teacher, label = '
     const data = preview.data
     const total = data ? data.classes.length + data.sections.length : 0
 
-    if (!data || (total === 0 && data.skipped.length === 0 && !run)) return null
+    if (!data) return preview.isError ? null : placeholder
+    if (total === 0 && data.skipped.length === 0 && !run) return null
 
     const semester = schoolYear.semester_name ?? schoolYear.semester?.semester_name
     const running = run !== null && !run.failed
@@ -86,6 +88,7 @@ export default function DeployAllButton({ schoolYear, period, teacher, label = '
             } catch (error) {
                 setRun({ done, all, failed: { left: left.slice(index), deployed, message: error.response?.status === 422 ? error.response.data.message : null } })
                 refresh()
+                if (deployed > 0) onDeployed?.()
                 return
             }
         }
@@ -94,6 +97,7 @@ export default function DeployAllButton({ schoolYear, period, teacher, label = '
         await refresh()
         setRun(null)
         setOpen(false)
+        onDeployed?.()
         toast.success(`${period === 'final' ? 'Final' : 'Midterm'} grades of ${count(deployed, 'class', 'classes')} deployed`, {
             description: deployed < all ? `${count(all - deployed, 'class was', 'classes were')} already deployed or changed in the meantime.` : undefined,
         })

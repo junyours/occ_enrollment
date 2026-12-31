@@ -77,7 +77,7 @@ function errorText(error) {
     return Object.values(data?.errors ?? {}).flat()[0] || data?.message || 'Couldn’t save. Please try again.'
 }
 
-function UploadDialog({ open, onOpenChange, schoolYearId, period, upload, timeZone }) {
+export function UploadDialog({ open, onOpenChange, schoolYearId, period, upload, timeZone }) {
     const client = useQueryClient()
     const formId = useId()
     const label = LABEL[period]

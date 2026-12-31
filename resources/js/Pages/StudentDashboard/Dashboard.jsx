@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { Link, router, usePoll } from '@inertiajs/react'
+import { Link } from '@inertiajs/react'
 import {
     AlertTriangle,
     CalendarDays,
@@ -12,6 +11,7 @@ import {
 
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
+import { useFreshDashboard } from '@/hooks/use-fresh-dashboard'
 import { formatFullName, cn } from '@/Lib/Utils'
 import FreeTime from '@/Pages/InstructorDashboard/Partials/FreeTime'
 import Section from '@/Pages/InstructorDashboard/Partials/Section'
@@ -22,6 +22,7 @@ import {
     formatDay,
     formatMoment,
     formatShortDay,
+    greeting,
     plural,
     relativeDay,
     schoolHour,
@@ -32,39 +33,6 @@ import SeasonGreeting from '@/Components/Season/SeasonGreeting'
 import { CardSeasonCorner } from '@/Components/Season/SeasonArt'
 
 const ROW_LINK = 'group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-
-// Keeps the page current while it stays open: every few minutes, and right
-// away on coming back to the tab after a while.
-function useFreshDashboard() {
-    usePoll(3 * 60 * 1000, { only: ['dashboard'] })
-    const hiddenAt = useRef(null)
-
-    useEffect(() => {
-        const onChange = () => {
-            if (document.visibilityState === 'hidden') {
-                hiddenAt.current = Date.now()
-                return
-            }
-
-            if (hiddenAt.current && Date.now() - hiddenAt.current > 60 * 1000) {
-                router.reload({ only: ['dashboard'] })
-            }
-
-            hiddenAt.current = null
-        }
-
-        document.addEventListener('visibilitychange', onChange)
-
-        return () => document.removeEventListener('visibilitychange', onChange)
-    }, [])
-}
-
-function greeting(hour) {
-    if (hour < 12) return 'Good morning'
-    if (hour < 18) return 'Good afternoon'
-
-    return 'Good evening'
-}
 
 function semesterLabel(schoolYear) {
     if (!schoolYear) return null

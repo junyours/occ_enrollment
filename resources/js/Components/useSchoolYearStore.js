@@ -95,6 +95,18 @@ export const useSchoolYearStore = create((set, get) => ({
         }
     },
 
+    // For a link to a page with the picker, so it opens on this semester instead of the current one
+    openOn: ({ id, start_year, end_year, semester_name }) => {
+        set({
+            selectedSchoolYear: `${start_year}–${end_year}`,
+            selectedSemester: semester_name,
+            // Until the page loads the real one, this has what those pages read
+            selectedSchoolYearEntry: get().schoolYears.find(sy => sy.id === id)
+                ?? { id, start_year, end_year, semester: { semester_name } },
+            isInitialized: true
+        });
+    },
+
     // Set selected school year
     setSelectedSchoolYear: (schoolYear) => {
         const { schoolYears, selectedSemester } = get();

@@ -148,6 +148,9 @@ class EnrollmentSemesterTest extends TestCase
     {
         $this->threeSemesters();
 
+        // The registrar has a dashboard of their own there now.
+        $this->actingAs($this->person('program_head', 1));
+
         $this->get('/dashboard')->assertRedirect('/enrollment-statistics');
         $this->get('/dashboard?semester=1')->assertRedirect('/enrollment-statistics?semester=1');
     }

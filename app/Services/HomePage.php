@@ -16,6 +16,7 @@ class HomePage
     private const PAGES = [
         'super_admin' => 'users',
         'mis' => 'mis-users',
+        'registrar' => 'dashboard',
         'president' => 'president.ongoing-enrollment',
         'vpaa' => 'vdashboard',
         'academic_dean' => 'schedules.view-faculty-schedules',
@@ -34,7 +35,7 @@ class HomePage
         $role = $user->user_role;
 
         // Their enrollment work comes first while enrollment is open or about to open.
-        if (in_array($role, ['registrar', 'program_head', 'evaluator'], true) && $this->enrollmentIsOn()) {
+        if (in_array($role, ['program_head', 'evaluator'], true) && $this->enrollmentIsOn()) {
             return route('enrollment.statistics', absolute: false);
         }
 

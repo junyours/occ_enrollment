@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +57,21 @@ class SchoolYear extends Model
     public function evaluations()
     {
         return $this->hasMany(Evaluation::class);
+    }
+
+    /** Where enrollment stands: closed, scheduled, open, or paused (within its dates, but switched off). */
+    public function enrollmentStatus(): string
+    {
+        // Compare date-only values in the school's timezone, including the ending day.
+        $today = Carbon::today(config('app.timezone'))->toDateString();
+        $start = substr((string) $this->start_date, 0, 10);
+        $end = substr((string) $this->end_date, 0, 10);
+
+        return match (true) {
+            ! $start || ! $end || $start > $end || $today > $end => 'closed',
+            $today < $start => 'scheduled',
+            default => $this->allow_enrollment ? 'open' : 'paused',
+        };
     }
 
     /**
