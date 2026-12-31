@@ -3,10 +3,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatFullName } from '@/Lib/Utils';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { AlertCircle, ArrowLeft, BookOpen, CheckCircle, FileText, Loader2, Rocket, Send, XCircle } from 'lucide-react';
+import { AlertCircle, BookOpen, Loader2 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import ProgramHeadGradeVerificationButton from './ProgramHeadGradeVerificationButton';
 import { DeployDate, VerifyMidtermButton } from './MidtermDeployDialogs';
+import { GradePeriod, GradeStatusBar } from './GradeStatusBar';
 import { useGradeSubmission } from '../InstructorClasses/ClassComponents/GradePartials/useGradeSubmission';
 import { useQuery } from '@tanstack/react-query';
 import { computeFinalGrade } from './GradeUtility';
@@ -15,31 +16,12 @@ import BackButton from '@/Components/ui/BackButton';
 import { formatName } from '@/Lib/InfoUtils';
 import { toast } from 'sonner';
 
-const statusMap = {
-    draft: { color: "text-gray-500", icon: FileText },
-    submitted: { color: "text-blue-500", icon: Send },
-    verified: { color: "text-green-600", icon: CheckCircle },
-    rejected: { color: "text-red-500", icon: XCircle },
-    deployed: { color: "text-indigo-600", icon: Rocket },
-}
-
-function StatusLabel({ label }) {
-    const status = label?.toLowerCase?.()
-    const { color, icon: Icon } = statusMap[status] || {}
-
-    return (
-        <p className={`flex items-center gap-1`}>
-            {Icon && <Icon size={16} />}
-            Status: <span className={`font-semibold ${color}`}>{status ? status.charAt(0).toUpperCase() + status.slice(1) : "—"}</span>
-        </p>
-    )
-}
 
 function SubjectStudentLIst({ faculty, subject, midtermDeploy, needsEvaluation }) {
     const [rejectionMessage, setRejectionMessage] = useState('');
     const [submitting, setSubimitting] = useState(false);
 
-    const { data, isLoading, refetch } = useGradeSubmission(subject.id);
+    const { data, refetch } = useGradeSubmission(subject.id);
 
     const selectSubject = async () => {
         const response = await axios.post(route('faculty.subjects.students'), { yearSectionSubjectsId: subject.id });
@@ -147,9 +129,9 @@ function SubjectStudentLIst({ faculty, subject, midtermDeploy, needsEvaluation }
     return (
         <div className='space-y-4'>
             <div className='flex justify-between'>
-                <div className='flex gap-2 h-min self-end'>
+                <div className='flex flex-wrap gap-2 h-min self-end'>
                     <BackButton />
-                    <Card className='w-max'>
+                    <Card className='w-max max-w-full'>
                         <CardContent className='px-4 py-2'>
                             <h1>{formatName(faculty, { casing: 'upper' })}</h1>
                         </CardContent>
@@ -242,86 +224,66 @@ function SubjectStudentLIst({ faculty, subject, midtermDeploy, needsEvaluation }
 
             <BackButton />
 
-            <div className='h-24' />
-
-            {/* OUTSIDE the scrollable container */}
-            {!isLoading && (
-                <div className='fixed bottom-0 z-50 flex gap-4 w-full max-w-6xl h-28 px-4'>
-                    {/* Midterm (will appear on the right) */}
-                    <Card className='rounded-none no-print w-96 mb-4'>
-                        <CardContent className='py-2 px-4 space-y-2'>
-                            <div className='flex items-center justify-between gap-2'>
-                                <p className='underline'>Midterm grade</p>
-                                <DeployDate status={data.midterm_status} at={data.midterm_deploy_at} />
-                            </div>
-                            <div className='w-full flex gap-4 max-w-7xl mx-auto'>
-                                <div className='w-48 flex border px-2 h-[37px]'>
-                                    <StatusLabel label={data.midterm_status} />
-                                </div>
-                                <ProgramHeadGradeVerificationButton
-                                    disabledButton={submitting}
-                                    handleCancel={unVerify}
-                                    type='midterm'
-                                    verifyButton={
-                                        <VerifyMidtermButton
-                                            title={`${subject.descriptive_title}, ${subject.course_name_abbreviation}-${subject.year_level_id}${subject.section}`}
-                                            students={studentList ?? []}
-                                            plan={midtermDeploy}
-                                            needsEvaluation={needsEvaluation}
-                                            onConfirm={() => verify('midterm')}
-                                            disabled={submitting || !studentList}
-                                        />
-                                    }
-                                    status={{
-                                        deployed_at: data.midterm_deployed_at,
-                                        rejection_message: data.midterm_rejection_message,
-                                        status: data.midterm_status,
-                                        submitted_at: data.midterm_submitted_at,
-                                        verified_at: data.midterm_verified_at,
-                                    }}
-                                    rejectionMessage={rejectionMessage}
-                                    setRejectionMessage={setRejectionMessage}
-                                    handleReject={handleReject}
-                                    verify={verify}
-                                    unReject={unReject}
+            {data && !studentLoading && (
+                <GradeStatusBar>
+                    <GradePeriod
+                        name='Midterm grade'
+                        status={data.midterm_status}
+                        note={<DeployDate status={data.midterm_status} at={data.midterm_deploy_at} />}
+                    >
+                        <ProgramHeadGradeVerificationButton
+                            disabledButton={submitting}
+                            handleCancel={unVerify}
+                            type='midterm'
+                            verifyButton={
+                                <VerifyMidtermButton
+                                    title={`${subject.descriptive_title}, ${subject.course_name_abbreviation}-${subject.year_level_id}${subject.section}`}
+                                    students={studentList ?? []}
+                                    plan={midtermDeploy}
+                                    needsEvaluation={needsEvaluation}
+                                    onConfirm={() => verify('midterm')}
+                                    disabled={submitting || !studentList}
                                 />
-                            </div>
-                        </CardContent>
-                    </Card>
+                            }
+                            status={{
+                                deployed_at: data.midterm_deployed_at,
+                                rejection_message: data.midterm_rejection_message,
+                                status: data.midterm_status,
+                                submitted_at: data.midterm_submitted_at,
+                                verified_at: data.midterm_verified_at,
+                            }}
+                            rejectionMessage={rejectionMessage}
+                            setRejectionMessage={setRejectionMessage}
+                            handleReject={handleReject}
+                            verify={verify}
+                            unReject={unReject}
+                        />
+                    </GradePeriod>
 
-                    {/* Final (will appear on the left) */}
-                    <Card className='rounded-none no-print w-96 mb-4'>
-                        <CardContent className='py-2 px-4 space-y-2'>
-                            <p className='underline'>Final grade</p>
-                            <div className='w-full flex gap-4 max-w-7xl mx-auto'>
-                                <div className='w-48 flex border px-2 h-[37px]'>
-                                    <StatusLabel label={data.final_status} />
-                                </div>
-                                <ProgramHeadGradeVerificationButton
-                                    disabledButton={submitting}
-                                    handleCancel={unVerify}
-                                    type='final'
-                                    status={{
-                                        deployed_at: data.final_deployed_at,
-                                        rejection_message: data.final_rejection_message,
-                                        status: data.final_status,
-                                        submitted_at: data.final_submitted_at,
-                                        verified_at: data.final_verified_at,
-                                    }}
-                                    rejectionMessage={rejectionMessage}
-                                    setRejectionMessage={setRejectionMessage}
-                                    handleReject={handleReject}
-                                    verify={verify}
-                                    unReject={unReject}
-                                />
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                    <GradePeriod name='Final grade' status={data.final_status}>
+                        <ProgramHeadGradeVerificationButton
+                            disabledButton={submitting}
+                            handleCancel={unVerify}
+                            type='final'
+                            status={{
+                                deployed_at: data.final_deployed_at,
+                                rejection_message: data.final_rejection_message,
+                                status: data.final_status,
+                                submitted_at: data.final_submitted_at,
+                                verified_at: data.final_verified_at,
+                            }}
+                            rejectionMessage={rejectionMessage}
+                            setRejectionMessage={setRejectionMessage}
+                            handleReject={handleReject}
+                            verify={verify}
+                            unReject={unReject}
+                        />
+                    </GradePeriod>
+                </GradeStatusBar>
             )}
         </div>
     )
 }
 
 export default SubjectStudentLIst
-SubjectStudentLIst.layout = (page) => <AuthenticatedLayout>{page}</AuthenticatedLayout>;
+SubjectStudentLIst.layout = (page) => <AuthenticatedLayout stickyContent>{page}</AuthenticatedLayout>;

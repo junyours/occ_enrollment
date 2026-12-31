@@ -10,9 +10,9 @@ import React, { useState } from 'react'
 import { computeFinalGrade } from '../GradeUtility';
 import GradeRemarkBadge from '@/Components/GradeRemarkBadge';
 import { cn } from '@/Lib/Utils';
-import { CheckCircle, FileText, Rocket, Send, XCircle } from 'lucide-react';
 import ProgramHeadGradeVerificationButton from '../ProgramHeadGradeVerificationButton';
 import { DeployDate, TakeBackButton, VerifyMidtermButton } from '../MidtermDeployDialogs';
+import { GradePeriod, GradeStatusBar } from '../GradeStatusBar';
 import { toast } from 'sonner';
 
 
@@ -60,9 +60,9 @@ const Header = ({ section, faculty }) => (
     <div>
         <Head title={section} />
         <div className='flex justify-between'>
-            <div className='flex gap-2 h-min self-end'>
+            <div className='flex flex-wrap gap-2 h-min self-end'>
                 <BackButton />
-                <Card className='w-max'>
+                <Card className='w-max max-w-full'>
                     <CardContent className='px-4 py-2'>
                         <h1>{formatName(faculty, { casing: 'upper' })}</h1>
                     </CardContent>
@@ -77,25 +77,6 @@ const Header = ({ section, faculty }) => (
     </div>
 )
 
-const statusMap = {
-    draft: { color: "text-gray-500", icon: FileText },
-    submitted: { color: "text-blue-500", icon: Send },
-    verified: { color: "text-green-600", icon: CheckCircle },
-    rejected: { color: "text-red-500", icon: XCircle },
-    deployed: { color: "text-indigo-600", icon: Rocket },
-}
-
-function StatusLabel({ label }) {
-    const status = label?.toLowerCase?.()
-    const { color, icon: Icon } = statusMap[status] || {}
-
-    return (
-        <p className={`flex items-center gap-1`}>
-            {Icon && <Icon size={16} />}
-            Status: <span className={`font-semibold ${color}`}>{status ? status.charAt(0).toUpperCase() + status.slice(1) : "—"}</span>
-        </p>
-    )
-}
 
 export default function SectionStudents({ nstpSection, faculty, midtermDeploy, isCurrentSemester }) {
 
@@ -326,90 +307,69 @@ export default function SectionStudents({ nstpSection, faculty, midtermDeploy, i
 
             <BackButton />
 
-            <div className='h-24' />
+            <GradeStatusBar>
+                <GradePeriod
+                    name='Midterm grade'
+                    status={gradeSubmissionStatus.midterm_status}
+                    note={<DeployDate status={gradeSubmissionStatus.midterm_status} at={gradeSubmissionStatus.midterm_deploy_at} />}
+                >
+                    <ProgramHeadGradeVerificationButton
+                        disabledButton={submitting == 'midterm'}
+                        handleCancel={unVerify}
+                        type='midterm'
+                        verifyButton={
+                            <VerifyMidtermButton
+                                title={`NSTP ${section}`}
+                                students={data}
+                                plan={midtermDeploy}
+                                nstp
+                                onConfirm={() => verify('midterm')}
+                                disabled={submitting == 'midterm'}
+                            />
+                        }
+                        takeBackButton={isCurrentSemester && (
+                            <TakeBackButton period='midterm' title={`NSTP ${section}`} onConfirm={() => takeBack('midterm')} disabled={submitting == 'midterm'} />
+                        )}
+                        status={{
+                            deployed_at: gradeSubmissionStatus.midterm_deployed_at,
+                            rejection_message: gradeSubmissionStatus.midterm_rejection_message,
+                            status: gradeSubmissionStatus.midterm_status,
+                            submitted_at: gradeSubmissionStatus.midterm_submitted_at,
+                            verified_at: gradeSubmissionStatus.midterm_verified_at,
+                        }}
+                        rejectionMessage={rejectionMessage}
+                        setRejectionMessage={setRejectionMessage}
+                        handleReject={handleReject}
+                        verify={verify}
+                        unReject={unReject}
+                    />
+                </GradePeriod>
 
-            {!statusLoading && (
-                <div className='fixed bottom-0 z-50 flex gap-4 w-full max-w-6xl h-28 px-4'>
-                    {/* Midterm (will appear on the right) */}
-                    <Card className='no-print w-96 mb-4'>
-                        <CardContent className='py-2 px-4 space-y-2'>
-                            <div className='flex items-center justify-between gap-2'>
-                                <p className='underline'>Midterm grade</p>
-                                <DeployDate status={gradeSubmissionStatus.midterm_status} at={gradeSubmissionStatus.midterm_deploy_at} />
-                            </div>
-                            <div className='w-full flex gap-4 max-w-7xl mx-auto'>
-                                <div className='w-48 flex border px-2 h-[37px]'>
-                                    <StatusLabel label={gradeSubmissionStatus.midterm_status} />
-                                </div>
-                                <ProgramHeadGradeVerificationButton
-                                    disabledButton={submitting == 'midterm'}
-                                    handleCancel={unVerify}
-                                    type='midterm'
-                                    verifyButton={
-                                        <VerifyMidtermButton
-                                            title={`NSTP ${section}`}
-                                            students={data}
-                                            plan={midtermDeploy}
-                                            nstp
-                                            onConfirm={() => verify('midterm')}
-                                            disabled={submitting == 'midterm'}
-                                        />
-                                    }
-                                    takeBackButton={isCurrentSemester && (
-                                        <TakeBackButton period='midterm' title={`NSTP ${section}`} onConfirm={() => takeBack('midterm')} disabled={submitting == 'midterm'} />
-                                    )}
-                                    status={{
-                                        deployed_at: gradeSubmissionStatus.midterm_deployed_at,
-                                        rejection_message: gradeSubmissionStatus.midterm_rejection_message,
-                                        status: gradeSubmissionStatus.midterm_status,
-                                        submitted_at: gradeSubmissionStatus.midterm_submitted_at,
-                                        verified_at: gradeSubmissionStatus.midterm_verified_at,
-                                    }}
-                                    rejectionMessage={rejectionMessage}
-                                    setRejectionMessage={setRejectionMessage}
-                                    handleReject={handleReject}
-                                    verify={verify}
-                                    unReject={unReject}
-                                />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Final (will appear on the left) */}
-                    <Card className='no-print w-96 mb-4'>
-                        <CardContent className='py-2 px-4 space-y-2'>
-                            <p className='underline'>Final grade</p>
-                            <div className='w-full flex gap-4 max-w-7xl mx-auto'>
-                                <div className='w-48 flex border px-2 h-[37px]'>
-                                    <StatusLabel label={gradeSubmissionStatus.final_status} />
-                                </div>
-                                <ProgramHeadGradeVerificationButton
-                                    disabledButton={submitting == 'final'}
-                                    handleCancel={unVerify}
-                                    type='final'
-                                    takeBackButton={isCurrentSemester && (
-                                        <TakeBackButton period='final' title={`NSTP ${section}`} onConfirm={() => takeBack('final')} disabled={submitting == 'final'} />
-                                    )}
-                                    status={{
-                                        deployed_at: gradeSubmissionStatus.final_deployed_at,
-                                        rejection_message: gradeSubmissionStatus.final_rejection_message,
-                                        status: gradeSubmissionStatus.final_status,
-                                        submitted_at: gradeSubmissionStatus.final_submitted_at,
-                                        verified_at: gradeSubmissionStatus.final_verified_at,
-                                    }}
-                                    rejectionMessage={rejectionMessage}
-                                    setRejectionMessage={setRejectionMessage}
-                                    handleReject={handleReject}
-                                    verify={verify}
-                                    unReject={unReject}
-                                />
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
+                <GradePeriod name='Final grade' status={gradeSubmissionStatus.final_status}>
+                    <ProgramHeadGradeVerificationButton
+                        disabledButton={submitting == 'final'}
+                        handleCancel={unVerify}
+                        type='final'
+                        takeBackButton={isCurrentSemester && (
+                            <TakeBackButton period='final' title={`NSTP ${section}`} onConfirm={() => takeBack('final')} disabled={submitting == 'final'} />
+                        )}
+                        status={{
+                            deployed_at: gradeSubmissionStatus.final_deployed_at,
+                            rejection_message: gradeSubmissionStatus.final_rejection_message,
+                            status: gradeSubmissionStatus.final_status,
+                            submitted_at: gradeSubmissionStatus.final_submitted_at,
+                            verified_at: gradeSubmissionStatus.final_verified_at,
+                        }}
+                        rejectionMessage={rejectionMessage}
+                        setRejectionMessage={setRejectionMessage}
+                        handleReject={handleReject}
+                        verify={verify}
+                        unReject={unReject}
+                    />
+                </GradePeriod>
+            </GradeStatusBar>
         </div>
     )
 }
 
-SectionStudents.layout = (page) => <AuthenticatedLayout children={page} />  
+SectionStudents.layout = (page) => <AuthenticatedLayout children={page} stickyContent />

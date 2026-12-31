@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { Button } from '@/Components/ui/button'
-import { convertToAMPM } from '@/Lib/Utils'
-import { Clock, Undo2 } from "lucide-react"
+import { Undo2 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip'
+import { DeployedOn } from './GradeStatusBar'
 
 export default function RegistrarHeadGradeDeploymentButton({ deploy, disabledButton, unDeploy, hold, type, status }) {
 
+    const [undeployOpen, setUndeployOpen] = useState(false)
 
     // DRAFT
     if (status.status == "draft") return <></>
@@ -25,34 +27,25 @@ export default function RegistrarHeadGradeDeploymentButton({ deploy, disabledBut
     if (status.status === "rejected") return <></>
 
     if (status.status == "deployed") {
-        const [deployedDate, deployedTimeRaw] = status.deployed_at.split(' ')
-        const [hour, minute] = deployedTimeRaw.split(':')
-        const deployedTime = `${hour}:${minute}`
+        const undeploy = () => {
+            setUndeployOpen(false)
+            unDeploy(type)
+        }
+
         return (
-            <div>
-                <div className='flex gap-2'>
-                    <Tooltip className='p-0 bg-transparent'>
-                        <TooltipTrigger asChild>
-                            <div className="w-full flex items-end justify-end">
-                                <div className="flex flex-col gap-1 text-sm text-green-800 bg-green-50 border border-green-300 rounded-lg px-4 shadow-md max-w-md w-fit">
-                                    <div className="flex items-center gap-2 h-[35px]">
-                                        <Clock className="w-4 h-4 text-green-600" />
-                                        <span>
-                                            Deployed on <span className="font-semibold">{deployedDate}</span> at{' '}
-                                            <span className="font-semibold">{convertToAMPM(deployedTime)}</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </TooltipTrigger>
-                        <TooltipContent className='p-0 bg-transparent'>
-                            <Button variant='destructive' onClick={() => unDeploy(type)} disabled={disabledButton}>
-                                Undeploy <Undo2 className="ml-2 h-4 w-4" />
-                            </Button>
-                        </TooltipContent>
-                    </Tooltip>
-                </div>
-            </div>
+            <Tooltip open={undeployOpen} onOpenChange={setUndeployOpen}>
+                <TooltipTrigger asChild>
+                    {/* Phones have no mouse to hold over it, so a tap opens it too. preventDefault: a tooltip closes when clicked. */}
+                    <div className='cursor-pointer' onClick={(event) => { event.preventDefault(); setUndeployOpen(true) }}>
+                        <DeployedOn at={status.deployed_at} />
+                    </div>
+                </TooltipTrigger>
+                <TooltipContent className='p-0 bg-transparent'>
+                    <Button variant='destructive' onClick={undeploy} disabled={disabledButton}>
+                        Undeploy <Undo2 className="ml-2 h-4 w-4" />
+                    </Button>
+                </TooltipContent>
+            </Tooltip>
         )
     }
 
