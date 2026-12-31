@@ -221,7 +221,7 @@ export default function Index() {
                                                             <p className="text-[11px] text-muted-foreground">Max Capacity: {s.max_students}</p>
                                                         </div>
                                                         <div className="text-right">
-                                                            <span className={`text-sm font-mono font-bold ${isCritical ? 'text-destructive' : 'text-primary'}`}>
+                                                            <span className={`text-sm font-mono font-bold ${isCritical ? 'text-destructive dark:text-red-400' : 'text-primary'}`}>
                                                                 {s.enrolled} / {s.max_students}
                                                             </span>
                                                             <p className="text-[10px] text-muted-foreground font-medium">{percent}% Full</p>
@@ -229,7 +229,7 @@ export default function Index() {
                                                     </div>
                                                     <Progress
                                                         value={percent}
-                                                        className={`h-2 transition-all ${isCritical ? '[&>div]:bg-destructive' : '[&>div]:bg-primary'}`}
+                                                        className={`[&_[data-slot=progress-track]]:h-2 ${isCritical ? '[&_[data-slot=progress-indicator]]:bg-red-500' : ''}`}
                                                     />
                                                 </motion.div>
                                             );
