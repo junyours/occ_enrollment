@@ -225,7 +225,7 @@ export default function StudentSubjects() {
     const activeSubjectsCount = currentSubjects.filter(c => !c.isPendingRemoval).length;
 
     return (
-        <div className='space-y-4 pb-28 relative'>
+        <div className='space-y-4'>
             {header}
             <StudentCurriculumLine check={check} studentIdNo={student.user_id_no} className="justify-center" />
 
@@ -473,46 +473,44 @@ export default function StudentSubjects() {
                         </CardContent>
                     </Card>
 
-                    {/* Sticky Edit Footer / Staged Changes Summary */}
-                    <div className="fixed bottom-4 z-50 flex gap-4 ">
-                        <Card>
-                            <CardContent className='pt-4 flex gap-10'>
-                                <div className="flex items-center gap-6">
-                                    <div className="flex flex-col">
-                                        <span className="text-sm font-semibold text-muted-foreground">Changes Summary</span>
-                                        {hasPendingChanges ? (
-                                            <>
-                                                <div className="flex gap-4 mt-1">
-                                                    <Badge className="bg-green-600">Added: {stagedAdds.length} ({totalUnitsAdded} Units)</Badge>
-                                                    <Badge variant="destructive">Removed: {stagedRemoves.length} ({totalUnitsRemoved} Units)</Badge>
-                                                    <Badge variant="outline">Net Units: {(totalUnitsAdded - totalUnitsRemoved) > 0 ? '+' : ''}{totalUnitsAdded - totalUnitsRemoved}</Badge>
-                                                </div>
-                                                {stagedAdds.length > 0 && <ChecksSummary check={check} className="mt-2 max-w-xl" />}
-                                                {activeSubjectsCount === 0 && (
-                                                    <p className="mt-2 max-w-xl text-sm">At least one subject has to stay. To remove them all, unenroll the student instead.</p>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <span className="text-sm text-muted-foreground">No pending changes.</span>
+                    {/* Never wider than the page: on small screens the buttons go under the summary. It stays above the
+                        evaluator's tabs on phones (--bottom-bar), and under the open list of the subject search (z-50). */}
+                    <Card className="sticky bottom-[calc(1rem+var(--bottom-bar,0px))] z-40 w-fit max-w-full">
+                        <CardContent className="flex flex-wrap items-end gap-x-10 gap-y-3 p-4 sm:px-6 sm:pb-6">
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-muted-foreground">Changes Summary</p>
+                                {hasPendingChanges ? (
+                                    <>
+                                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 sm:gap-x-4">
+                                            <Badge className="bg-green-600">Added: {stagedAdds.length} ({totalUnitsAdded} Units)</Badge>
+                                            <Badge variant="destructive">Removed: {stagedRemoves.length} ({totalUnitsRemoved} Units)</Badge>
+                                            <Badge variant="outline">Net Units: {(totalUnitsAdded - totalUnitsRemoved) > 0 ? '+' : ''}{totalUnitsAdded - totalUnitsRemoved}</Badge>
+                                        </div>
+                                        {stagedAdds.length > 0 && <ChecksSummary check={check} className="mt-2 max-w-xl" />}
+                                        {activeSubjectsCount === 0 && (
+                                            <p className="mt-2 max-w-xl text-sm">At least one subject has to stay. To remove them all, unenroll the student instead.</p>
                                         )}
-                                    </div>
-                                </div>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">No pending changes.</p>
+                                )}
+                            </div>
 
-                                <div className="flex items-end gap-4">
-                                    <Button variant="outline" onClick={handleCancelEdit} disabled={saving}>
-                                        <X className="mr-2 h-4 w-4" /> Cancel
-                                    </Button>
-                                    <Button
-                                        onClick={requestSave}
-                                        disabled={!hasPendingChanges || saving || activeSubjectsCount === 0}
-                                    >
-                                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                                        {saving ? "Saving Changes..." : "Save Changes"}
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
+                            <div className="flex grow gap-2 sm:gap-4">
+                                <Button variant="outline" className="grow" onClick={handleCancelEdit} disabled={saving}>
+                                    <X className="mr-2 h-4 w-4" /> Cancel
+                                </Button>
+                                <Button
+                                    className="grow"
+                                    onClick={requestSave}
+                                    disabled={!hasPendingChanges || saving || activeSubjectsCount === 0}
+                                >
+                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                    {saving ? "Saving Changes..." : "Save Changes"}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </>
             )}
             <SaveSubjectsDialog
@@ -529,4 +527,4 @@ export default function StudentSubjects() {
     );
 }
 
-StudentSubjects.layout = (page) => <AuthenticatedLayout>{page}</AuthenticatedLayout>;
+StudentSubjects.layout = (page) => <AuthenticatedLayout stickyContent>{page}</AuthenticatedLayout>;
