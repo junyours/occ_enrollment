@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
-use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
 
 // Route::middleware(['auth', 'maintenance', 'evaluator'])->group(function () {
 
@@ -13,6 +12,5 @@ use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
 
 //         Route::get('/enrollment/{id}/class/{yearlevel}', [EnrollmentCourseSectionController::class, 'viewClass'])->name('enrollment.view.class');
 
-//         Route::get('/dashboard', [EnrollmentDashboardController::class, 'view'])->name('dashboard');
 //     });
 // });

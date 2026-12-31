@@ -2,7 +2,6 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
-use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
 
 Route::middleware(['auth', 'maintenance', 'program_head'])->group(function () {
     Route::post('api/delete-main-schedule/{id}', [EnrollmentCourseSectionController::class, 'deleteMainSchedule'])->name('delete-main-class');

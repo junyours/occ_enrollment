@@ -7,7 +7,7 @@ import {
     TabsList,
     TabsTrigger,
 } from '@/Components/ui/tabs'
-import Dashboard from '../Enrollment/Dashboard'
+import EnrollmentStatistics from '../Enrollment/EnrollmentStatistics'
 import EnrollmentCourseSection from '../Enrollment/EnrollmentCourseSection'
 import ClassScheduling from '../Enrollment/ClassScheduling/ClassScheduling'
 import EnrolledStudentList from '../Enrollment/EnrolledStudentList'
@@ -29,7 +29,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
     const course = courses.find(course => `${basePath}/${course.hashed_course_id}` === currentUrl);
 
     const getTabValue = () => {
-        if (currentUrl === basePath) return 'dashboard';
+        if (currentUrl === basePath) return 'statistics';
 
         if (currentUrl === `${basePath}/rooms-schedules`) return 'roomSchedules';
         if (currentUrl === `${basePath}/faculties-schedules`) return 'facultiesSchedules';
@@ -49,7 +49,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
             return 'class'
         }
 
-        return 'dashboard';
+        return 'statistics';
     };
 
     return (
@@ -61,8 +61,8 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
             <div className='flex flex-wrap gap-x-4 gap-y-2'>
                 <Tabs value={getTabValue()} className="">
                     <TabsList className="h-auto flex-wrap justify-start">
-                        <TabsTrigger value="dashboard" asChild>
-                            <Link href={basePath}>Dashboard</Link>
+                        <TabsTrigger value="statistics" asChild>
+                            <Link href={basePath}>Statistics</Link>
                         </TabsTrigger>
                         {userRole == 'program_head' && (
                             <>
@@ -105,8 +105,8 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
                 )}
             </div>
 
-            {getTabValue() === "dashboard" && (
-                <Dashboard schoolYear={schoolYear} hide={true} />
+            {getTabValue() === "statistics" && (
+                <EnrollmentStatistics schoolYear={schoolYear} hide={true} />
             )}
 
             {getTabValue() === "roomSchedules" && (

@@ -71,7 +71,7 @@ class EnrollmentSemesterTest extends TestCase
                 $this->semester($id, 2026, $id, $starts, $ends, $current);
             }
 
-            $this->assertSame($expected, $this->open('/dashboard')->json('props.schoolYear.id'), $name);
+            $this->assertSame($expected, $this->open('/enrollment-statistics')->json('props.schoolYear.id'), $name);
         }
     }
 
@@ -79,7 +79,7 @@ class EnrollmentSemesterTest extends TestCase
     {
         $this->threeSemesters();
 
-        $this->open('/dashboard?semester=1')->assertJsonPath('props.schoolYear.id', 1)->assertJsonPath('props.viewOnly', true);
+        $this->open('/enrollment-statistics?semester=1')->assertJsonPath('props.schoolYear.id', 1)->assertJsonPath('props.viewOnly', true);
         $this->open('/enrollment/'.md5('1'))
             ->assertJsonPath('props.schoolYearId', 1)
             ->assertJsonPath('props.viewOnly', true)
@@ -88,17 +88,17 @@ class EnrollmentSemesterTest extends TestCase
         $this->open('/enrollment/'.md5('1').'?semester=3')
             ->assertJsonPath('props.schoolYearId', 3)
             ->assertJsonPath('props.viewOnly', false);
-        $this->open('/dashboard')->assertJsonPath('props.schoolYear.id', 3)->assertJsonMissingPath('props.viewOnly');
+        $this->open('/enrollment-statistics')->assertJsonPath('props.schoolYear.id', 3)->assertJsonMissingPath('props.viewOnly');
     }
 
     public function test_people_who_stay_on_the_open_semester_get_the_next_one_when_it_closes(): void
     {
         $this->threeSemesters();
-        $this->open('/dashboard?semester=1')->assertJsonPath('props.schoolYear.id', 1);
-        $this->open('/dashboard?semester=2')->assertJsonPath('props.schoolYear.id', 2);
+        $this->open('/enrollment-statistics?semester=1')->assertJsonPath('props.schoolYear.id', 1);
+        $this->open('/enrollment-statistics?semester=2')->assertJsonPath('props.schoolYear.id', 2);
 
         $this->travelTo('2027-01-16 09:00:00');
-        $this->open('/dashboard')->assertJsonPath('props.schoolYear.id', 3);
+        $this->open('/enrollment-statistics')->assertJsonPath('props.schoolYear.id', 3);
     }
 
     public function test_an_unknown_semester_is_ignored(): void
@@ -107,7 +107,7 @@ class EnrollmentSemesterTest extends TestCase
 
         // Other pages have a "semester" of their own in their address, by name.
         foreach (['semester=First', 'semester=99', 'semester=', 'semester=1abc', 'semester[]=1'] as $query) {
-            $this->open("/dashboard?{$query}")->assertOk()->assertJsonPath('props.schoolYear.id', 2);
+            $this->open("/enrollment-statistics?{$query}")->assertOk()->assertJsonPath('props.schoolYear.id', 2);
         }
     }
 
@@ -122,7 +122,7 @@ class EnrollmentSemesterTest extends TestCase
             $this->travelTo('2026-12-31 09:00:00');
             $this->actingAs($this->person($role, 1));
 
-            $response = $this->open('/dashboard')->assertJsonPath('props.auth.semester.status', 'ongoing');
+            $response = $this->open('/enrollment-statistics')->assertJsonPath('props.auth.semester.status', 'ongoing');
             $this->assertSame([
                 '3: 2026-2027 Second, preparing',
                 '2: 2026-2027 First, ongoing',
@@ -131,16 +131,58 @@ class EnrollmentSemesterTest extends TestCase
             $this->assertSame($programs, array_column($response->json('props.auth.courses'), 'course_name_abbreviation'), $role);
 
             $this->travelTo('2027-06-01 09:00:00');
-            $response = $this->open('/dashboard')
+            $response = $this->open('/enrollment-statistics')
                 ->assertJsonPath('props.auth.semester.id', 2)
                 ->assertJsonPath('props.auth.semester.status', 'closed')
                 ->assertJsonPath('props.viewOnly', true);
             $this->assertCount(3, $semesters($response), $role);
         }
 
-        // The NSTP director shares these pages, without the menu.
+        // The NSTP director has a dashboard and a menu of their own.
         $this->actingAs($this->person('nstp_director'));
-        $this->open('/dashboard')->assertOk()->assertJsonMissingPath('props.auth.semesters');
+        $this->open('/enrollment-statistics')->assertNotFound()->assertJsonMissingPath('props.auth.semesters');
+    }
+
+    public function test_the_statistics_count_the_students_of_their_semester(): void
+    {
+        $this->threeSemesters();
+        Schema::table('user_information', fn (Blueprint $table) => $table->string('gender')->nullable());
+        Schema::table('enrolled_students', function (Blueprint $table) {
+            $table->foreignId('student_type_id')->default(1);
+            $table->date('date_enrolled')->default('2026-12-01');
+        });
+        // One BSIT student in the closed semester; two of BSIT and one of BSBA in the open one.
+        foreach ([[1, 1], [2, 1], [2, 1], [2, 2]] as $student => [$semester, $program]) {
+            $section = DB::table('year_section')->insertGetId([
+                'school_year_id' => $semester, 'course_id' => $program, 'year_level_id' => 1, 'section' => 'A',
+            ]);
+            DB::table('enrolled_students')->insert(['student_id' => $student, 'year_section_id' => $section]);
+        }
+        $students = fn (int $semester, string $programs) => collect(
+            $this->postJson('/api/get-enrollment-statistics', ['schoolYearId' => $semester])->assertOk()->json($programs)
+        )->pluck('enrolled_student_count', 'course_name_abbreviation')->all();
+
+        $this->assertSame(['BSIT' => 1, 'BSBA' => 0], $students(1, 'coursesReports'));
+        $this->assertSame(['BSIT' => 2, 'BSBA' => 1], $students(2, 'coursesReports'));
+
+        foreach (['program_head', 'evaluator'] as $role) {
+            $this->actingAs($this->person($role, 1));
+            $this->assertSame(['BSIT' => 1], $students(1, 'coursesReports.department.course'), $role);
+            $this->assertSame(['BSIT' => 2], $students(2, 'coursesReports.department.course'), $role);
+        }
+    }
+
+    public function test_the_old_address_leads_to_the_statistics(): void
+    {
+        $this->threeSemesters();
+
+        $this->get('/dashboard')->assertRedirect('/enrollment-statistics');
+        $this->get('/dashboard?semester=1')->assertRedirect('/enrollment-statistics?semester=1');
+    }
+
+    public function test_there_are_no_statistics_before_the_first_semester(): void
+    {
+        $this->open('/enrollment-statistics')->assertNotFound();
     }
 
     public function test_the_pages_of_a_section_stay_in_their_semester(): void

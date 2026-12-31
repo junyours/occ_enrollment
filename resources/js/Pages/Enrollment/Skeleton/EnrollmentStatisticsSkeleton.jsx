@@ -2,7 +2,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader } from '@/Components/ui/card';
 import { Skeleton } from '@/Components/ui/skeleton';
 
-export default function EnrollmentDashboardSkeleton() {
+export default function EnrollmentStatisticsSkeleton() {
     // Hardcoded heights to simulate the curved area chart in the timeline without causing hydration issues
     const timelineHeights = ['60%', '80%', '30%', '55%', '10%', '35%', '15%', '12%', '8%', '15%', '65%', '5%'];
 
@@ -13,21 +13,14 @@ export default function EnrollmentDashboardSkeleton() {
     return (
         <div className="min-h-screen flex flex-col gap-4">
 
-            {/* Top Banner: Semester */}
-            <Card className="py-3 flex items-center justify-center">
-                <Skeleton className="h-8 w-64 md:w-96" />
-            </Card>
-
-            {/* Sub Banner: Department */}
-            <Card className="py-3 flex items-center justify-center">
-                <Skeleton className="h-6 w-3/4 md:w-1/2" />
-            </Card>
+            {/* Program tabs */}
+            <Skeleton className="h-9 w-full max-w-lg rounded-lg" />
 
             {/* Top Grid: Stats and Bar Charts */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
 
                 {/* Total Enrolled Card */}
-                <Card className="flex flex-col items-center justify-center p-8 max-h-[200px]">
+                <Card className="flex flex-col items-center justify-center p-8 h-[260px]">
                     <Skeleton className="h-5 w-32 mb-6" />
                     <Skeleton className="h-8 w-8 rounded-full mb-6" />
                     <Skeleton className="h-16 w-32 mb-4" />
@@ -35,7 +28,7 @@ export default function EnrollmentDashboardSkeleton() {
                 </Card>
 
                 {/* Student Types Bar Chart */}
-                <Card className="p-6 flex flex-col max-h-[200px]">
+                <Card className="p-6 flex flex-col h-[260px]">
                     <Skeleton className="h-5 w-32 mb-8" />
 
                     <div className="flex-1 flex items-end justify-around border-b pb-2 relative">
@@ -63,7 +56,7 @@ export default function EnrollmentDashboardSkeleton() {
                 </Card>
 
                 {/* Gender Statistics Bar Chart */}
-                <Card className="p-6 flex flex-col max-h-[200px]">
+                <Card className="p-6 flex flex-col h-[260px]">
                     <Skeleton className="h-5 w-40 mb-8" />
 
                     <div className="flex-1 flex items-end justify-around border-b pb-2 relative">

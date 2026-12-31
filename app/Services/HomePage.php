@@ -35,7 +35,7 @@ class HomePage
 
         // Their enrollment work comes first while enrollment is open or about to open.
         if (in_array($role, ['registrar', 'program_head', 'evaluator'], true) && $this->enrollmentIsOn()) {
-            return route('dashboard', absolute: false);
+            return route('enrollment.statistics', absolute: false);
         }
 
         $isInstructor = in_array($role, InstructorDashboardController::ROLES, true);

@@ -1,17 +1,24 @@
 <?php
 
 use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
 use App\Http\Controllers\Enrollment\SubjectChangeController;
-use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
+use App\Http\Controllers\Enrollment\EnrollmentStatisticsController;
 use App\Http\Controllers\SchoolYear\SchoolYearController;
 
-Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator,nstp_director'])->group(function () {
-    Route::get('/dashboard', [EnrollmentDashboardController::class, 'view'])->name('dashboard');
+Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator'])->group(function () {
+    Route::get('/enrollment-statistics', [EnrollmentStatisticsController::class, 'view'])->name('enrollment.statistics');
+    Route::post('/api/get-enrollment-statistics', [EnrollmentStatisticsController::class, 'getEnrollmentStatistics'])->name('get.enrollment.statistics');
 
+    // The address it had before, so old bookmarks still work.
+    Route::get('/dashboard', fn (Request $request) => redirect()->route('enrollment.statistics', $request->query()))->name('dashboard');
+});
+
+Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator,nstp_director'])->group(function () {
     Route::get('/enrollment/{id}', [EnrollmentCourseSectionController::class, 'view'])->name('enrollment.view');
     Route::post('/enrollment/{id}/{schoolYearId}', [EnrollmentCourseSectionController::class, 'getEnrollmentCourseSections'])->name('get.enrollment.course.section');
 
@@ -36,7 +43,6 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
 
     Route::get('/enrollment/download/{schoolYearId}/{courseId}/{yearlevel}/{section}', [EnrollmentCourseSectionController::class, 'downloadSectionStudents'])->name('download.section.students');
 
-    Route::post('/api/get-enrollment-dashboard-data', [EnrollmentDashboardController::class, 'getEnrollmentDashboardData'])->name('get.enrollment.dashboard.data');
 
     Route::post('/api/enrollment/get-student-subjects', [EnrollmentCourseSectionController::class, 'getStudentSubjects'])->name('get.student.subjects');
     Route::post('/api/enrollment/add/subject/{schoolYearId}/{studentId}/{classId}', [EnrollmentCourseSectionController::class, 'addSubject'])->name('enrollment.add.subject');

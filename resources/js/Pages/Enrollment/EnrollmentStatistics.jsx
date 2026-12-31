@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import axios from 'axios';
-import { Head, usePage } from '@inertiajs/react';
-import PreLoader from '@/Components/preloader/PreLoader';
+import { usePage } from '@inertiajs/react';
+import { Button } from '@/Components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/Components/ui/chart';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, XAxis, YAxis } from 'recharts';
-import { GraduationCap, TrendingUp } from 'lucide-react';
 import { PageTitle } from '@/Components/ui/PageTitle';
-import { UserCheck } from "lucide-react";
+import { AlertCircle, RefreshCw, UserCheck, Users } from "lucide-react";
 import { useQuery } from '@tanstack/react-query';
-import EnrollmentDashboardSkeleton from './Skeleton/EnrollmentDashboardSkeleton';
+import { semesterName } from '@/Lib/semester';
+import EnrollmentStatisticsSkeleton from './Skeleton/EnrollmentStatisticsSkeleton';
 
 const studentTypeChartConfig = {
     Freshman: { color: "#FFD700" },  // Yellow
@@ -107,7 +107,8 @@ const getEnrollmentStatisticsData = (reports, selectedCourse) => {
         return totals;
     }, {});
 
-    return Object.entries(enrollmentTotals).map(([date, totalStudents]) => ({
+    // Each program brings its own dates, so together they still have to be put in order.
+    return Object.entries(enrollmentTotals).sort(([a], [b]) => a.localeCompare(b)).map(([date, totalStudents]) => ({
         date,
         total_students: totalStudents
     }));
@@ -148,11 +149,7 @@ const AnimatedCount = ({ target }) => {
     return <span className="text-md sm:text-4xl font-bold">{count}</span>;
 };
 
-const EnrolledCard = ({ reports, selectedCourse }) => {
-    const totalEnrolled = reports
-        .filter((report) => selectedCourse == 0 || report.id == selectedCourse)
-        .reduce((total, report) => total + report.enrolled_student_count, 0);
-
+const EnrolledCard = ({ totalEnrolled }) => {
     return (
         <Card className="items-center flex flex-col justify-center">
             {/* <div> */}
@@ -162,85 +159,95 @@ const EnrolledCard = ({ reports, selectedCourse }) => {
             </CardHeader>
 
             <CardContent className="flex flex-col items-center gap-2 pt-4">
-                {reports.length > 0 ? (
-                    <>
-                        <AnimatedCount target={totalEnrolled} />
-                        <span className="text-gray-500 text-sm">students enrolled</span>
-                    </>
-                ) : (
-                    <span className="text-gray-400 text-sm">No data available</span>
-                )}
+                <AnimatedCount target={totalEnrolled} />
+                <span className="text-gray-500 text-sm">students enrolled</span>
             </CardContent>
             {/* </div> */}
         </Card>
     );
 };
 
-export default function Dashboard({ schoolYear, hide }) {
-    const { user } = usePage().props.auth;
+const NobodyEnrolled = ({ program }) => (
+    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-16 text-center">
+        <Users aria-hidden="true" className="size-10 text-muted-foreground/50" />
+        <p className="mt-3 text-sm font-medium">No one is enrolled{program && ` in ${program}`} this semester.</p>
+    </div>
+);
+
+export default function EnrollmentStatistics({ schoolYear, hide }) {
+    const { user, semester } = usePage().props.auth;
 
     const [selectedCourse, setSelectedCourse] = useState(0);
 
-    const getEnrollmentDashboardData = async () => {
-        try {
-            const response = await axios.post(route('get.enrollment.dashboard.data'), { schoolYearId: schoolYear.id })
-            return response.data
-        } catch (error) {
-            console.log(error);
-        }
-    }
-
-    const { data, isLoading } = useQuery({
-        queryKey: ['enrollment.dashboard.data', schoolYear],
-        queryFn: getEnrollmentDashboardData,
-        enabled: !!schoolYear
+    const { data, isError, refetch } = useQuery({
+        queryKey: ['enrollment.statistics', schoolYear.id],
+        queryFn: async () => (await axios.post(route('get.enrollment.statistics'), { schoolYearId: schoolYear.id })).data,
     })
 
-    if (isLoading) return <EnrollmentDashboardSkeleton />
+    // The School Year page has a title of its own above these numbers.
+    const title = !hide && <PageTitle align="center">{semesterName(semester)}</PageTitle>;
 
-    let reports;
-    let schoolYearDetails;
-
-    if (user.user_role == 'registrar') {
-        reports = data.coursesReports;
-        schoolYearDetails = data.schoolYearDetails;
-    } else {
-        reports = data.coursesReports.department.course;
-        schoolYearDetails = data.schoolYearDetails;
+    if (!data) {
+        return (
+            <div className='space-y-4'>
+                {title}
+                {isError ? (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                        <p className="flex items-start gap-2 text-sm">
+                            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                            We couldn't load the statistics. Check your connection, then try again.
+                        </p>
+                        <Button type="button" variant="outline" size="sm" onClick={() => refetch()}><RefreshCw aria-hidden="true" />Try again</Button>
+                    </div>
+                ) : (
+                    <EnrollmentStatisticsSkeleton />
+                )}
+            </div>
+        )
     }
+
+    // The registrar sees every program, the others the ones of their department.
+    const reports = user.user_role == 'registrar' ? data.coursesReports : data.coursesReports?.department?.course ?? [];
+    const selected = reports.filter((course) => selectedCourse == 0 || course.id == selectedCourse);
+    const totalEnrolled = selected.reduce((total, course) => total + course.enrolled_student_count, 0);
 
     const selectCourse = (value) => {
         setSelectedCourse(value)
     }
 
+    const programs = reports.length > 1 ? (
+        <Tabs value={selectedCourse} onValueChange={(value) => selectCourse(value)} defaultValue="">
+            <TabsList className="h-auto flex-wrap justify-start">
+                <TabsTrigger value={0}>
+                    All
+                </TabsTrigger>
+                {reports.map((course, index) => (
+                    <TabsTrigger key={index} value={String(course.id)}>
+                        {course.course_name_abbreviation}
+                    </TabsTrigger>
+                ))}
+            </TabsList>
+        </Tabs>
+    ) : reports[0] && (
+        <PageTitle align="center" size="md" className="">{reports[0].course_name}</PageTitle>
+    );
+
+    if (totalEnrolled === 0) {
+        return (
+            <div className='space-y-4'>
+                {title}
+                {programs}
+                <NobodyEnrolled program={selectedCourse != 0 && selected[0].course_name_abbreviation} />
+            </div>
+        )
+    }
+
     return (
         <div className='space-y-4'>
-            {!hide && (
-                <>
-                    <Head title="Dashboard" />
-                    <PageTitle align="center" className="l">
-                        {schoolYearDetails.start_year}-{schoolYearDetails.end_year} {schoolYearDetails.semester.semester_name} Semester
-                    </PageTitle>
-                </>
-            )}
-            {reports?.length > 1 ? (
-                <Tabs value={selectedCourse} onValueChange={(value) => selectCourse(value)} defaultValue="">
-                    <TabsList className="h-auto flex-wrap justify-start">
-                        <TabsTrigger value={0}>
-                            All
-                        </TabsTrigger>
-                        {reports.map((course, index) => (
-                            <TabsTrigger key={index} value={String(course.id)}>
-                                {course.course_name_abbreviation}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
-            ) : (
-                <PageTitle align="center" size="md" className="">{reports?.[0]?.course_name || "No Data"}</PageTitle>
-            )}
+            {title}
+            {programs}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
-                <EnrolledCard reports={reports} selectedCourse={selectedCourse} />
+                <EnrolledCard totalEnrolled={totalEnrolled} />
                 <Card>
                     <CardHeader>
                         <CardTitle>Student Types</CardTitle>
@@ -324,7 +331,9 @@ export default function Dashboard({ schoolYear, hide }) {
                                     axisLine={false}
                                     tickMargin={8}
 
-                                    interval={0}
+                                    // As many dates as fit: a semester can have more than 40.
+                                    interval="preserveStart"
+                                    minTickGap={12}
                                     tickFormatter={(value) => {
                                         const date = new Date(value);
                                         return date.toLocaleDateString("en-US", {
@@ -366,4 +375,4 @@ export default function Dashboard({ schoolYear, hide }) {
     )
 }
 
-Dashboard.layout = (page) => <AuthenticatedLayout>{page}</AuthenticatedLayout>;
+EnrollmentStatistics.layout = (page) => <AuthenticatedLayout title="Enrollment Statistics">{page}</AuthenticatedLayout>;

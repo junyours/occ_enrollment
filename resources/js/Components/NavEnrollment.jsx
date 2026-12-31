@@ -1,9 +1,9 @@
 import { Link, usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    ChartColumn,
     DoorClosed,
     GraduationCap,
-    LayoutDashboard,
     NotebookText,
     User,
 } from "lucide-react";
@@ -34,7 +34,7 @@ export function NavEnrollment() {
     const pathname = getPath(url);
     // Each link names its semester, so the Back button or a second tab can't mix them up.
     const inSemester = { semester: semester.id };
-    const dashboard = { name: "Dashboard", route: "dashboard", params: inSemester, icon: LayoutDashboard };
+    const statistics = { name: "Enrollment Statistics", route: "enrollment.statistics", params: inSemester, icon: ChartColumn };
     const programs = courses.map((course) => ({
         name: course.course_name_abbreviation,
         route: "enrollment.view",
@@ -53,8 +53,8 @@ export function NavEnrollment() {
         return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
     }
 
-    // Another semester opens on the same page, or on its dashboard from outside these pages.
-    const openItem = [dashboard, ...programs, ...schedules].find(isOpen) ?? dashboard;
+    // Another semester opens on the same page, or on its statistics from outside these pages.
+    const openItem = [statistics, ...programs, ...schedules].find(isOpen) ?? statistics;
 
     function renderItem(item) {
         const href = route(item.route, item.params);
@@ -105,7 +105,7 @@ export function NavEnrollment() {
             )}
 
             <SidebarMenu className="gap-1">
-                {renderItem(dashboard)}
+                {renderItem(statistics)}
             </SidebarMenu>
 
             {programs.length > 0 && (

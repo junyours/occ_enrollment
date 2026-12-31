@@ -6,7 +6,6 @@ use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingCon
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
-use App\Http\Controllers\Enrollment\EnrollmentDashboardController;
 use App\Http\Controllers\Instructors\InstructorsController;
 use App\Http\Controllers\Room\RoomController;
 

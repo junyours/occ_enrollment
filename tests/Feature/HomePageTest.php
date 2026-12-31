@@ -97,7 +97,7 @@ class HomePageTest extends TestCase
         }
 
         foreach (self::ENROLLMENT_ROLES as $role) {
-            $this->assertTrue($this->canOpen($role, '/dashboard'), "{$role} cannot open /dashboard");
+            $this->assertTrue($this->canOpen($role, '/enrollment-statistics'), "{$role} cannot open /enrollment-statistics");
         }
 
         // The check does notice a page that is not theirs.
@@ -112,7 +112,7 @@ class HomePageTest extends TestCase
             $this->travelTo("{$day} 09:00:00");
 
             foreach (self::ENROLLMENT_ROLES as $role) {
-                $this->actingAs($this->person($role))->get('/')->assertRedirect($isOn ? '/dashboard' : self::PAGES[$role]);
+                $this->actingAs($this->person($role))->get('/')->assertRedirect($isOn ? '/enrollment-statistics' : self::PAGES[$role]);
             }
 
             $this->actingAs($this->person('faculty'))->get('/')->assertRedirect(self::PAGES['faculty']);

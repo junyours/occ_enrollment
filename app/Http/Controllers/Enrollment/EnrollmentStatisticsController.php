@@ -5,37 +5,31 @@ namespace App\Http\Controllers\Enrollment;
 use App\Http\Controllers\Controller;
 use App\Models\Faculty;
 use App\Models\Course;
-use App\Models\SchoolYear;
 use App\Services\EnrollmentSemester;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
-class EnrollmentDashboardController extends Controller
+class EnrollmentStatisticsController extends Controller
 {
     public function view(EnrollmentSemester $semesters)
     {
         $schoolYear = $semesters->chosen();
+        abort_unless($schoolYear !== null, 404); // A new SIS has no semester yet.
 
-        return Inertia::render('Enrollment/Dashboard', [
+        return Inertia::render('Enrollment/EnrollmentStatistics', [
             'schoolYear' => $schoolYear,
             // Left out while it is open: the page's own title names the semester.
             ...($semesters->isClosed($schoolYear) ? ['viewOnly' => true] : []),
         ]);
     }
 
-    public function getEnrollmentDashboardData(Request $request)
+    public function getEnrollmentStatistics(Request $request)
     {
         $user = Auth::user();
 
-        $department = Faculty::select('department_id', 'faculty_id', 'department_name')
-            ->where('faculty_id', '=', $user->id)
-            ->join('department', 'department.id', '=', 'faculty.department_id')
-            ->first();
-
         $schoolYearId = $request->schoolYearId;
-        $schoolYearDetails = SchoolYear::where('id', '=', $schoolYearId)->with('Semester')->first();
 
         $coursesReports =  [];
     
@@ -284,8 +278,6 @@ class EnrollmentDashboardController extends Controller
         return response([
             "message" => "success",
             "coursesReports" => $coursesReports,
-            'department' => $department,
-            'schoolYearDetails' => $schoolYearDetails,
         ]);
     }
 
