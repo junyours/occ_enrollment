@@ -6,11 +6,11 @@ use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Illuminate\Support\Facades\DB;
 use App\Models\Course;
-use Carbon\Carbon;
 use App\Models\SchoolYear;
 use App\Models\Season;
 use App\Models\User;
 use App\Models\UserInformation;
+use App\Services\EnrollmentSemester;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 
@@ -97,20 +97,17 @@ class HandleInertiaRequests extends Middleware
             ];
         }
 
-        // Important data for ongoing enrollment
-        $enrollmentMeta = $this->getEnrollmentMeta();
-
-        // Return base data if there's no enrollment
-        if (!$enrollmentMeta) {
+        // Only these roles have the enrollment menu
+        if (!in_array($user->user_role, ['registrar', 'program_head', 'evaluator'])) {
             return $baseData;
         }
 
-        // Return necessary data during enrollment
         return [
             ...$baseSharedData,
-            'auth' => [
+            // A function, so the menu is only looked up when a page is shown, not on every save.
+            'auth' => fn () => [
                 ...$baseData['auth'],
-                ...$enrollmentMeta,
+                ...$this->enrollmentMenu(),
             ],
         ];
     }
@@ -127,47 +124,6 @@ class HandleInertiaRequests extends Middleware
             report($e);
             return null;
         }
-    }
-
-    // Function for checking ongoing enrollment
-    private function getPreparingOrOngoingSchoolYear()
-    {
-        $today = Carbon::now(); // Get today's date
-        $twoWeeksBeforeToday = $today->copy()->subWeeks(2); // 2 weeks before today, stored separately
-        $twoWeeksAfterToday = $today->copy()->addWeeks(2); // 2 weeks after today, stored separately
-
-        // Check if enrollment preparation is within 2 weeks before today and today
-        $enrollmentPreparation = SchoolYear::whereDate('start_date', '>=', $today->toDateString())
-            ->whereDate('start_date', '<=', $twoWeeksAfterToday->toDateString())
-            ->first();
-
-        // Check if enrollment is ongoing (start_date <= today <= end_date)
-        $enrollmentOngoing = SchoolYear::whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->first();
-
-        // Determine the status and set the school year accordingly
-        if ($enrollmentOngoing) {
-            return [
-                'status' => 'ongoing',
-                'preparation' => false,
-                'school_year' => $enrollmentOngoing
-            ];
-        }
-        // If enrollment is in preparation, set status to preparing
-        if ($enrollmentPreparation) {
-            return [
-                'status' => 'preparing',
-                'preparation' => true,
-                'school_year' => $enrollmentPreparation
-            ];
-        }
-        // No enrollment preparation or ongoing, set status to false
-        return [
-            'status' => false,
-            'preparation' => false,
-            'school_year' => null
-        ];
     }
 
     // List of programs/courses
@@ -263,21 +219,16 @@ class HandleInertiaRequests extends Middleware
             ->first();
     }
 
-    // Necessary data for ongoing enrollment
-    protected function getEnrollmentMeta()
+    // The menu of the enrollment pages: the programs, and the semesters to switch between.
+    protected function enrollmentMenu(): array
     {
-        $schoolYearStatus = $this->getPreparingOrOngoingSchoolYear();
-
-        if (!$schoolYearStatus['status'] || !$schoolYearStatus['school_year']) {
-            return null;
-        }
-
-        $schoolYear = SchoolYear::with('Semester')->find($schoolYearStatus['school_year']->id);
+        $semesters = app(EnrollmentSemester::class);
+        $chosen = $semesters->chosen();
 
         return [
-            'enrollment_status' => $schoolYearStatus['status'],
             'courses' => $this->courses(),
-            'schoolYear' => $schoolYear,
+            'semester' => $chosen ? $semesters->describe($chosen) : null,
+            'semesters' => $semesters->all()->map(fn (SchoolYear $semester) => $semesters->describe($semester)),
         ];
     }
 }

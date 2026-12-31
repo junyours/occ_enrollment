@@ -9,6 +9,7 @@ import { Badge } from "@/Components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import axios from 'axios';
 import { cn } from "@/Lib/Utils";
+import { correction } from "@/Lib/semester";
 import {
     Users, BookOpen, UserPlus, FileStack, Pencil,
     Trash, Download, MoreVertical, FolderOpen, Search, ArrowUpDown, Lock
@@ -23,7 +24,7 @@ function YearLevelSections({
     yearLevel, editing, data, sectionOnChange, errors, maxStudentsOnChange,
     setEditing, reset, clearErrors, forSchoolYear = false, courseId, setData,
     submitEdit, post, getEnrollmentCourseSection, setIsDownloading,
-    schoolYearId, schoolYear, allowEnrollment, sectionsLocked, showLockError
+    schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, showLockError
 }) {
     const user = usePage().props.auth.user;
     const userRole = user.user_role;
@@ -34,7 +35,7 @@ function YearLevelSections({
     const [sortOrder, setSortOrder] = useState("name-asc");
 
     const deleteSection = (id) => {
-        post(route('delete.section', { id: id }), {
+        post(route('delete.section', { id, ...correction(forSchoolYear) }), {
             onSuccess: async () => {
                 await getEnrollmentCourseSection();
                 setSelectedSection(null);
@@ -126,8 +127,12 @@ function YearLevelSections({
         return (
             <div className="flex flex-col items-center justify-center p-8 text-center bg-muted/10 rounded-lg">
                 <FolderOpen className="h-12 w-12 text-muted-foreground/50 mb-3" />
-                <h4 className="text-lg font-medium text-foreground">No Sections Yet</h4>
-                <p className="text-sm text-muted-foreground mb-4">Create your first section for this year level to start enrolling students.</p>
+                <h4 className="text-lg font-medium text-foreground">{viewOnly ? "No Sections" : "No Sections Yet"}</h4>
+                <p className="text-sm text-muted-foreground mb-4">
+                    {viewOnly
+                        ? "This year level had no sections in this semester."
+                        : "Create your first section for this year level to start enrolling students."}
+                </p>
             </div>
         );
     }
@@ -228,9 +233,11 @@ function YearLevelSections({
                                                     section={section}
                                                     yearLevel={yearLevel}
                                                     courseId={courseId}
+                                                    schoolYearId={schoolYearId}
                                                     schoolYear={schoolYear}
                                                     forSchoolYear={forSchoolYear}
                                                     allowEnrollment={allowEnrollment}
+                                                    viewOnly={viewOnly}
                                                     userRole={userRole}
                                                     setEditing={setEditing}
                                                     setData={setData}
@@ -276,9 +283,11 @@ function YearLevelSections({
                             <div key={section.id} className="border rounded-lg p-4 bg-background shadow-sm hover:shadow-md transition-all">
                                 <div className="flex justify-between items-start mb-3">
                                     <h4 className="font-bold text-lg">{section.section}</h4>
-                                    <Badge variant={badgeVariant} className={cn(badgeVariant === "outline" && "text-yellow-600 border-yellow-600")}>
-                                        {badgeText}
-                                    </Badge>
+                                    {!viewOnly && (
+                                        <Badge variant={badgeVariant} className={cn(badgeVariant === "outline" && "text-yellow-600 border-yellow-600")}>
+                                            {badgeText}
+                                        </Badge>
+                                    )}
                                 </div>
                                 <div className="space-y-1 mb-4">
                                     <div className="flex justify-between text-sm text-muted-foreground">
@@ -297,9 +306,11 @@ function YearLevelSections({
                                         section={section}
                                         yearLevel={yearLevel}
                                         courseId={courseId}
+                                        schoolYearId={schoolYearId}
                                         schoolYear={schoolYear}
                                         forSchoolYear={forSchoolYear}
                                         allowEnrollment={allowEnrollment}
+                                        viewOnly={viewOnly}
                                         userRole={userRole}
                                         setEditing={setEditing}
                                         setData={setData}
@@ -320,7 +331,7 @@ function YearLevelSections({
 
 // Extracted Action Buttons component
 function ActionButtons({
-    section, yearLevel, courseId, schoolYear, forSchoolYear, allowEnrollment, userRole,
+    section, yearLevel, courseId, schoolYearId, schoolYear, forSchoolYear, allowEnrollment, viewOnly, userRole,
     setEditing, setData, setSelectedSection, handleDownload, deleteSection, sectionsLocked, mobile = false
 }) {
 
@@ -352,8 +363,10 @@ function ActionButtons({
         }
         return route(`enrollment.view.${baseRoute}`, {
             id: courseId,
-            yearlevel: yearLevel.year_level_name.replace(/\s+/g, '-')
-        }) + `?section=${section.section}`;
+            yearlevel: yearLevel.year_level_name.replace(/\s+/g, '-'),
+            section: section.section,
+            semester: schoolYearId
+        });
     };
 
     const iconClass = "h-4 w-4";
@@ -385,7 +398,7 @@ function ActionButtons({
                 {!mobile && <TooltipContent>View Students</TooltipContent>}
             </Tooltip>
 
-            {!forSchoolYear && (
+            {!forSchoolYear && !viewOnly && (
                 <Tooltip>
                     <TooltipTrigger asChild>
                         {allowEnrollment ? (
@@ -430,7 +443,7 @@ function ActionButtons({
                                 <Download className="mr-2 h-4 w-4 text-orange-500" /> Download Data
                             </Button>
 
-                            {userRole === "program_head" && (
+                            {userRole === "program_head" && !viewOnly && (
                                 <>
                                     <div className="h-px bg-muted my-1 w-full" />
                                     <Button

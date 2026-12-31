@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageTitle } from '@/Components/ui/PageTitle';
 import { Head, Link, router } from '@inertiajs/react';
 import { formatFullName, formatFullNameFML } from '@/Lib/Utils';
+import { correction } from '@/Lib/semester';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader } from '@/Components/ui/card';
 import {
@@ -45,6 +46,8 @@ export default function EnrolledStudentList({
     section,
     yearSectionId,
     courseName,
+    schoolYearId,
+    viewOnly = false,
     forSchoolYear = false,
     schoolYear,
     semester
@@ -195,7 +198,7 @@ export default function EnrolledStudentList({
             },
             onError: (errors) => {
                 setShowModal(false);
-                toast({ description: errors.subjects || "The student couldn't be unenrolled. Please try again.", variant: "destructive" });
+                toast({ description: errors.subjects || errors.schedule_lock || "The student couldn't be unenrolled. Please try again.", variant: "destructive" });
             },
         });
     };
@@ -217,7 +220,7 @@ export default function EnrolledStudentList({
 
     const moveStudent = async (id) => {
         setProcessing(true);
-        axios.post(route('move.student', { enrolledStudentId: studentToMove.id, yearSectionId: id }))
+        axios.post(route('move.student', { enrolledStudentId: studentToMove.id, yearSectionId: id, ...correction(forSchoolYear) }))
             .then(response => {
                 if (response.data.message === 'success') {
                     toast({ description: "Moving success.", variant: "success" });
@@ -348,7 +351,7 @@ export default function EnrolledStudentList({
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 <div className="flex justify-end gap-1 items-center">
-                                                    <Link href={`${route('enrollment.view.student.subjects', { id: hashedCourseId, yearlevel: yearLevelName ? yearLevelName.replace(/\s+/g, '-') : 'First-Year' })}?section=${encodeURIComponent(section)}&id-no=${student.user_id_no}`}>
+                                                    <Link href={`${route('enrollment.view.student.subjects', { id: hashedCourseId, yearlevel: yearLevelName ? yearLevelName.replace(/\s+/g, '-') : 'First-Year' })}?section=${encodeURIComponent(section)}&id-no=${student.user_id_no}&semester=${schoolYearId}`}>
                                                         <Button className="text-green-600 h-auto py-1 px-2 hover:bg-green-50" variant="link">Subjects</Button>
                                                     </Link>
 
@@ -363,22 +366,24 @@ export default function EnrolledStudentList({
                                                             : `${route('enrollment.view.student.cor', {
                                                                 id: hashedCourseId,
                                                                 yearlevel: yearLevelName ? yearLevelName.replace(/\s+/g, '-') : 'First-Year'
-                                                            })}?section=${encodeURIComponent(section)}&id-no=${student.user_id_no}`
+                                                            })}?section=${encodeURIComponent(section)}&id-no=${student.user_id_no}&semester=${schoolYearId}`
                                                         }
                                                     >
                                                         <Button className="text-blue-600 h-auto py-1 px-2 hover:bg-blue-50" variant="link">COR</Button>
                                                     </Link>
 
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <Button onClick={() => openMoveStudentModal(student)} variant="ghost" size="icon" className="text-yellow-600 h-8 w-8 hover:text-yellow-700 hover:bg-yellow-50">
-                                                                <MoveRightIcon className="h-4 w-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>Move student</TooltipContent>
-                                                    </Tooltip>
+                                                    {!viewOnly && (
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <Button onClick={() => openMoveStudentModal(student)} variant="ghost" size="icon" className="text-yellow-600 h-8 w-8 hover:text-yellow-700 hover:bg-yellow-50">
+                                                                    <MoveRightIcon className="h-4 w-4" />
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent>Move student</TooltipContent>
+                                                        </Tooltip>
+                                                    )}
 
-                                                    {!forSchoolYear && (
+                                                    {!forSchoolYear && !viewOnly && (
                                                         <Tooltip>
                                                             <TooltipTrigger asChild>
                                                                 <Button onClick={() => openUnenrollModal(student.id)} variant="ghost" size="icon" className="text-destructive h-8 w-8 hover:bg-destructive/10">

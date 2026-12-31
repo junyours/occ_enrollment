@@ -7,11 +7,14 @@ import { Button } from '@/Components/ui/button';
 import { rowTone } from '@/Components/ScheduleForm/scheduleRows';
 import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
+import { correction } from '@/Lib/semester';
 import { toast } from 'sonner';
 import { usePage } from '@inertiajs/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
 
 function ClassList({
+    viewOnly,
+    forSchoolYear,
     locked = [],
     scheduleType,
     isDownloading,
@@ -34,7 +37,7 @@ function ClassList({
     const [subjectId, setSubjectId] = useState(0);
 
     const canAddOrDelete = !locked.includes('classes');
-    const canEdit = !isDownloading && userRole === 'program_head';
+    const canEdit = !isDownloading && !viewOnly && userRole === 'program_head';
 
     const isInForm = (classId, type) => editing?.classId === classId && editing.type === type;
 
@@ -76,7 +79,7 @@ function ClassList({
         setAdding(true);
         setSubjectId(id);
 
-        await axios.post(`/api/add-second-schedule/${id}`)
+        await axios.post(route('add-second-class', { id, ...correction(forSchoolYear) }))
             .then(async (response) => {
                 if (response.data.message) {
                     await getCLasses();

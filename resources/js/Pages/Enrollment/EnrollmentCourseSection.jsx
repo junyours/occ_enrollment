@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { usePage, useForm } from "@inertiajs/react";
 import { cn } from "@/Lib/Utils"
+import { correction } from "@/Lib/semester";
 import { Button } from "@/Components/ui/button"
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -20,7 +21,7 @@ import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
 
-export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, forSchoolYear = false, semester, schoolYear }) {
+export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, viewOnly = false, forSchoolYear = false, semester, schoolYear }) {
     const user = usePage().props.auth.user;
 
     const { toast } = useToast()
@@ -121,7 +122,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
             return;
         }
 
-        post(route('add.new.section', { schoolYearId }), {
+        post(route('add.new.section', { schoolYearId, ...correction(forSchoolYear) }), {
             onSuccess: async () => {
                 reset();
                 setIsDialogOpen(false);
@@ -146,7 +147,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
     };
 
     const submitEdit = (e) => {
-        post(route('edit.section'), {
+        post(route('edit.section', correction(forSchoolYear)), {
             onSuccess: async () => {
                 reset();
                 toast({
@@ -158,6 +159,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 setEditing(false);
             },
             onError: (errors) => {
+                if (errors.schedule_lock) setEditing(false);
+                showLockError(errors);
                 if (errors.curriculum_id) {
                     toast({
                         description: errors.curriculum_id,
@@ -193,7 +196,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                 <CardHeader>
                                     <CardTitle className="text-2xl">{yearLevel.year_level_name}</CardTitle>
                                 </CardHeader>
-                                {user.user_role == "program_head" && (
+                                {user.user_role == "program_head" && !viewOnly && (
                                     <CardHeader className="px-6 mt-4">
                                         <Button
                                             disabled={sectionsLocked}
@@ -228,6 +231,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                     schoolYearId={schoolYearId}
                                     schoolYear={schoolYear}
                                     allowEnrollment={allowEnrollment}
+                                    viewOnly={viewOnly}
                                 />
                             </CardContent>
                         </Card>

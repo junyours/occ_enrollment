@@ -26,7 +26,7 @@ import { SaveSubjectsDialog, SubjectHistoryButton } from './SubjectChanges';
 const NO_SUBJECTS = [];
 
 export default function StudentSubjects() {
-    const { courseName, yearlevel, section, student, schoolYear } = usePage().props;
+    const { courseName, yearlevel, section, student, schoolYear, viewOnly } = usePage().props;
 
     const [stagedAdds, setStagedAdds] = useState([]);
     const [stagedRemoves, setStagedRemoves] = useState([]);
@@ -67,7 +67,7 @@ export default function StudentSubjects() {
         schoolYearId: schoolYear.id,
         classIds: currentSubjects.filter((c) => !c.isPendingRemoval).map((c) => c.id),
         newClassIds: stagedAdds.map((c) => c.id),
-        enabled: !loading && !failed,
+        enabled: !viewOnly && !loading && !failed,
     });
     const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -239,7 +239,7 @@ export default function StudentSubjects() {
 
                 <div className="flex gap-2">
                     <SubjectHistoryButton studentIdNo={student.user_id_no} studentName={formatFullNameFML(student)} schoolYearId={schoolYear.id} />
-                    {!editing && (
+                    {!editing && !viewOnly && (
                         <Button onClick={() => setEditing(true)} variant="outline">
                             Edit Subjects
                         </Button>

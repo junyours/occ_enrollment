@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Enrollment\ClassScheduling;
 
+use App\Services\EnrollmentSemester;
 use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleConflicts;
@@ -11,14 +12,12 @@ use App\Models\AcademicRecord;
 use App\Models\EnrolledStudent;
 use App\Models\Faculty;
 use App\Models\Room;
-use App\Models\SchoolYear;
 use App\Models\StudentGrade;
 use App\Models\Subject;
 use App\Models\SubjectSecondarySchedule;
 use App\Models\User;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -26,39 +25,42 @@ use Illuminate\Http\Request;
 
 class EnrollmentClassSchedulingController extends Controller
 {
-    public function viewRoomSchedules()
+    public function viewRoomSchedules(EnrollmentSemester $semesters)
     {
         $user = Auth::user();
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
         $departmentId = Faculty::where('faculty_id', '=', $user->id)->first()->department_id;
 
         return Inertia::render('Enrollment/ClassScheduling/RoomsSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
+            'viewOnly' => $semesters->isClosed($schoolYear),
         ]);
     }
 
-    public function viewFacultySchedules()
+    public function viewFacultySchedules(EnrollmentSemester $semesters)
     {
         $user = Auth::user();
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
         $departmentId = Faculty::where('faculty_id', '=', $user->id)->first()->department_id;
 
         return Inertia::render('Enrollment/ClassScheduling/FacultiesSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
+            'viewOnly' => $semesters->isClosed($schoolYear),
         ]);
     }
 
-    public function viewSubjectSchedules()
+    public function viewSubjectSchedules(EnrollmentSemester $semesters)
     {
         $user = Auth::user();
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
         $departmentId = Faculty::where('faculty_id', '=', $user->id)->first()->department_id;
 
         return Inertia::render('Enrollment/ClassScheduling/SubjectsSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
+            'viewOnly' => $semesters->isClosed($schoolYear),
         ]);
     }
 
@@ -90,7 +92,7 @@ class EnrollmentClassSchedulingController extends Controller
         return response()->json($conflicts->busyTimes($schoolYearId));
     }
 
-    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
+    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -101,6 +103,7 @@ class EnrollmentClassSchedulingController extends Controller
         }
 
         $ownDepartment->guardSection($class->year_section_id);
+        $semesters->guardSection($class->year_section_id);
 
         // Update the record
         $conflicts->save($class, $locks->allowedChanges($class, [
@@ -112,7 +115,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]));
     }
 
-    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
+    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
     {
         $class = SubjectSecondarySchedule::find($request->id);
         // Check if class exists
@@ -120,7 +123,9 @@ class EnrollmentClassSchedulingController extends Controller
             return response()->json(['message' => 'Class not found'], 404);
         }
 
-        $ownDepartment->guardSection(YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id'));
+        $sectionId = YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id');
+        $ownDepartment->guardSection($sectionId);
+        $semesters->guardSection($sectionId);
 
         // Update the record
         $conflicts->save($class, $locks->allowedChanges($class, [
@@ -330,56 +335,13 @@ class EnrollmentClassSchedulingController extends Controller
         return response()->json($student->student_type_id);
     }
 
-    public function setStudentType($id, Request $request, OwnDepartment $ownDepartment)
+    public function setStudentType($id, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $ownDepartment->guardEnrollment($id);
+        $semesters->guardEnrollment($id);
 
         EnrolledStudent::where('id', '=', $id)
             ->update(['student_type_id' => $request->studentTypeId]);
-    }
-
-    private function getPreparingOrOngoingSchoolYear()
-    {
-        $today = Carbon::now(); // Get today's date
-        $twoWeeksBeforeToday = $today->copy()->subWeeks(2); // 2 weeks before today, stored separately
-        $twoWeeksAfterToday = $today->copy()->addWeeks(2); // 2 weeks after today, stored separately
-
-        // Check if enrollment preparation is within 2 weeks before today and today
-        $enrollmentPreparation = SchoolYear::whereDate('start_date', '>=', $today->toDateString())
-            ->whereDate('start_date', '<=', $twoWeeksAfterToday->toDateString())
-            ->first();
-
-        // Check if enrollment is ongoing (start_date <= today <= end_date)
-        $enrollmentOngoing = SchoolYear::whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->first();
-
-        $schoolYear = null;
-        $status = null;
-        $preparation = false;
-
-        // Determine the status and set the school year accordingly
-        if ($enrollmentOngoing) {
-            // If enrollment is ongoing, set preparation to false
-            $status = 'ongoing';
-            $schoolYear = $enrollmentOngoing;
-            $preparation = false;
-        } elseif ($enrollmentPreparation) {
-            // If enrollment is in preparation, set status to preparing
-            $status = 'preparing';
-            $schoolYear = $enrollmentPreparation;
-            $preparation = true;
-        } else {
-            // No enrollment preparation or ongoing, set status to false
-            $status = false;
-        }
-
-        // Return status, preparation, and school year
-        return [
-            'status' => $status,
-            'preparation' => $preparation,
-            'school_year' => $schoolYear
-        ];
     }
 
     public function viewStudentGrades()

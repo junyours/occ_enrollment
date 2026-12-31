@@ -12,6 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Mockery\MockInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\Feature\Api\V1\Concerns\UsesAppDatabase;
@@ -27,6 +28,9 @@ class StudentPagesDepartmentTest extends TestCase
     private const OWN = ['course' => 1, 'section' => 1, 'otherSection' => 2, 'enrollment' => 1, 'student' => 'student-1', 'subject' => 1, 'newClass' => 2];
 
     private const OTHER = ['course' => 2, 'section' => 3, 'otherSection' => 4, 'enrollment' => 2, 'student' => 'student-2', 'subject' => 2, 'newClass' => 4];
+
+    // The rest of the actions only look at something.
+    private const CHANGES = ['change student type', 'add subject', 'save subjects', 'delete subject', 'enroll', 'move', 'unenroll'];
 
     protected function setUp(): void
     {
@@ -94,6 +98,41 @@ class StudentPagesDepartmentTest extends TestCase
         $this->actingAs($this->person('registrar', 1));
         foreach ($pages(2) as $page) {
             $page()->assertOk();
+        }
+    }
+
+    public function test_a_closed_semester_can_only_be_looked_at(): void
+    {
+        DB::table('school_years')->update(['start_date' => now()->subMonth()->toDateString(), 'end_date' => now()->subDay()->toDateString()]);
+        $before = $this->rows();
+
+        foreach (['registrar', 'program_head', 'evaluator', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role, 1));
+
+            foreach ($this->actions(self::OWN) as $name => $action) {
+                $response = $action();
+                if (in_array($name, self::CHANGES, true)) {
+                    $this->assertInstanceOf(ValidationException::class, $response->exception, "{$role}: {$name}");
+                } else {
+                    $this->assertLessThan(400, $response->getStatusCode(), "{$role}: {$name}");
+                }
+                $this->assertEquals($before, $this->rows(), "{$role}: {$name}");
+            }
+        }
+    }
+
+    public function test_the_school_year_page_can_still_move_students_of_a_closed_semester(): void
+    {
+        DB::table('school_years')->update(['end_date' => now()->subDay()->toDateString()]);
+
+        // Evaluators can't open that page.
+        $this->actingAs($this->person('evaluator', 1));
+        $this->postJson('/enrollment/move-student/1/2?correction=1')->assertJsonValidationErrors('schedule_lock');
+
+        foreach (['program_head' => 2, 'registrar' => 1] as $role => $section) {
+            $this->actingAs($this->person($role, 1));
+            $this->postJson("/enrollment/move-student/1/{$section}?correction=1")->assertOk();
+            $this->assertDatabaseHas('enrolled_students', ['id' => 1, 'year_section_id' => $section]);
         }
     }
 

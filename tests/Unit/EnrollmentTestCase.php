@@ -131,6 +131,14 @@ abstract class EnrollmentTestCase extends CurriculumTestCase
         });
         (require database_path('migrations/2026_11_28_170000_create_student_curricula.php'))->up();
         (require database_path('migrations/2026_11_28_190000_create_student_grade_matches.php'))->up();
+        // What the history of subject changes reads and saves (App\Services\SubjectChanges).
+        foreach (['student_subject_nstp_schedule', 'attendance_records', 'class_submissions', 'exam_scores', 'assessment_scores', 'student_answers'] as $name) {
+            Schema::create($name, function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('student_subject_id');
+            });
+        }
+        (require database_path('migrations/2026_12_30_100000_create_student_subject_changes_table.php'))->up();
 
         // IT201 needs IT102 and 2nd year standing; IT103 needs IT101 (curriculum 1).
         $this->needs('IT201', 'IT102');

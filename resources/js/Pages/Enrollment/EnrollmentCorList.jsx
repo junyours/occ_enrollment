@@ -45,6 +45,7 @@ export default function EnrollmentCorList({
     section,
     courseName,
     students = [],
+    viewOnly = false,
 }) {
     const [selectedStudentId, setSelectedStudentId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -361,17 +362,19 @@ export default function EnrollmentCorList({
                                     Print
                                 </Button>
 
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={isFetching}
-                                    onClick={() => setEditing(true)}
-                                    className="gap-2 border-orange-600 text-orange-600"
-                                >
-                                    <Edit className="size-4" />
-                                    Edit COR
-                                </Button>
+                                {!viewOnly && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isFetching}
+                                        onClick={() => setEditing(true)}
+                                        className="gap-2 border-orange-600 text-orange-600"
+                                    >
+                                        <Edit className="size-4" />
+                                        Edit COR
+                                    </Button>
+                                )}
                             </div>
 
                             <div

@@ -12,8 +12,9 @@ import HistoryButtons from '@/Components/ui/HistoryButtons';
 import ScheduleForm from '@/Components/ScheduleForm/ScheduleForm';
 import { listItem } from '@/Components/ScheduleForm/scheduleRows';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
+import { correction } from '@/Lib/semester';
 
-export default function ClassScheduling({ yearSectionId, courseName, yearlevel, section }) {
+export default function ClassScheduling({ yearSectionId, courseName, yearlevel, section, viewOnly = false, forSchoolYear = false }) {
     const userRole = usePage().props.auth.user.user_role;
 
     const [isDownloading, setIsDownloading] = useState(false);
@@ -55,6 +56,8 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 <ScheduleToolbar classes={classes} scheduleType={scheduleType} isDownloading={isDownloading} colorful={colorful} setColorful={setColorful} setScheduleType={setScheduleType} setIsDownloading={setIsDownloading} />
             </div>
             <ClassList
+                viewOnly={viewOnly}
+                forSchoolYear={forSchoolYear}
                 locked={locked}
                 scheduleType={scheduleType}
                 isDownloading={isDownloading}
@@ -90,7 +93,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                     schoolYearId={schedule.school_year_id}
                     roomsUrl={route('get.own.department.rooms')}
                     instructorsUrl={route('get.instructors')}
-                    saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class')}
+                    saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class', correction(forSchoolYear))}
                     locked={locked}
                     keepsInstructor={isSecond}
                     usualLength={!isSecond && editedClass.subject.laboratory_hours ? 120 : 180}
@@ -118,8 +121,8 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 />
             )}
 
-            {(!edited && !locked.includes('classes')) && (
-                <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} />
+            {(!edited && !viewOnly && !locked.includes('classes')) && (
+                <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} forSchoolYear={forSchoolYear} />
             )}
 
             < DeletionDialog
@@ -129,6 +132,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 classIdToDelete={classIdToDelete}
                 getCLasses={refetch}
                 setClassIdToDelete={setClassIdToDelete}
+                forSchoolYear={forSchoolYear}
             />
         </div >
     )

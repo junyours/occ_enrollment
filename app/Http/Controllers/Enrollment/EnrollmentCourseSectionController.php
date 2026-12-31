@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\EnrollmentCheck;
+use App\Services\EnrollmentSemester;
 use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
@@ -40,7 +41,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class EnrollmentCourseSectionController extends Controller
 {
-    public function view($hashedCourseId, OwnDepartment $ownDepartment)
+    public function view($hashedCourseId, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -52,9 +53,7 @@ class EnrollmentCourseSectionController extends Controller
 
         $ownDepartment->guardDepartment($course->department_id);
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
-
-        $allowEnrollment = SchoolYear::find($schoolYear->id)->allow_enrollment;
+        $schoolYear = $semesters->chosen();
 
         return Inertia::render(
             'Enrollment/EnrollmentCourseSection',
@@ -62,12 +61,13 @@ class EnrollmentCourseSectionController extends Controller
                 'courseId' => $hashedCourseId,
                 'course' => $course,
                 'schoolYearId' => $schoolYear->id,
-                'allowEnrollment' => $allowEnrollment,
+                'allowEnrollment' => $schoolYear->allow_enrollment,
+                'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
     }
 
-    public function addNewSection($schoolYearId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function addNewSection($schoolYearId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $request->course_id)
@@ -76,6 +76,7 @@ class EnrollmentCourseSectionController extends Controller
         $schoolYear = SchoolYear::findOrFail($schoolYearId);
 
         $ownDepartment->guardDepartment($course->department_id);
+        $semesters->guard($schoolYear->id);
         $locks->guardNewSection($schoolYear->id, $course->department_id);
 
         $activeCurr = YearLevel::select(
@@ -142,9 +143,10 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function editSection(Request $request, OwnDepartment $ownDepartment)
+    public function editSection(Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $ownDepartment->guardSection($request->id);
+        $semesters->guardSection($request->id);
 
         YearSection::where('id', '=', $request->id)
             ->update([
@@ -153,11 +155,12 @@ class EnrollmentCourseSectionController extends Controller
             ]);
     }
 
-    public function deleteSection($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function deleteSection($id, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $section = YearSection::findOrFail($id);
 
         $ownDepartment->guardSection($section->id);
+        $semesters->guardSection($section->id);
         $locks->guardClasses($section->id);
 
         GradeSubmission::whereIn(
@@ -217,7 +220,7 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function viewClass($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewClass($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -236,13 +239,13 @@ class EnrollmentCourseSectionController extends Controller
 
         $yearLevelNumber = $yearLevels[$yearlevel] ?? '';
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         $yearSection = YearSection::where('school_year_id', '=', $schoolYear->id)
             ->where('course_id', '=', $course->id)
             ->where('year_level_id', '=', $yearLevelNumber)
             ->where('section', '=', $section)
-            ->first();
+            ->firstOr(fn () => abort(404, 'This section is not in the semester you chose.'));
 
         return Inertia::render(
             'Enrollment/ClassScheduling/ClassScheduling',
@@ -253,6 +256,7 @@ class EnrollmentCourseSectionController extends Controller
                 'section' => $section,
                 'yearSectionId' => $yearSection->id,
                 'courseName' => $course->course_name_abbreviation,
+                'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
     }
@@ -298,7 +302,7 @@ class EnrollmentCourseSectionController extends Controller
         ], 200);
     }
 
-    public function viewStudents($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewStudents($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -317,13 +321,13 @@ class EnrollmentCourseSectionController extends Controller
 
         $yearLevelNumber = $yearLevels[$yearlevel] ?? '';
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         $yearSection = YearSection::where('school_year_id', '=', $schoolYear->id)
             ->where('course_id', '=', $course->id)
             ->where('year_level_id', '=', $yearLevelNumber)
             ->where('section', '=', $section)
-            ->first();
+            ->firstOr(fn () => abort(404, 'This section is not in the semester you chose.'));
 
         return Inertia::render('Enrollment/EnrolledStudentList', [
             'courseId' => $course->id,
@@ -332,6 +336,8 @@ class EnrollmentCourseSectionController extends Controller
             'yearSectionId' => $yearSection->id,
             'courseName' => $course->course_name_abbreviation,
             'hashedCourseId' => $hashedCourseId,
+            'schoolYearId' => $schoolYear->id,
+            'viewOnly' => $semesters->isClosed($schoolYear),
         ]);
     }
 
@@ -360,7 +366,7 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($students);
     }
 
-    public function viewEnrollStudent($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewEnrollStudent($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -379,13 +385,18 @@ class EnrollmentCourseSectionController extends Controller
 
         $yearLevelNumber = $yearLevels[$yearlevel] ?? '';
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
+
+        // Nobody can be enrolled in a closed semester: show its sections instead.
+        if ($semesters->isClosed($schoolYear)) {
+            return redirect()->route('enrollment.view', ['id' => $hashedCourseId, 'semester' => $schoolYear->id]);
+        }
 
         $yearSection = YearSection::where('school_year_id', '=', $schoolYear->id)
             ->where('course_id', '=', $course->id)
             ->where('year_level_id', '=', $yearLevelNumber)
             ->where('section', '=', $section)
-            ->first();
+            ->firstOr(fn () => abort(404, 'This section is not in the semester you chose.'));
 
         return Inertia::render(
             'Enrollment/EnrollStudent',
@@ -397,11 +408,12 @@ class EnrollmentCourseSectionController extends Controller
                 'yearSectionId' => $yearSection->id,
                 'courseName' => $course->course_name_abbreviation,
                 'departmentId' => $course->department_id,
+                'viewOnly' => false,
             ]
         );
     }
 
-    public function viewCORList($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewCORList($hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -420,13 +432,13 @@ class EnrollmentCourseSectionController extends Controller
 
         $yearLevelNumber = $yearLevels[$yearlevel] ?? '';
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         $yearSection = YearSection::where('school_year_id', '=', $schoolYear->id)
             ->where('course_id', '=', $course->id)
             ->where('year_level_id', '=', $yearLevelNumber)
             ->where('section', '=', $section)
-            ->first();
+            ->firstOr(fn () => abort(404, 'This section is not in the semester you chose.'));
 
         $students = EnrolledStudent::select(
             'enrolled_students.id',
@@ -457,14 +469,15 @@ class EnrollmentCourseSectionController extends Controller
                 'courseName' => $course->course_name_abbreviation,
                 'departmentId' => $course->department_id,
                 'students' => $students,
+                'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
     }
 
-    public function viewStudentSubjects($id, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewStudentSubjects($id, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $id)
@@ -514,11 +527,12 @@ class EnrollmentCourseSectionController extends Controller
                 'schoolYear' => $schoolYear,
                 'student' => $student,
                 'courseName' => $course->course_name_abbreviation,
+                'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
     }
 
-    public function viewStudentCor($courseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewStudentCor($courseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $section = $request->query('section');
 
@@ -530,7 +544,7 @@ class EnrollmentCourseSectionController extends Controller
 
         $studentIdNo = $request->query('id-no');
 
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         return Inertia::render(
             'Enrollment/StudentCor',
@@ -540,6 +554,7 @@ class EnrollmentCourseSectionController extends Controller
                 'yearlevel' => $yearlevel,
                 'studentIdNo' => $studentIdNo,
                 'schoolYearId' => $schoolYear->id,
+                'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
     }
@@ -712,7 +727,7 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json($subjects, 200);
     }
 
-    public function addSubject($schoolyearId, $studentId, $classId, OwnDepartment $ownDepartment, SubjectChanges $changes)
+    public function addSubject($schoolyearId, $studentId, $classId, OwnDepartment $ownDepartment, SubjectChanges $changes, EnrollmentSemester $semesters)
     {
 
         $student = User::where('user_id_no', '=', $studentId)
@@ -726,6 +741,7 @@ class EnrollmentCourseSectionController extends Controller
 
         // The class itself can be another department's.
         $ownDepartment->guardEnrollment($enrolledStudent?->id);
+        $semesters->guardEnrollment($enrolledStudent?->id);
 
         // Not the same subject twice in a term, also under another code (Curriculum > Same subjects).
         $current = StudentSubject::where('enrolled_students_id', $enrolledStudent->id)->pluck('year_section_subjects_id')->all();
@@ -766,7 +782,7 @@ class EnrollmentCourseSectionController extends Controller
         ], 200);
     }
 
-    public function saveStageSubjects(Request $request, OwnDepartment $ownDepartment, SubjectChanges $changes)
+    public function saveStageSubjects(Request $request, OwnDepartment $ownDepartment, SubjectChanges $changes, EnrollmentSemester $semesters)
     {
         $studentId = $request->input('studentId');
         $schoolYearId = $request->input('schoolYearId');
@@ -787,6 +803,7 @@ class EnrollmentCourseSectionController extends Controller
 
         // The added classes themselves can be another department's.
         $ownDepartment->guardEnrollment($enrolledStudent->id);
+        $semesters->guardEnrollment($enrolledStudent->id);
 
         $removedIds = StudentSubject::where('enrolled_students_id', $enrolledStudent->id)
             ->whereIn('id', collect($removedSubjects)->pluck('studentSubjectId')->map(fn ($id) => (int) $id))
@@ -854,10 +871,11 @@ class EnrollmentCourseSectionController extends Controller
         }
     }
 
-    public function deleteSubject($studentSubjectId, OwnDepartment $ownDepartment, SubjectChanges $changes)
+    public function deleteSubject($studentSubjectId, OwnDepartment $ownDepartment, SubjectChanges $changes, EnrollmentSemester $semesters)
     {
         $enrolledStudent = EnrolledStudent::with('YearSection')->find(StudentSubject::whereKey($studentSubjectId)->value('enrolled_students_id'));
         $ownDepartment->guardEnrollment($enrolledStudent?->id);
+        $semesters->guardEnrollment($enrolledStudent?->id);
         $changes->guardRemoval([(int) $studentSubjectId]);
 
         if ($enrolledStudent) {
@@ -873,10 +891,11 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function deleteMainSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function deleteMainSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $sectionId = YearSectionSubjects::whereKey($id)->value('year_section_id');
         $ownDepartment->guardSection($sectionId);
+        $semesters->guardSection($sectionId);
         $locks->guardClasses($sectionId);
 
         // StudentSubject::where('year_section_subjects_id', '=', $id)->delete();
@@ -887,11 +906,12 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function deleteSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function deleteSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $classId = SubjectSecondarySchedule::whereKey($id)->value('year_section_subjects_id');
         $sectionId = YearSectionSubjects::whereKey($classId)->value('year_section_id');
         $ownDepartment->guardSection($sectionId);
+        $semesters->guardSection($sectionId);
         $locks->guardClasses($sectionId);
 
         SubjectSecondarySchedule::where('id', '=', $id)
@@ -900,10 +920,11 @@ class EnrollmentCourseSectionController extends Controller
         return response()->json(['message' => 'success'], 200);
     }
 
-    public function addSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function addSecondSchedule($id, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $sectionId = YearSectionSubjects::whereKey($id)->value('year_section_id');
         $ownDepartment->guardSection($sectionId);
+        $semesters->guardSection($sectionId);
         $locks->guardClasses($sectionId);
 
         $schedule = SubjectSecondarySchedule::create([
@@ -918,9 +939,10 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function addClassSubject($yearSectionId, $subject_code, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function addClassSubject($yearSectionId, $subject_code, ScheduleLocks $locks, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $ownDepartment->guardSection($yearSectionId);
+        $semesters->guardSection($yearSectionId);
         $locks->guardClasses($yearSectionId);
 
         $matches = Subject::where('subject_code', '=', $subject_code)->limit(2)->get();
@@ -961,51 +983,7 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    private function getPreparingOrOngoingSchoolYear()
-    {
-        $today = Carbon::now(); // Get today's date
-        $twoWeeksBeforeToday = $today->copy()->subWeeks(2); // 2 weeks before today, stored separately
-        $twoWeeksAfterToday = $today->copy()->addWeeks(2); // 2 weeks after today, stored separately
-
-        // Check if enrollment preparation is within 2 weeks before today and today
-        $enrollmentPreparation = SchoolYear::whereDate('start_date', '>=', $today->toDateString())
-            ->whereDate('start_date', '<=', $twoWeeksAfterToday->toDateString())
-            ->first();
-
-        // Check if enrollment is ongoing (start_date <= today <= end_date)
-        $enrollmentOngoing = SchoolYear::whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->first();
-
-        $schoolYear = null;
-        $status = null;
-        $preparation = false;
-
-        // Determine the status and set the school year accordingly
-        if ($enrollmentOngoing) {
-            // If enrollment is ongoing, set preparation to false
-            $status = 'ongoing';
-            $schoolYear = $enrollmentOngoing;
-            $preparation = false;
-        } elseif ($enrollmentPreparation) {
-            // If enrollment is in preparation, set status to preparing
-            $status = 'preparing';
-            $schoolYear = $enrollmentPreparation;
-            $preparation = true;
-        } else {
-            // No enrollment preparation or ongoing, set status to false
-            $status = false;
-        }
-
-        // Return status, preparation, and school year
-        return [
-            'status' => $status,
-            'preparation' => $preparation,
-            'school_year' => $schoolYear
-        ];
-    }
-
-    public function enrollStudent($studID, $yearSectionID, $typeID, $startDate, Request $request, OwnDepartment $ownDepartment)
+    public function enrollStudent($studID, $yearSectionID, $typeID, $startDate, Request $request, OwnDepartment $ownDepartment, EnrollmentSemester $semesters)
     {
         $yearSection = YearSection::find($yearSectionID);
 
@@ -1017,6 +995,7 @@ class EnrollmentCourseSectionController extends Controller
         }
 
         $ownDepartment->guardStudentsOfSection($yearSection->id);
+        $semesters->guard($yearSection->school_year_id);
 
         $enrolledCount = EnrolledStudent::where('year_section_id', $yearSectionID)->count();
 
@@ -1091,13 +1070,14 @@ class EnrollmentCourseSectionController extends Controller
 
         return response()->json([
             'success' => true,
-            'redirect' => "/enrollment/{$course->hashed_course_id}/students/{$yearLevel}/cor?id-no={$studIdNo}&section=" . urlencode($yearSection->section),
+            'redirect' => "/enrollment/{$course->hashed_course_id}/students/{$yearLevel}/cor?id-no={$studIdNo}&section=" . urlencode($yearSection->section) . "&semester={$yearSection->school_year_id}",
         ]);
     }
 
-    public function unenroll($id, OwnDepartment $ownDepartment, SubjectChanges $changes)
+    public function unenroll($id, OwnDepartment $ownDepartment, SubjectChanges $changes, EnrollmentSemester $semesters)
     {
         $ownDepartment->guardEnrollment($id);
+        $semesters->guardEnrollment($id);
 
         $subjectIds = StudentSubject::where('enrolled_students_id', $id)->pluck('id')->all();
         $changes->guardRemoval($subjectIds);
@@ -1133,10 +1113,12 @@ class EnrollmentCourseSectionController extends Controller
     }
 
     // Option 1: Only enroll in subjects that match between old and new sections
-    public function moveStudent($enrolledStudentId, $newYearSectionId, OwnDepartment $ownDepartment, SubjectChanges $changes)
+    public function moveStudent($enrolledStudentId, $newYearSectionId, OwnDepartment $ownDepartment, SubjectChanges $changes, EnrollmentSemester $semesters)
     {
         $ownDepartment->guardEnrollment($enrolledStudentId);
         $ownDepartment->guardStudentsOfSection($newYearSectionId);
+        $semesters->guardEnrollment($enrolledStudentId);
+        $semesters->guardSection($newYearSectionId);
 
         // Moving replaces the subjects of the old section, also the ones that match.
         $changes->guardRemoval(StudentSubject::where('enrolled_students_id', $enrolledStudentId)
@@ -1367,18 +1349,6 @@ class EnrollmentCourseSectionController extends Controller
         $writer->save($tempPath);
 
         return response()->download($tempPath, $filename)->deleteFileAfterSend(true);
-    }
-
-    public function viewSubjectList()
-    {
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
-
-        return Inertia::render(
-            'Enrollment/SubjectsList',
-            [
-                'schoolYearId' => $schoolYear->id,
-            ]
-        );
     }
 
     public function getSubjects($schoolYearId)

@@ -17,6 +17,7 @@ import {
     useSidebar,
 } from "@/Components/ui/sidebar";
 import { NavGroupTabs } from "./NavGroupTabs";
+import { SemesterSwitch } from "./SemesterSwitch";
 
 function getPath(url) {
     return new URL(url, "http://localhost").pathname.replace(/\/+$/, "") || "/";
@@ -24,36 +25,43 @@ function getPath(url) {
 
 export function NavEnrollment() {
     const { props, url } = usePage();
-    const { user, courses = [], enrollment_status, schoolYear } = props.auth;
+    const { user, courses = [], semester, semesters } = props.auth;
     const { setOpenMobile, expanded } = useSidebar();
 
-    if (
-        !["registrar", "evaluator", "program_head"].includes(user.user_role) ||
-        !["ongoing", "preparing"].includes(enrollment_status)
-    ) {
-        return null;
-    }
+    // Only the registrar, program heads and evaluators get one (HandleInertiaRequests).
+    if (!semester) return null;
 
     const pathname = getPath(url);
-    const term = schoolYear
-        ? [
-            `${schoolYear.start_year}–${schoolYear.end_year}`,
-            schoolYear.semester?.semester_name && `${schoolYear.semester.semester_name} Semester`,
-        ].filter(Boolean).join(" · ")
-        : null;
+    // Each link names its semester, so the Back button or a second tab can't mix them up.
+    const inSemester = { semester: semester.id };
+    const dashboard = { name: "Dashboard", route: "dashboard", params: inSemester, icon: LayoutDashboard };
+    const programs = courses.map((course) => ({
+        name: course.course_name_abbreviation,
+        route: "enrollment.view",
+        params: { id: course.hashed_course_id, ...inSemester },
+        icon: BookOpen,
+        course: true,
+    }));
     const schedules = user.user_role === "program_head" ? [
-        { name: "Rooms", tooltip: "Room Schedules", route: "enrollment.room-schedules", icon: DoorClosed },
-        { name: "Faculty", tooltip: "Faculty Schedules", route: "enrollment.faculties-schedules", icon: User },
-        { name: "Subjects", tooltip: "Subject Schedules", route: "enrollment.subjects-schedules", icon: NotebookText },
+        { name: "Rooms", tooltip: "Room Schedules", route: "enrollment.room-schedules", params: inSemester, icon: DoorClosed },
+        { name: "Faculty", tooltip: "Faculty Schedules", route: "enrollment.faculties-schedules", params: inSemester, icon: User },
+        { name: "Subjects", tooltip: "Subject Schedules", route: "enrollment.subjects-schedules", params: inSemester, icon: NotebookText },
     ] : [];
+
+    function isOpen(item) {
+        const itemPath = getPath(route(item.route, item.params));
+        return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+    }
+
+    // Another semester opens on the same page, or on its dashboard from outside these pages.
+    const openItem = [dashboard, ...programs, ...schedules].find(isOpen) ?? dashboard;
 
     function renderItem(item) {
         const href = route(item.route, item.params);
-        const itemPath = getPath(href);
-        const isActive = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+        const isActive = isOpen(item);
 
         return (
-            <SidebarMenuItem key={`${item.route}:${item.params || item.name}`}>
+            <SidebarMenuItem key={href}>
                 <SidebarMenuButton
                     tooltip={item.tooltip || item.name}
                     isActive={isActive}
@@ -89,26 +97,18 @@ export function NavEnrollment() {
     return (
         <SidebarGroup className={cn("border-b border-sidebar-border pb-4", expanded ? "gap-4" : "gap-3")}>
             {expanded && (
-                <div className="mx-1 rounded-lg bg-sidebar-foreground/5 px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold">Enrollment</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-sidebar-foreground/5 px-2 py-0.5 text-[10px] font-semibold capitalize text-sidebar-foreground/80">
-                            <span
-                                aria-hidden="true"
-                                className={cn("size-1.5 rounded-full", enrollment_status === "ongoing" ? "bg-emerald-500" : "bg-amber-500")}
-                            />
-                            {enrollment_status}
-                        </span>
-                    </div>
-                    {term && <p className="mt-1 text-[11px] leading-relaxed text-sidebar-foreground/65">{term}</p>}
-                </div>
+                <SemesterSwitch
+                    semester={semester}
+                    semesters={semesters}
+                    hrefFor={(id) => route(openItem.route, { ...openItem.params, semester: id })}
+                />
             )}
 
             <SidebarMenu className="gap-1">
-                {renderItem({ name: "Dashboard", route: "dashboard", icon: LayoutDashboard })}
+                {renderItem(dashboard)}
             </SidebarMenu>
 
-            {courses.length > 0 && (
+            {programs.length > 0 && (
                 <div>
                     {expanded && (
                         <SidebarGroupLabel className="h-7 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
@@ -116,13 +116,7 @@ export function NavEnrollment() {
                         </SidebarGroupLabel>
                     )}
                     <NavGroupTabs line={expanded}>
-                        {courses.map((course) => renderItem({
-                            name: course.course_name_abbreviation,
-                            route: "enrollment.view",
-                            params: course.hashed_course_id,
-                            icon: BookOpen,
-                            course: true,
-                        }))}
+                        {programs.map(renderItem)}
                     </NavGroupTabs>
                 </div>
             )}

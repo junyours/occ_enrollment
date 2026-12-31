@@ -3,9 +3,10 @@ import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/Components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { correction } from '@/Lib/semester';
 
 
-function DeletionDialog({ openDeleteDialog, setOpenDeleteDialog, classType, classIdToDelete, getCLasses, setClassIdToDelete }) {
+function DeletionDialog({ openDeleteDialog, setOpenDeleteDialog, classType, classIdToDelete, getCLasses, setClassIdToDelete, forSchoolYear }) {
 
     const { toast } = useToast()
     const [deleting, setDeleting] = useState(false);
@@ -20,7 +21,7 @@ function DeletionDialog({ openDeleteDialog, setOpenDeleteDialog, classType, clas
             routeName = 'delete-second-class';
         }
 
-        await axios.post(route(routeName, { id: classIdToDelete }))
+        await axios.post(route(routeName, { id: classIdToDelete, ...correction(forSchoolYear) }))
             .then(async (response) => {
                 if (response.data.message) {
                     await getCLasses();

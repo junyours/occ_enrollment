@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\EnrolledStudent;
+use App\Models\SchoolYear;
+use App\Models\YearSection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The semester that the enrollment pages show. They start on the one that is open for
+ * enrollment, and people can switch to any other one in the menu.
+ *
+ * A closed semester can only be looked at there. Its old records are corrected on the School
+ * Year page, which marks its changes with "correction" (resources/js/Lib/semester.js).
+ */
+class EnrollmentSemester
+{
+    private const REMEMBERED = 'enrollment_semester';
+
+    /** The semester to show: the one picked in the menu, or else the one people start on. */
+    public function chosen(): ?SchoolYear
+    {
+        $semesters = $this->all();
+        $start = $this->start($semesters);
+
+        // The links of the enrollment pages name their semester, so the Back button or a second
+        // tab can't lead to the same section of another semester.
+        $picked = $semesters->firstWhere('id', request()->query('semester'));
+
+        if ($picked) {
+            // The one people start on is not remembered: once it closes, they start on the next one.
+            session([self::REMEMBERED => $picked->is($start) ? null : $picked->id]);
+        }
+
+        return $picked ?? $semesters->firstWhere('id', session(self::REMEMBERED)) ?? $start;
+    }
+
+    /** Every semester, the newest first. */
+    public function all(): Collection
+    {
+        return SchoolYear::with('Semester')
+            ->orderByDesc('start_year')
+            ->orderByDesc('semester_id')
+            ->get();
+    }
+
+    /** What the menu and the pages show of a semester. */
+    public function describe(SchoolYear $semester): array
+    {
+        return [
+            'id' => $semester->id,
+            'start_year' => $semester->start_year,
+            'end_year' => $semester->end_year,
+            'semester_name' => $semester->Semester?->semester_name,
+            'status' => $this->status($semester),
+        ];
+    }
+
+    public function isClosed(SchoolYear $semester): bool
+    {
+        return $this->status($semester) === 'closed';
+    }
+
+    /** Stops a change to a closed semester. One that no longer exists is left to the action itself. */
+    public function guard(?int $schoolYearId): void
+    {
+        $semester = SchoolYear::find($schoolYearId);
+
+        if ($semester && $this->isClosed($semester) && ! $this->isCorrection()) {
+            // The same key as ScheduleLocks, which the pages already show.
+            throw ValidationException::withMessages([
+                'schedule_lock' => 'This semester is closed, so it can only be viewed. Nothing was saved.',
+            ]);
+        }
+    }
+
+    /** The same, by section. */
+    public function guardSection(?int $yearSectionId): void
+    {
+        $this->guard(YearSection::whereKey($yearSectionId)->value('school_year_id'));
+    }
+
+    /** The same, by a student's enrollment. */
+    public function guardEnrollment(?int $enrolledStudentId): void
+    {
+        $this->guardSection(EnrolledStudent::whereKey($enrolledStudentId)->value('year_section_id'));
+    }
+
+    /** By its enrollment dates: preparing, ongoing (the last day included) or closed. */
+    private function status(SchoolYear $semester): string
+    {
+        $today = today()->toDateString();
+
+        return match (true) {
+            $semester->end_date !== null && $semester->end_date < $today => 'closed',
+            $semester->start_date > $today => 'preparing',
+            default => 'ongoing',
+        };
+    }
+
+    /** The one open for enrollment, or opening within two weeks, or else the current one. */
+    private function start(Collection $semesters): ?SchoolYear
+    {
+        // More than one can be open: the current one goes first.
+        $inTurn = $semesters->sortBy([['is_current', 'desc'], ['id', 'asc']]);
+        $soon = today()->addWeeks(2)->toDateString();
+
+        return $inTurn->first(fn ($semester) => $this->status($semester) === 'ongoing')
+            ?? $inTurn->first(fn ($semester) => $this->status($semester) === 'preparing' && $semester->start_date <= $soon)
+            ?? $semesters->firstWhere('is_current')
+            ?? $semesters->first();
+    }
+
+    /** Only the people who can open the School Year page can correct a closed semester. */
+    private function isCorrection(): bool
+    {
+        return request()->boolean('correction')
+            && in_array(Auth::user()?->user_role, ['registrar', 'program_head'], true);
+    }
+}

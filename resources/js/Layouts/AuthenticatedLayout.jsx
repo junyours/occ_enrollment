@@ -12,6 +12,8 @@ import { NavUser } from "@/Components/nav-user"
 import { PhoneTabBar } from "@/Components/PhoneTabBar"
 import ClassTimerWatcher from "@/Pages/InstructorClasses/ClassComponents/StudentTools/ClassTimerWatcher"
 import { DashboardSeasonBackdrop, DashboardSeasonBand, useSeasonWallpaper } from "@/Components/Season/SeasonArt"
+import { ClosedSemesterNote } from "@/Components/ClosedSemesterNote"
+import { semesterName } from "@/Lib/semester"
 
 // stickyContent: lets `position: sticky` inside the page stick to the window while scrolling.
 // overflow-auto on <main> makes it the sticky container (and it never scrolls itself), so
@@ -21,7 +23,8 @@ import { DashboardSeasonBackdrop, DashboardSeasonBand, useSeasonWallpaper } from
 export default function AuthenticatedLayout({ children, title, headerContent, fullWidth = false, stickyContent = false, seasonal = false }) {
     const { impersonating } = usePage().props.auth
     const [loading, setLoading] = useState(false)
-    const { auth } = usePage().props
+    // Only the enrollment pages send viewOnly: true for a closed semester.
+    const { auth, viewOnly } = usePage().props
     // The season's shapes behind the page (its own background image: nothing to stack under it).
     const wallpaper = useSeasonWallpaper(seasonal)
 
@@ -60,9 +63,15 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                         />
 
                         {headerContent ?? (
-                            <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground md:text-base">
-                                {title}
-                            </h1>
+                            <div className="min-w-0 flex-1">
+                                <h1 className="truncate text-sm font-medium text-foreground md:text-base">
+                                    {title}
+                                </h1>
+                                {/* Two semesters can be open at once, and phones hide the menu that names it. */}
+                                {viewOnly === false && auth.semester && (
+                                    <p className="truncate text-xs text-muted-foreground">{semesterName(auth.semester)}</p>
+                                )}
+                            </div>
                         )}
                     </div>
 
@@ -98,6 +107,8 @@ export default function AuthenticatedLayout({ children, title, headerContent, fu
                     {/* relative when seasonal: the page paints over the background. */}
                     <div className={`${fullWidth ? "mx-auto w-full" : "container mx-auto max-w-7xl"} ${seasonal ? "relative" : ""}`}>
                         <Head title={title} />
+
+                        {viewOnly && <ClosedSemesterNote />}
 
                         <AttendanceSyncProvider userId={auth.user.id}>
                             {children}

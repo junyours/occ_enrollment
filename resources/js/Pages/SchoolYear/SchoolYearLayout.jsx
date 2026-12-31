@@ -159,6 +159,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
                     section={section}
                     yearSectionId={yearSectionId}
                     courseName={courseName}
+                    schoolYearId={schoolYear.id}
                     forSchoolYear={true}
                     schoolYear={schoolYear}
                     semester={semester}

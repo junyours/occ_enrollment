@@ -13,6 +13,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ScheduleLocksTest extends TestCase
@@ -188,7 +189,8 @@ class ScheduleLocksTest extends TestCase
         $otherSemester = $this->schedule(1, [], self::PAST_SCHOOL_YEAR);
 
         $this->saveMain($locked, self::PARTS['day'])->assertSessionHasErrors('schedule_lock');
-        $this->saveMain($otherSemester, self::PARTS['day'])->assertSessionHasNoErrors();
+        // That semester is closed, so this is a correction from the School Year page.
+        $this->saveMain($otherSemester, [...self::PARTS['day'], 'correction' => 1])->assertSessionHasNoErrors();
         $this->post(route('get.enrollment.course.section', [md5('1'), self::SCHOOL_YEAR]))
             ->assertJsonPath('locked_parts', array_keys(ScheduleLocks::PARTS))
             ->assertJsonPath('year_levels.0.year_section.0.section', 'A');
@@ -200,15 +202,33 @@ class ScheduleLocksTest extends TestCase
         $this->post(route('get.enrollment.course.section', [md5('2'), self::SCHOOL_YEAR]))->assertJsonPath('locked_parts', []);
     }
 
+    public function test_a_closed_semester_only_takes_corrections(): void
+    {
+        $class = $this->schedule(1);
+        $second = $this->secondSchedule($class);
+        DB::table('school_years')->where('id', self::SCHOOL_YEAR)->update(['end_date' => now()->subDay()->toDateString()]);
+        $before = $this->scheduleRows();
+
+        foreach ($this->scheduleActions($class, $second) as $name => $action) {
+            $refusal = $action()->exception;
+            $this->assertInstanceOf(ValidationException::class, $refusal, $name);
+            $this->assertSame(['schedule_lock' => ['This semester is closed, so it can only be viewed. Nothing was saved.']], $refusal->errors(), $name);
+            $this->assertEquals($before, $this->scheduleRows(), $name);
+        }
+
+        // The School Year page marks its changes.
+        foreach ($this->scheduleActions($class, $second, ['correction' => 1]) as $name => $action) {
+            $this->assertNull($action()->exception, $name);
+            $this->assertNotEquals($before, $this->scheduleRows(), $name);
+            $before = $this->scheduleRows();
+        }
+    }
+
     public function test_a_program_head_cannot_change_another_departments_schedules(): void
     {
         $class = $this->schedule(1);
         $second = $this->secondSchedule($class);
-        $rows = fn () => array_map(
-            fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(),
-            ['year_section', 'year_section_subjects', 'subject_secondary_schedule'],
-        );
-        $before = $rows();
+        $before = $this->scheduleRows();
         $actions = $this->scheduleActions($class, $second);
 
         // Another department's program head, and one without a department.
@@ -216,7 +236,7 @@ class ScheduleLocksTest extends TestCase
             $this->actingAs($stranger);
             foreach ($actions as $name => $action) {
                 $this->assertSame(403, $action()->status(), $name);
-                $this->assertEquals($before, $rows(), $name);
+                $this->assertEquals($before, $this->scheduleRows(), $name);
             }
         }
 
@@ -224,7 +244,7 @@ class ScheduleLocksTest extends TestCase
         $this->actingAs($this->head);
         foreach ($actions as $name => $action) {
             $this->assertLessThan(400, $action()->status(), $name);
-            $this->assertNotEquals($before, $rows(), $name);
+            $this->assertNotEquals($before, $this->scheduleRows(), $name);
         }
         $this->assertDatabaseHas('year_section', ['course_id' => 1, 'section' => 'B']);
         $this->assertDatabaseMissing('year_section', ['id' => $before[0][0]->id]);
@@ -417,23 +437,31 @@ class ScheduleLocksTest extends TestCase
     }
 
     /** Everything a program head can do to a class and its section, deleting last. */
-    private function scheduleActions(int $class, int $second): array
+    private function scheduleActions(int $class, int $second, array $query = []): array
     {
         $section = $this->sectionOf($class);
 
         return [
-            'edit class' => fn () => $this->saveMain($class, self::PARTS['day']),
-            'edit second schedule' => fn () => $this->saveSecond($second, self::PARTS['day']),
-            'edit section' => fn () => $this->post(route('edit.section'), ['id' => $section, 'section' => 'Z', 'max_students' => 1]),
-            'add subject' => fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101'])),
-            'add second schedule' => fn () => $this->postJson(route('add-second-class', $class)),
-            'add section' => fn () => $this->post(route('add.new.section', self::SCHOOL_YEAR), [
+            'edit class' => fn () => $this->saveMain($class, [...self::PARTS['day'], ...$query]),
+            'edit second schedule' => fn () => $this->saveSecond($second, [...self::PARTS['day'], ...$query]),
+            'edit section' => fn () => $this->post(route('edit.section', $query), ['id' => $section, 'section' => 'Z', 'max_students' => 1]),
+            'add subject' => fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101', ...$query])),
+            'add second schedule' => fn () => $this->postJson(route('add-second-class', [$class, ...$query])),
+            'add section' => fn () => $this->post(route('add.new.section', [self::SCHOOL_YEAR, ...$query]), [
                 'course_id' => md5('1'), 'year_level_id' => 1, 'section' => 'B', 'max_students' => 50,
             ]),
-            'delete second schedule' => fn () => $this->postJson(route('delete-second-class', $second)),
-            'delete class' => fn () => $this->postJson(route('delete-main-class', $class)),
-            'delete section' => fn () => $this->postJson(route('delete.section', $section)),
+            'delete second schedule' => fn () => $this->postJson(route('delete-second-class', [$second, ...$query])),
+            'delete class' => fn () => $this->postJson(route('delete-main-class', [$class, ...$query])),
+            'delete section' => fn () => $this->postJson(route('delete.section', [$section, ...$query])),
         ];
+    }
+
+    private function scheduleRows(): array
+    {
+        return array_map(
+            fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(),
+            ['year_section', 'year_section_subjects', 'subject_secondary_schedule'],
+        );
     }
 
     private function createTables(): void

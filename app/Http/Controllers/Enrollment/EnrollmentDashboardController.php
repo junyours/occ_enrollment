@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Faculty;
 use App\Models\Course;
 use App\Models\SchoolYear;
-use Carbon\Carbon;
+use App\Services\EnrollmentSemester;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
@@ -14,12 +14,14 @@ use Illuminate\Support\Facades\DB;
 
 class EnrollmentDashboardController extends Controller
 {
-    public function view()
+    public function view(EnrollmentSemester $semesters)
     {
-        $schoolYear = $this->getPreparingOrOngoingSchoolYear()['school_year'];
+        $schoolYear = $semesters->chosen();
 
         return Inertia::render('Enrollment/Dashboard', [
-            'schoolYear' => $schoolYear
+            'schoolYear' => $schoolYear,
+            // Left out while it is open: the page's own title names the semester.
+            ...($semesters->isClosed($schoolYear) ? ['viewOnly' => true] : []),
         ]);
     }
 
@@ -287,44 +289,4 @@ class EnrollmentDashboardController extends Controller
         ]);
     }
 
-
-    private function getPreparingOrOngoingSchoolYear()
-    {
-        $today = Carbon::now(); // Get today's date
-        $twoWeeksBeforeToday = $today->copy()->subWeeks(2); // 2 weeks before today, stored separately
-        $twoWeeksAfterToday = $today->copy()->addWeeks(2); // 2 weeks after today, stored separately
-
-        // Check if enrollment preparation is within 2 weeks before today and today
-        $enrollmentPreparation = SchoolYear::whereDate('start_date', '>=', $today->toDateString())
-            ->whereDate('start_date', '<=', $twoWeeksAfterToday->toDateString())
-            ->first();
-
-        // Check if enrollment is ongoing (start_date <= today <= end_date)
-        $enrollmentOngoing = SchoolYear::whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->first();
-
-        // Determine the status and set the school year accordingly
-        if ($enrollmentOngoing) {
-            return [
-                'status' => 'ongoing',
-                'preparation' => false,
-                'school_year' => $enrollmentOngoing
-            ];
-        }
-        // If enrollment is in preparation, set status to preparing
-        if ($enrollmentPreparation) {
-            return [
-                'status' => 'preparing',
-                'preparation' => true,
-                'school_year' => $enrollmentPreparation
-            ];
-        }
-        // No enrollment preparation or ongoing, set status to false
-        return [
-            'status' => false,
-            'preparation' => false,
-            'school_year' => null
-        ];
-    }
 }
