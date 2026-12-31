@@ -287,7 +287,7 @@ export default function ChangeEmail({ currentEmail = '' }) {
                                         />
                                         <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 h-11 w-11" disabled={disabled}
                                             onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
-                                            {showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+                                            {showPassword ? <Eye aria-hidden="true" className="h-4 w-4" /> : <EyeOff aria-hidden="true" className="h-4 w-4" />}
                                         </Button>
                                     </div>
                                     <p id="email-password-hint" className="text-xs text-muted-foreground">Confirm your password to authorize this change.</p>

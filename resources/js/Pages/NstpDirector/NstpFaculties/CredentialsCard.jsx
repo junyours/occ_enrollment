@@ -46,7 +46,7 @@ export default function CredentialsCard({ data, credentials }) {
                             aria-pressed={showPassword}
                             onClick={() => setShowPassword((current) => !current)}
                         >
-                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            {showPassword ? <Eye size={16} /> : <EyeOff size={16} />}
                         </Button>
                     </dd>
                 </div>

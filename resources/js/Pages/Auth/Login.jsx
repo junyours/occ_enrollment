@@ -163,7 +163,8 @@ export default function Login({ status }) {
                                 aria-label={showPassword ? "Hide password" : "Show password"}
                                 className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-md text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:text-slate-100 lg:right-1 lg:top-1"
                             >
-                                {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+                                {/* The eye shows how the password is now, not what a tap does. */}
+                                {showPassword ? <Eye className="h-5 w-5" aria-hidden="true" /> : <EyeOff className="h-5 w-5" aria-hidden="true" />}
                             </button>
                         </div>
                         <Problem id="password-problem">{errors.password}</Problem>

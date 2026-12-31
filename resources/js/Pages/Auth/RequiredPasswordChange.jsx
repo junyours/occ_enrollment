@@ -32,7 +32,7 @@ function PasswordField({ name, label, value, onChange, inputRef, visible, onTogg
                     aria-describedby={[describedBy, error ? `${name}-error` : null].filter(Boolean).join(' ') || undefined}
                 />
                 <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1.5" onClick={onToggle} aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible} disabled={disabled}>
-                    {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    {visible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                 </Button>
             </div>
             {error && <p id={`${name}-error`} role="alert" className="text-sm text-destructive">{error}</p>}

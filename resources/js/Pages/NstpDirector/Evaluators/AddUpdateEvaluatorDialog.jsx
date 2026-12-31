@@ -333,7 +333,7 @@ function AddUpdateEvaluatorDialog({
                                         onClick={() => setShowPassword(!showPassword)}
                                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
                                     >
-                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                                     </button>
                                 </div>
                             </Field>
@@ -353,7 +353,7 @@ function AddUpdateEvaluatorDialog({
                                         onClick={() => setShowPasswordConfirm(!showPasswordConfirm)}
                                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
                                     >
-                                        {showPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        {showPasswordConfirm ? <Eye size={18} /> : <EyeOff size={18} />}
                                     </button>
                                 </div>
                             </Field>
