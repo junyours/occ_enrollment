@@ -60,7 +60,7 @@ class AuthenticatedSessionController extends Controller
         } else if ($user->user_role == 'mis') {
             return redirect()->intended(route('mis-users', absolute: false));
         } else if ($user->user_role == 'president') {
-            return redirect()->intended(route('ongoing-enrollment', absolute: false));
+            return redirect()->intended(route('president.ongoing-enrollment', absolute: false));
         } else if ($user->user_role == 'guidance') {
             return redirect()->intended(route('guidance.dashboard', absolute: false));
         } else if ($user->user_role == 'nstp_director') {
