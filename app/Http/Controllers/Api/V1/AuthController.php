@@ -7,6 +7,7 @@ use App\Http\Controllers\InstructorDashboardController;
 use App\Models\User;
 use App\Services\AccountPasswordChange;
 use App\Services\AppAccount;
+use App\Services\WrongPasswords;
 use App\Support\AppMaintenance;
 use App\Support\PersonName;
 use Illuminate\Auth\Events\PasswordReset;
@@ -27,7 +28,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 class AuthController extends Controller
 {
     /** POST /api/v1/auth/login */
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, WrongPasswords $wrongPasswords): JsonResponse
     {
         $credentials = $request->validate([
             'user_id_no' => ['required', 'string', 'max:255'],
@@ -35,10 +36,14 @@ class AuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $wrongPasswords->stopIfTooMany($request->ip());
+
         $user = User::where('user_id_no', $credentials['user_id_no'])->first();
 
         // The same answer for an unknown ID and a wrong password.
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+            $wrongPasswords->add($request->ip());
+
             throw ValidationException::withMessages([
                 'user_id_no' => 'Your ID number or password is incorrect.',
             ]);

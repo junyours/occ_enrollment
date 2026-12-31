@@ -120,7 +120,7 @@ What the app does with each status:
 | 422 | | Something in the body is wrong | Shows the sentences in `errors` beside the fields |
 | 423 | | Attendance that is locked for good | Shows the `message` |
 | 426 | `APP_UPDATE_REQUIRED` | This build of the app is too old | Covers the app with "Update the app", with a button to `update_url` |
-| 429 | | Too many tries | Shows the `message`; signing in waits for the seconds in `Retry-After` |
+| 429 | | Too many tries | Shows the `message`; signing in counts down the seconds in `Retry-After`, up to a minute |
 | 503 | `MAINTENANCE` | The system is closed for this role | Covers the app with a maintenance screen |
 | 500 and up | none | Something broke | Shows "The SIS had a problem. Try again in a moment.", never your `message` |
 | 500 and up | any | Something you know about | Shows your `message` |
@@ -208,3 +208,8 @@ This SIS allows this many requests a minute, for each person. Yours can be diffe
 | Saving an evaluation draft | 120 |
 | Submitting an evaluation | 20 |
 | Absence notices | 30 |
+
+Wrong passwords are also counted for the whole address, whichever ID numbers they were for. After 100
+in 10 minutes, nobody can sign in from it until those 10 minutes are over. Without this, someone could
+try one password on every student and never go over a limit. Right passwords don't count, because
+people on the same Wi-Fi may share one address.

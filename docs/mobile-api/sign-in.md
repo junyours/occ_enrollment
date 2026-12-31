@@ -155,7 +155,7 @@ or `terms` yet. `null` (or `false`, or an empty list) is fine for those.
 | 422 | | Wrong ID number or password, as `errors.user_id_no`. Say the same for both, so nobody can find out which IDs exist. |
 | 403 | `ROLE_NOT_ALLOWED` | The password is right, but they're not a student or teacher |
 | 503 | `MAINTENANCE` | The system is closed for their role |
-| 429 | | Too many tries. The app counts down the seconds in `Retry-After`. |
+| 429 | | Too many tries for this ID number, or too many wrong passwords from this [address on the internet](basics.md#limits). The app counts down the seconds in `Retry-After`, or shows the `message` when it's more than a minute. |
 
 ---
 

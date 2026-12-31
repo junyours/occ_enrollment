@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\InstructorDashboardController;
 use App\Models\User;
+use App\Services\WrongPasswords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -38,11 +39,15 @@ class AuthController extends Controller
         return response()->json($user);
     }
 
-    public function login(Request $request)
+    public function login(Request $request, WrongPasswords $wrongPasswords)
     {
+        $wrongPasswords->stopIfTooMany($request->ip());
+
         $user = User::where('user_id_no', $request->user_id_no)->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
+            $wrongPasswords->add($request->ip());
+
             return response()->json(['message' => 'The provided credentials are incorrect.'], 422);
         }
 

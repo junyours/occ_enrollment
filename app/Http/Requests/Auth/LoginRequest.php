@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Services\WrongPasswords;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -48,7 +49,7 @@ class LoginRequest extends FormRequest
         $user = User::where('user_id_no', $this->user_id_no)->first();
 
         if (!$user) {
-            RateLimiter::hit($this->throttleKey());
+            $this->countWrongTry();
 
             throw ValidationException::withMessages([
                 'user_id_no' => __('This ID number does not exist in our records.'),
@@ -57,7 +58,7 @@ class LoginRequest extends FormRequest
 
         // User exists, now check password
         if (! Auth::attempt($this->only('user_id_no', 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey());
+            $this->countWrongTry();
 
             throw ValidationException::withMessages([
                 'password' => __('The password you entered is incorrect.'),
@@ -74,6 +75,13 @@ class LoginRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
+        $wrongPasswords = app(WrongPasswords::class);
+        $secondsLeft = $wrongPasswords->secondsLeft($this->ip());
+
+        if ($secondsLeft > 0) {
+            throw ValidationException::withMessages(['user_id_no' => $wrongPasswords->message($secondsLeft)]);
+        }
+
         if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
             return;
         }
@@ -88,6 +96,13 @@ class LoginRequest extends FormRequest
                 'minutes' => ceil($seconds / 60),
             ]),
         ]);
+    }
+
+    /** Counts for this account, and for the address whichever account it was for. */
+    private function countWrongTry(): void
+    {
+        RateLimiter::hit($this->throttleKey());
+        app(WrongPasswords::class)->add($this->ip());
     }
 
     /**

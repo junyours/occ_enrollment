@@ -293,6 +293,8 @@ Build frontend assets with `npm run build`. Configure the web server's document 
 
 For a production installation, set `APP_ENV=production`, `APP_DEBUG=false`, and the correct `APP_URL`. Keep the installation's existing application key, configure real mail/integration credentials, and review database changes before applying them. If using an asynchronous queue, provision its backing schema and run a managed worker.
 
+Before putting the site behind a proxy (Cloudflare, a load balancer), set the trusted proxies in `bootstrap/app.php`. Without them, every visitor seems to come from one address, and 100 wrong passwords in 10 minutes keep the whole school from signing in (`App\Services\WrongPasswords`).
+
 ### Automatic jobs (scheduler)
 
 Some work runs by itself at set times. Set this up **once per server**; the server then runs it every minute.
@@ -323,6 +325,7 @@ The jobs are defined in `routes/console.php`. Times follow `APP_TIMEZONE`. `php 
 | Queue reports a missing `jobs` table | Use `QUEUE_CONNECTION=sync` locally or provision the database queue schema before starting its listener. |
 | Verified midterm grades aren't deployed on their date, or grade reminders don't arrive | Set up the [scheduler](#automatic-jobs-scheduler) on the server. |
 | Vite manifest or frontend assets are missing | Run `npm run dev` during development or `npm run build` to generate built assets. |
+| Signing in says “Too many wrong passwords from this internet connection” | 100 wrong passwords came from that address within 10 minutes; `storage/logs/laravel.log` says which address. It ends by itself. `php artisan cache:clear` ends it at once. |
 | Credential or reset emails never arrive | `MAIL_MAILER=log` writes messages locally; configure a delivery service to send them. |
 | Drive features report missing configuration or access | Check the four `GOOGLE_DRIVE_*` values and the credential's access to the configured folder. |
 | A page cannot be resolved by Inertia | Compare the controller's page name with the path and capitalization under `resources/js/Pages/`. |

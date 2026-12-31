@@ -4,6 +4,7 @@ namespace App\Http\Controllers\CsgAttendance;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\WrongPasswords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -15,11 +16,15 @@ use App\Models\YearSection;
 
 class CsgAttendanceController extends Controller
 {
-    public function csgAttendanceLogin(Request $request)
+    public function csgAttendanceLogin(Request $request, WrongPasswords $wrongPasswords)
     {
+        $wrongPasswords->stopIfTooMany($request->ip());
+
         $user = User::where('user_id_no', $request->user_id_no)->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
+            $wrongPasswords->add($request->ip());
+
             return response()->json(['message' => 'The provided credentials are incorrect.'], 422);
         }
 
