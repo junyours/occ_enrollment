@@ -6,13 +6,17 @@ use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Api\V1\Concerns\UsesAppDatabase;
 use Tests\TestCase;
 
-/** The Regular Students page: who is regular, who has a failed or dropped subject, and the others. */
+/**
+ * The Regular Students page: who is regular, who has a failed or dropped subject, and the others.
+ * And Subjects to Take Again: what those need, and whether a semester has a class for them.
+ */
 class RegularStudentsTest extends TestCase
 {
     use UsesAppDatabase;
@@ -92,11 +96,11 @@ class RegularStudentsTest extends TestCase
         $response = $this->lists()->assertOk();
 
         $this->assertSame(['Again' => 'failed', 'Before' => 'failed', 'Dropped' => 'failed', 'Failed' => 'failed', 'Midterm' => 'regular', 'Passed' => 'other'], $this->names($response));
-        $this->assertSame([['title' => 'Programming 2', 'status' => 'failed', 'term' => null, 'again' => false]], $this->of('Failed', $response)['open']);
+        $this->assertSame([['title' => 'Programming 2', 'status' => 'failed', 'term' => null, 'again' => false]], $this->open('Failed', $response));
         $this->assertSame('dropped', $this->of('Dropped', $response)['open'][0]['status']);
         $this->assertSame(['Programming 2'], $this->of('Midterm', $response)['failing_midterm']);
-        $this->assertSame([['title' => 'Ethics', 'status' => 'failed', 'term' => '1st sem 2026–2027', 'again' => false]], $this->of('Before', $response)['open']);
-        $this->assertSame([['title' => 'Programming 1', 'status' => 'dropped', 'term' => '1st sem 2026–2027', 'again' => true]], $this->of('Again', $response)['open']);
+        $this->assertSame([['title' => 'Ethics', 'status' => 'failed', 'term' => '1st sem 2026–2027', 'again' => false]], $this->open('Before', $response));
+        $this->assertSame([['title' => 'Programming 1', 'status' => 'dropped', 'term' => '1st sem 2026–2027', 'again' => true]], $this->open('Again', $response));
 
         // Looking back at the earlier semester, what came later doesn't count yet.
         $this->assertSame('failed', $this->names($this->lists(self::BEFORE))['Passed']);
@@ -159,6 +163,82 @@ class RegularStudentsTest extends TestCase
         }
     }
 
+    public function test_subjects_to_take_again_are_listed_with_the_classes_of_the_next_semester(): void
+    {
+        $good = ['IT102 Programming 2' => [2.0, 2.0], 'GE2 Art Appreciation' => [2.0, 2.0]];
+        foreach (['One', 'Two', 'Three'] as $name) {
+            $this->earlier($this->person('student', $name)->id, 'IT101 Programming 1', [5.0, 5.0]);
+        }
+        $this->earlier($this->person('student', 'Ethic')->id, 'GE1 Ethics', [0, 0]);
+        // Failed it too, but already has a class of it, or passed.
+        $this->earlier($this->enroll('Placed', $good, ['2B IT101 Programming 1' => [null, null]]), 'IT101 Programming 1', [5.0, 5.0]);
+        $this->earlier($this->person('student', 'Passed')->id, 'IT101 Programming 1', [1.0, 1.0]);
+
+        $response = $this->retakes()->assertOk()
+            ->assertJsonPath('from', ['start_year' => 2026, 'end_year' => 2027, 'semester_name' => 'First'])
+            ->assertJsonPath('sections', ['all' => 2, 'without_classes' => 0])
+            ->assertJsonCount(2, 'subjects');
+
+        [$programming, $ethics] = $response->json('subjects');
+        // BSIT-1B has 2 places and one is taken.
+        $this->assertSame(['Programming 1', 'few', 1, 0], [$programming['title'], $programming['status'], $programming['places'], $programming['retaking']]);
+        $this->assertSame([['code' => 'BSIT-1B', 'places' => 1, 'meets' => []]], array_map(fn ($class) => Arr::except($class, 'id'), $programming['classes']));
+        $this->assertEqualsCanonicalizing(['One', 'Two', 'Three'], array_column($programming['students'], 'last_name'));
+        $this->assertSame(['failed', '1st sem 2026–2027', 'BSIT-1A'], [$programming['students'][0]['status'], $programming['students'][0]['term'], $programming['students'][0]['section']]);
+        $this->assertSame(['Ethics', 'none', [2], 'dropped'], [$ethics['title'], $ethics['status'], $ethics['usual'], $ethics['students'][0]['status']]);
+
+        // More places, a schedule, and a subject that the program has in the other semester.
+        DB::table('year_section')->update(['max_students' => 4]);
+        DB::table('year_section_subjects')->where('id', $this->classes['2B IT101 Programming 1'])->update(['day' => 'Mon,Wed', 'start_time' => '08:00', 'end_time' => '09:30']);
+        DB::table('curriculum_term')->update(['semester_id' => 1]);
+        [$programming, $ethics] = $this->retakes()->json('subjects');
+        $this->assertSame(['has', 3, [['days' => [1, 3], 'start' => '08:00', 'end' => '09:30']]], [$programming['status'], $programming['places'], $programming['classes'][0]['meets']]);
+        $this->assertSame(['later', [1]], [$ethics['status'], $ethics['usual']]);
+
+        $this->assertNull($this->retakes(self::BEFORE)->assertOk()->assertJsonCount(0, 'subjects')->json('from'));
+    }
+
+    public function test_a_summer_between_two_semesters_counts(): void
+    {
+        DB::table('semesters')->insert(['semester_name' => 'Summer']);
+        DB::table('school_years')->insert([['semester_id' => 3, 'start_year' => 2026, 'end_year' => 2027], ['semester_id' => 1, 'start_year' => 2027, 'end_year' => 2028]]);
+        $sectionId = DB::table('year_section')->insertGetId(['school_year_id' => 3, 'course_id' => self::BSIT, 'year_level_id' => 1, 'section' => 'A']);
+        foreach (['IT102 Programming 2', 'GE1 Ethics'] as $subject) {
+            $this->classes["3A {$subject}"] = $this->addClass($sectionId, $subject, 'BSIT-1A');
+        }
+        $failed = ['IT102 Programming 2' => [5.0, 5.0], 'GE2 Art Appreciation' => [2.0, 2.0]];
+
+        $this->take($this->enroll('PassedInSummer', $failed), 3, ['3A IT102 Programming 2' => [2.0, 2.0]]);
+        $this->take($this->enroll('FailedInSummer', ['IT102 Programming 2' => [2.0, 2.0]]), 3, ['3A GE1 Ethics' => [5.0, 5.0]]);
+        $this->enroll('NoSummer', [...$failed, 'GE2 Art Appreciation' => [0, null]]);
+
+        $subjects = collect($this->retakes(4)->assertOk()->assertJsonPath('from.semester_name', 'Second')->json('subjects'));
+
+        $this->assertSame(['Art Appreciation' => ['NoSummer'], 'Ethics' => ['FailedInSummer'], 'Programming 2' => ['NoSummer']],
+            $subjects->mapWithKeys(fn (array $subject) => [$subject['title'] => array_column($subject['students'], 'last_name')])->sortKeys()->all());
+        $this->assertSame('Summer 2026–2027', $subjects->firstWhere('title', 'Ethics')['students'][0]['term']);
+        $this->assertSame('2nd sem 2026–2027', $subjects->firstWhere('title', 'Programming 2')['students'][0]['term']);
+    }
+
+    public function test_subjects_to_take_again_are_only_of_your_own_department(): void
+    {
+        $this->earlier($this->person('student', 'Mine')->id, 'GE1 Ethics', [5.0, 5.0]);
+
+        $this->actingAs($this->staff('evaluator'));
+        $this->retakes()->assertOk()->assertJsonCount(1, 'subjects');
+        $this->actingAs($this->staff('program_head', 2));
+        $this->retakes()->assertOk()->assertJsonCount(0, 'subjects')->assertJsonPath('sections.all', 0);
+        foreach (['student', 'faculty', 'registrar', 'gened_coordinator', 'nstp_director'] as $role) {
+            $this->actingAs($this->staff($role));
+            $this->assertContains($this->retakes()->assertDontSee('Mine')->status(), [403, 404], $role);
+        }
+    }
+
+    private function retakes(int $semester = self::NOW): TestResponse
+    {
+        return $this->getJson(route('enrollment.subjects-to-retake.subjects', $semester));
+    }
+
     private function lists(int $semester = self::NOW): TestResponse
     {
         return $this->getJson(route('enrollment.regular-students.students', $semester));
@@ -173,6 +253,12 @@ class RegularStudentsTest extends TestCase
     private function of(string $lastName, TestResponse $response): array
     {
         return collect($response->json('students'))->firstWhere('last_name', $lastName);
+    }
+
+    /** Their failed and dropped subjects, as the page shows them. */
+    private function open(string $lastName, TestResponse $response): array
+    {
+        return array_map(fn (array $subject) => Arr::only($subject, ['title', 'status', 'term', 'again']), $this->of($lastName, $response)['open']);
     }
 
     /** Enrolls someone new in BSIT-1A of the shown semester, with a midterm and a final grade for each subject. */
@@ -239,6 +325,7 @@ class RegularStudentsTest extends TestCase
         });
         Schema::table('subjects', fn (Blueprint $table) => $table->integer('credit_units')->nullable());
         Schema::table('year_section_subjects', fn (Blueprint $table) => $table->string('class_code')->nullable());
+        Schema::table('year_section', fn (Blueprint $table) => $table->integer('max_students')->default(2));
         Schema::table('student_subjects', function (Blueprint $table) {
             foreach (['midterm_grade', 'final_grade', 'final_rating'] as $column) {
                 $table->decimal($column, 3, 1)->nullable();
@@ -270,6 +357,7 @@ class RegularStudentsTest extends TestCase
         Schema::create('curriculum_term', function (Blueprint $table) {
             $table->id();
             $table->foreignId('curriculum_id');
+            $table->foreignId('semester_id')->default(2);
         });
         Schema::create('curriculum_term_subjects', function (Blueprint $table) {
             $table->id();

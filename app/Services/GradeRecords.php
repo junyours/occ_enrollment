@@ -127,11 +127,15 @@ class GradeRecords
             (int) ($year[1] ?? 0), self::semesterNumber((string) $semester), $where, null, $transferee);
     }
 
+    /** "1st sem 2025–2026" */
+    public static function termName(int $start, int $semester): string
+    {
+        return trim((self::SEMESTER[$semester] ?? '').' '.($start ? $start.'–'.($start + 1) : 'an earlier term'));
+    }
+
     private static function record(string $type, int $id, ?int $subjectId, $code, $title, ?int $units, string $status, ?string $grade,
         int $start, int $semester, string $where, ?int $schoolYearId, bool $transferee = false): array
     {
-        $term = trim((self::SEMESTER[$semester] ?? '').' '.($start ? $start.'–'.($start + 1) : 'an earlier term')).$where;
-
         return [
             'ref' => "{$type}:{$id}",
             'source_type' => $type,
@@ -142,7 +146,7 @@ class GradeRecords
             'units' => $units,
             'status' => $status,
             'grade' => (string) $grade,
-            'term' => $term,
+            'term' => self::termName($start, $semester).$where,
             'order' => $start * 10 + $semester,
             'school_year_id' => $schoolYearId,
             'transferee' => $transferee,

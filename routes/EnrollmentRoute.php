@@ -6,6 +6,7 @@ use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
 use App\Http\Controllers\Enrollment\OverlappingClassesController;
 use App\Http\Controllers\Enrollment\RegularStudentsController;
+use App\Http\Controllers\Enrollment\SubjectsToRetakeController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
 use App\Http\Controllers\Enrollment\SubjectChangeController;
 use App\Http\Controllers\Enrollment\EnrollmentStatisticsController;
@@ -28,6 +29,9 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator'])->group
     // Who can take a whole section next, and who has a failed or dropped subject.
     Route::get('/regular-students', [RegularStudentsController::class, 'view'])->name('enrollment.regular-students');
     Route::get('/api/regular-students/{schoolYear}', [RegularStudentsController::class, 'students'])->whereNumber('schoolYear')->name('enrollment.regular-students.students');
+    // What students failed or dropped, and whether the semester has a class for them.
+    Route::get('/subjects-to-take-again', [SubjectsToRetakeController::class, 'view'])->name('enrollment.subjects-to-retake');
+    Route::get('/api/subjects-to-take-again/{schoolYear}', [SubjectsToRetakeController::class, 'subjects'])->whereNumber('schoolYear')->name('enrollment.subjects-to-retake.subjects');
 });
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator,nstp_director'])->group(function () {

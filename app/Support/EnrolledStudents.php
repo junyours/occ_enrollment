@@ -35,6 +35,7 @@ class EnrolledStudents
     {
         return [
             'id' => $student->id,
+            'student_id' => $student->student_id,
             'user_id_no' => $student->user_id_no,
             'first_name' => $student->first_name,
             'middle_name' => $student->middle_name,

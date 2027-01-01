@@ -24,45 +24,38 @@ class StudentStanding
 {
     private const NOT_SUBMITTED = ['draft', 'rejected'];
 
-    /** How alike two titles are (0 to 1) when they only differ by a typo. */
-    private const TYPO = 0.9;
-
-    /** The same subjects come back for hundreds of students, so each is only worked out once. */
-    private array $subjects = [];
-
-    private array $comparisons = [];
-
-    public function __construct(private GradeRecords $grades, private CurriculumAudit $audit) {}
+    public function __construct(private GradeRecords $grades, private SubjectMatcher $matcher) {}
 
     /**
-     * `waiting` is how many students have a subject without a final result yet.
+     * `waiting` is how many students have a subject without a final result yet. With `$before`,
+     * the results of the semesters between the two count too, such as a subject passed in summer.
      *
      * @return array{waiting: int, students: Collection}
      */
-    public function ofSemester(SchoolYear $semester, ?Collection $departmentIds = null): array
+    public function ofSemester(SchoolYear $semester, ?Collection $departmentIds = null, ?SchoolYear $before = null): array
     {
-        $this->audit->reset();
-        $this->subjects = $this->comparisons = [];
+        $this->matcher->reset();
 
         $students = EnrolledStudents::query()
             ->where('own.school_year_id', $semester->id)
             ->when($departmentIds !== null, fn ($query) => $query->whereIn('course.department_id', $departmentIds))
             ->get();
         $taken = $this->taken($semester->id, $departmentIds);
+        $until = self::order($before ?? $semester);
         $sections = $this->classesOfSections($taken);
         $needed = $students->pluck('course_id')->unique()->mapWithKeys(fn ($courseId) => [$courseId => $this->subjectsOfProgram($courseId)]);
         $waiting = 0;
 
         $listed = $students->filter(fn (object $student) => $taken->has($student->id))->chunk(1000)->flatMap(
-            function (Collection $some) use ($semester, $taken, $sections, $needed, &$waiting) {
+            function (Collection $some) use ($semester, $until, $taken, $sections, $needed, &$waiting) {
                 $ids = $some->pluck('student_id')->map(fn ($id) => (int) $id);
-                $before = $this->grades->forStudents($ids->all(), $semester->id);
+                $results = $this->grades->forStudents($ids->all(), $semester->id);
                 $matches = $this->approvedMatches($ids);
 
-                return $some->map(function (object $student) use ($semester, $taken, $sections, $needed, $before, $matches, &$waiting) {
+                return $some->map(function (object $student) use ($until, $taken, $sections, $needed, $results, $matches, &$waiting) {
                     $classes = $taken[$student->id];
                     $waiting += $classes->contains('result', null) ? 1 : 0;
-                    $earlier = $this->earlier($before[$student->student_id], $matches[$student->student_id] ?? collect(), $semester);
+                    $earlier = $this->earlier($results[$student->student_id], $matches[$student->student_id] ?? collect(), $until);
                     $open = $this->notPassedYet($earlier, $classes, $needed[$student->course_id]);
                     $section = $sections[$student->year_section_id] ?? collect();
                     $missing = $section->diffKeys($classes->keyBy('class'));
@@ -87,6 +80,12 @@ class StudentStanding
         );
 
         return ['waiting' => $waiting, 'students' => $listed->values()];
+    }
+
+    /** Puts semesters in order of time. */
+    public static function order(SchoolYear $semester): int
+    {
+        return $semester->start_year * 10 + $semester->semester_id;
     }
 
     /** What each enrolled student takes this semester, by the id of their enrollment, with the result so far. */
@@ -137,7 +136,7 @@ class StudentStanding
             ->where('curriculum.course_id', $courseId)
             ->distinct()
             ->get(['subjects.id', 'subject_code', 'descriptive_title'])
-            ->map(fn (object $subject) => $this->subject((int) $subject->id, $subject->subject_code, $subject->descriptive_title));
+            ->map(fn (object $subject) => $this->matcher->subject((int) $subject->id, $subject->subject_code, $subject->descriptive_title));
 
         return $subjects->isEmpty() ? null : $subjects;
     }
@@ -153,25 +152,23 @@ class StudentStanding
             ->map(fn (Collection $rows) => $rows->keyBy(fn (object $row) => "{$row->source_type}:{$row->source_id}"));
     }
 
-    /** The results of earlier semesters, oldest first, as subjects to compare. */
-    private function earlier(array $records, Collection $matches, SchoolYear $semester): Collection
+    /** The results of the other semesters up to then, oldest first, as subjects to compare. */
+    private function earlier(array $records, Collection $matches, int $until): Collection
     {
-        $now = $semester->start_year * 10 + $semester->semester_id;
-
         return collect($records)
-            ->filter(function (array $record) use ($matches, $now) {
+            ->filter(function (array $record) use ($matches, $until) {
                 $match = $matches[$record['ref']] ?? null;
 
-                return $record['order'] < $now && $record['status'] !== 'pending'
+                return $record['order'] < $until && $record['status'] !== 'pending'
                     // By hand: "doesn't count" has no subject. Another school's grades only count once matched.
                     && ($match === null ? ! $record['transferee'] : $match->subject_id !== null);
             })
             ->map(function (array $record) use ($matches) {
                 $match = $matches[$record['ref']] ?? null;
-                $subject = $match ? $this->audit->subject((int) $match->subject_id) : $record;
+                $subject = $match ? $this->matcher->named((int) $match->subject_id) : $record;
 
                 return [
-                    ...$this->subject($match ? (int) $match->subject_id : $record['subject_id'], $subject['code'], $subject['title']),
+                    ...$this->matcher->subject($match ? (int) $match->subject_id : $record['subject_id'], $subject['code'], $subject['title']),
                     'status' => $record['status'],
                     'term' => $record['term'],
                 ];
@@ -182,12 +179,12 @@ class StudentStanding
     /**
      * The failed and dropped subjects without a pass, each once with its latest result.
      *
-     * @return list<array{title: string, status: string, term: ?string, again: bool}> no term means this semester
+     * @return list<array{subject_id: ?int, code: string, title: string, status: string, term: ?string, again: bool}> no term means this semester
      */
     private function notPassedYet(Collection $earlier, Collection $classes, ?Collection $needed): array
     {
         $now = $classes->map(fn (object $class) => [
-            ...$this->subject((int) $class->subject_id, $class->code, $class->title),
+            ...$this->matcher->subject((int) $class->subject_id, $class->code, $class->title),
             'status' => $class->result,
             'term' => null,
         ]);
@@ -195,58 +192,23 @@ class StudentStanding
         $passed = $earlier->concat($now)->where('status', 'passed');
         $open = [];
 
-        foreach ($earlier->filter($bad)->filter(fn (array $result) => $needed === null || $this->isIn($needed, $result))->concat($now->filter($bad)) as $result) {
-            if ($this->isIn($passed, $result)) {
+        foreach ($earlier->filter($bad)->filter(fn (array $result) => $needed === null || $this->matcher->isIn($needed, $result))->concat($now->filter($bad)) as $result) {
+            if ($this->matcher->isIn($passed, $result)) {
                 continue;
             }
 
-            $open = array_filter($open, fn (array $other) => ! $this->isSame($other, $result));
+            $open = array_filter($open, fn (array $other) => ! $this->matcher->isSame($other, $result));
             $open[] = $result;
         }
 
         return array_values(array_map(fn (array $result) => [
+            'subject_id' => $result['subject_id'],
+            'code' => $result['code'],
             'title' => $result['title'],
             'status' => $result['status'],
             'term' => $result['term'],
             // Taking it now, without a result yet.
-            'again' => $this->isIn($now->where('status', null), $result),
+            'again' => $this->matcher->isIn($now->where('status', null), $result),
         ], $open));
-    }
-
-    private function subject(?int $id, ?string $code, ?string $title): array
-    {
-        if ($id) {
-            $this->audit->remember($id, (string) $code, (string) $title); // Saves a query for each subject.
-        }
-
-        return $this->subjects["{$id}|{$code}|{$title}"] ??= [
-            'key' => $id ? $this->audit->key($id) : null,
-            'code' => CurriculumAudit::looseCode((string) $code),
-            'title' => trim((string) $title),
-            'plain' => CurriculumComparison::canonicalTitle((string) $title),
-        ];
-    }
-
-    private function isIn(Collection $subjects, array $subject): bool
-    {
-        return $subjects->contains(fn (array $other) => $this->isSame($other, $subject));
-    }
-
-    /** The same subject, also under the code or title of another curriculum or of an old grade. */
-    private function isSame(array $one, array $other): bool
-    {
-        if ($one['key'] !== null && $one['key'] === $other['key']) {
-            return true;
-        }
-
-        $sameCode = $one['code'] !== '' && $one['code'] === $other['code'];
-
-        // NSTP 1 and NSTP 2 have the same title, so only the code tells them apart.
-        if (! $sameCode && str_starts_with($one['code'], 'NSTP') && str_starts_with($other['code'], 'NSTP')) {
-            return false;
-        }
-
-        // A code can be reused for another subject, and another code needs the same title, but for a typo.
-        return $this->comparisons["{$sameCode}|{$one['plain']}|{$other['plain']}"] ??= CurriculumAudit::similarTitles($one['plain'], $other['plain'], $sameCode ? CurriculumComparison::SIMILAR_TITLE_THRESHOLD : self::TYPO);
     }
 }
