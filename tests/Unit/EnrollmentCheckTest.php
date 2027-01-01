@@ -6,11 +6,13 @@ use App\Models\User;
 use App\Services\EnrollmentCheck;
 use App\Services\StudentCurricula;
 use App\Services\StudentTypes;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The checks while enrolling a student: prerequisites from the student's own curriculum,
- * already passed (also under another code or in old records), and the same subject twice.
+ * already passed (also under another code or in old records), the same subject twice, and full classes.
  *
  * The fixture is EnrollmentTestCase.
  */
@@ -242,6 +244,76 @@ class EnrollmentCheckTest extends EnrollmentTestCase
             ->assertJsonPath('message', 'IT101 IT101 title is already in this list (another section).');
 
         $this->assertSame(0, DB::table('enrolled_students')->where('student_id', $newcomer->id)->count());
+    }
+
+    // --- Full classes --------------------------------------------------------
+
+    /** A class with a limit for its section, and that many students in it. */
+    private function classWith(int $students, int $places, string $section = 'Y1-now', string $subject = 'IT104'): int
+    {
+        $class = $this->makeClass($section, $this->subjectId($subject));
+        DB::table('year_section_subjects')->where('id', $class)->update(['class_code' => 'BSIT-1A']);
+        DB::table('year_section')->where('id', $this->sections[$section])->update(['max_students' => $places]);
+        for ($i = 0; $i < $students; $i++) {
+            DB::table('student_subjects')->insert(['enrolled_students_id' => 900 + $i, 'year_section_subjects_id' => $class]);
+        }
+
+        return $class;
+    }
+
+    public function test_a_full_class_of_another_section_warns(): void
+    {
+        $full = fn (int $class, string $section = 'Y2-now') => collect($this->check([$class], $section)['IT104'])->where('type', 'full')->values()->all();
+
+        $this->assertSame([], $full($this->classWith(1, 2)));
+        $this->assertSame([], $full($this->classWith(3, 0)), 'a section without a limit');
+        $this->assertSame([['severity' => 'warn', 'type' => 'full', 'message' => 'BSIT-1A is full: 2 students for 2 places.']], $full($this->classWith(2, 2)));
+        $over = $this->classWith(5, 2);
+        $this->assertSame('BSIT-1A is 3 over its limit: 5 students for 2 places.', $full($over)[0]['message']);
+        // A student of the section itself has to take it there.
+        $this->assertSame('note', $full($over, 'Y1-now')[0]['severity']);
+    }
+
+    public function test_the_search_has_the_limit(): void
+    {
+        Schema::create('subject_secondary_schedule', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('year_section_subjects_id');
+        });
+        $class = $this->classWith(1, 2);
+
+        $this->actingAs($this->programHead)->postJson(route('subject.classes'), ['subjectCode' => 'IT104', 'schoolYearId' => 12])
+            ->assertOk()->assertJsonPath('0.id', $class)->assertJsonPath('0.max_students', 2)->assertJsonPath('0.student_count', 1);
+    }
+
+    public function test_a_class_that_filled_up_in_the_meantime_is_shown_before_it_is_saved(): void
+    {
+        $enrollment = $this->enroll('Y2-now', ['IT201' => [null, null]]);
+        $class = $this->classWith(2, 2);
+        $save = fn (?array $shown) => $this->actingAs($this->programHead)->postJson('/enrollment/save-staged-subjects', [
+            'studentId' => '2024-1-0001', 'schoolYearId' => 12, 'addedSubjects' => [['classId' => $class]], 'removedSubjects' => [], 'shownFull' => $shown,
+        ]);
+
+        $save([])->assertStatus(409)->assertJsonPath('message', 'BSIT-1A is full: 2 students for 2 places. Nothing was saved. Try again to add it anyway.');
+        $this->assertSame(1, DB::table('student_subjects')->where('enrolled_students_id', $enrollment)->count());
+        // The page showed it, and staff chose to add it anyway.
+        $save([$class])->assertOk();
+        $this->assertSame(2, DB::table('student_subjects')->where('enrolled_students_id', $enrollment)->count());
+        // A page that couldn't check still saves.
+        DB::table('student_subjects')->where('enrolled_students_id', $enrollment)->where('year_section_subjects_id', $class)->delete();
+        $save(null)->assertOk();
+    }
+
+    public function test_enrolling_also_shows_a_class_that_filled_up(): void
+    {
+        $newcomer = $this->makeUser('student', '2025-1-0005');
+        $class = $this->classWith(2, 2, 'Y2-now', 'IT201');
+        $enroll = fn (string $section, array $shown) => $this->actingAs($this->programHead)
+            ->postJson("/enrollment/enroll-student/{$newcomer->id}/{$this->sections[$section]}/1/2025-06-16", ['classID' => [$class], 'shownFull' => $shown]);
+
+        $enroll('Y1-now', [])->assertStatus(409)->assertJsonPath('success', false);
+        $this->assertSame(0, DB::table('enrolled_students')->where('student_id', $newcomer->id)->count());
+        $this->assertNotSame(409, $enroll('Y2-now', [])->status(), 'their own section');
     }
 
     // --- Student type --------------------------------------------------------

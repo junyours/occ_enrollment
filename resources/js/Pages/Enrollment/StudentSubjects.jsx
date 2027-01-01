@@ -5,8 +5,9 @@ import { Head, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
-import { AlertCircle, CirclePlus, Loader2, RefreshCw, Trash2, TriangleAlert, Users, Undo2, Save, X } from 'lucide-react';
+import { AlertCircle, CirclePlus, Loader2, RefreshCw, Trash2, TriangleAlert, Undo2, Save, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { isFull, shownFull } from '@/Lib/classPlaces';
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import TimeTable from '../ScheduleFormats/TimeTable';
@@ -20,6 +21,7 @@ import StudentSubjectsViewSkeleton from './Skeleton/StudentSubjectsViewSkeleton'
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { useToast } from '@/hooks/use-toast';
 import { ChecksSummary, ClassIssues, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { ClassPlaces, FullClassDialog } from './ClassPlaces';
 import { StudentNeeds } from './StudentNeeds';
 import { SaveSubjectsDialog, SubjectHistoryButton } from './SubjectChanges';
 
@@ -72,6 +74,7 @@ export default function StudentSubjects() {
         enabled: !viewOnly && !loading && !failed,
     });
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [askFull, setAskFull] = useState(null); // the full class that was clicked in the search
 
     // Staging Helpers
     const handleStageAdd = (classInfo) => {
@@ -118,7 +121,8 @@ export default function StudentSubjects() {
             studentId: student.user_id_no,
             schoolYearId: schoolYear.id,
             addedSubjects: stagedAdds.map(subj => ({ classId: subj.id })),
-            removedSubjects: stagedRemoves.map(subj => ({ studentSubjectId: subj.student_subject_id }))
+            removedSubjects: stagedRemoves.map(subj => ({ studentSubjectId: subj.student_subject_id })),
+            shownFull: shownFull(check),
         };
 
         try {
@@ -138,6 +142,8 @@ export default function StudentSubjects() {
             FeedbackModal.Success('Student subjects updated successfully!');
         } catch (error) {
             console.error(error);
+            // A class filled up in the meantime: show it as a warning before the next save.
+            if (error.response?.status === 409) check.refresh();
             FeedbackModal.Error(error?.response?.data?.message || 'Failed to save student subjects. Please try again.')
         }
     };
@@ -428,9 +434,7 @@ export default function StudentSubjects() {
                                                             <TableCell className='w-36'>{classInfo.class_code}</TableCell>
                                                             {/* <TableCell className='w-28'>{classInfo.subject_code}</TableCell> */}
                                                             <TableCell className='truncate max-w-48'>{classInfo.descriptive_title}</TableCell>
-                                                            <TableCell className='flex gap-1 items-center'>
-                                                                <Users size={14} /> {classInfo.student_count}
-                                                            </TableCell>
+                                                            <TableCell><ClassPlaces item={classInfo} onRed={conflict && !isCurrentlyEnrolled} /></TableCell>
                                                             <TableCell className="w-36">
                                                                 <div className='flex flex-col'>
                                                                     <span>{classInfo.day === 'TBA' ? '-' : classInfo.day}</span>
@@ -463,7 +467,8 @@ export default function StudentSubjects() {
                                                                             variant="ghost"
                                                                             size="icon"
                                                                             className={`${isCurrentlyEnrolled ? 'text-gray-500 cursor-not-allowed' : 'text-green-600 hover:text-green-700'}`}
-                                                                            onClick={() => handleStageAdd(classInfo)}
+                                                                            onClick={() => (isFull(classInfo) ? setAskFull(classInfo) : handleStageAdd(classInfo))}
+                                                                            aria-label={`Add ${classInfo.class_code}`}
                                                                         >
                                                                             <CirclePlus size={20} />
                                                                         </Button>
@@ -527,6 +532,7 @@ export default function StudentSubjects() {
                     </Card>
                 </>
             )}
+            <FullClassDialog item={askFull} found={searchedClasses} subjects={currentSubjects} onClose={() => setAskFull(null)} onAdd={handleStageAdd} />
             <SaveSubjectsDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}

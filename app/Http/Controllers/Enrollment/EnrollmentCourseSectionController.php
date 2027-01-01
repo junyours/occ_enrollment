@@ -757,7 +757,8 @@ class EnrollmentCourseSectionController extends Controller
             'day',
             'start_time',
             'end_time',
-            'credit_units'
+            'credit_units',
+            'max_students'
         )
             ->where('subject_code', $request->subjectCode)
             ->where('school_year_id', $request->schoolYearId)
@@ -839,7 +840,7 @@ class EnrollmentCourseSectionController extends Controller
         // The student's enrollment this school year: removals only touch its own subjects,
         // and an added class may not repeat a subject still in the list (also under another code).
         $student = User::where('user_id_no', $studentId)->first();
-        $enrolledStudent = $student ? EnrolledStudent::select('enrolled_students.id')
+        $enrolledStudent = $student ? EnrolledStudent::select('enrolled_students.id', 'year_section_id')
             ->where('student_id', $student->id)
             ->where('school_year_id', $schoolYearId)
             ->join('year_section', 'year_section.id', 'enrolled_students.year_section_id')
@@ -863,6 +864,9 @@ class EnrollmentCourseSectionController extends Controller
             $duplicates = app(EnrollmentCheck::class)->duplicates([...$remaining, ...$addedIds], $addedIds);
             if ($duplicates !== []) {
                 return response()->json(['message' => $duplicates[0]], 422);
+            }
+            if ($full = app(EnrollmentCheck::class)->filledUp($addedIds, $enrolledStudent->year_section_id, $request->input('shownFull'))) {
+                return response()->json(['message' => $full], 409);
             }
         }
         $changes->guardRemoval($removedIds);
@@ -1070,6 +1074,10 @@ class EnrollmentCourseSectionController extends Controller
                 'success' => false,
                 'message' => $duplicates[0],
             ], 400);
+        }
+
+        if ($full = app(EnrollmentCheck::class)->filledUp($classIds, $yearSection->id, $request->input('shownFull'))) {
+            return response()->json(['success' => false, 'message' => $full], 409);
         }
 
         $studentInfo = UserInformation::select('first_name', 'middle_name', 'last_name')

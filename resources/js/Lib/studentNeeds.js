@@ -16,7 +16,7 @@ const hasSchedule = (item) => meetingsOf(item).length > 0;
 const clashes = (one, two) => meetingsOf(one).some((mine) => meetingsOf(two).some((other) => overlap(mine, other)));
 
 /** What is said beside a class: the places left, or why it can't be added. */
-function readClass(item, kept) {
+export function readClass(item, kept) {
     const clash = kept.find((subject) => subject.id !== item.id && clashes(item, subject));
     const places = Math.max(0, item.max_students - item.student_count);
 

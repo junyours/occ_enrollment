@@ -44,7 +44,7 @@ class StudentPagesDepartmentTest extends TestCase
 
         // Prerequisites and student types have their own tests.
         $this->mock(EnrollmentCheck::class, function (MockInterface $mock) {
-            $mock->shouldReceive('duplicates')->andReturn([]);
+            $mock->shouldReceive(['duplicates' => [], 'filledUp' => null]);
             $mock->shouldReceive('check')->andReturn(['program' => ['id' => 1]]);
         });
         $this->mock(StudentTypes::class, fn (MockInterface $mock) => $mock->shouldReceive('suggest')->andReturn(['id' => 1]));

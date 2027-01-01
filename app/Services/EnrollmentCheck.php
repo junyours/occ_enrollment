@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
  * - "prerequisite" and "standing" (warn): from the student's own curriculum, so a backlog
  *   student follows the one they started with; a subject that isn't in it uses the
  *   prerequisites of the curriculum the class was made from;
+ * - "full" (warns): a class of another section that has no places left. In the student's own
+ *   section it is only a note, since they have to take it there;
  * - notes: retakes, grades not out yet, subjects outside the student's curriculum, grades
  *   matched only by code or a similar title, and credits waiting for approval.
  *
@@ -59,6 +61,7 @@ class EnrollmentCheck
         $this->history = $this->records->forStudent($studentId, (int) $section->school_year_id);
         $this->matches = $this->audit->matches($studentId);
 
+        $full = $this->full($newClassIds);
         $results = [];
         foreach ($newClassIds as $classId) {
             if (isset($classes[$classId])) {
@@ -67,7 +70,10 @@ class EnrollmentCheck
                     'class_id' => $classId,
                     'code' => $class['code'],
                     'title' => $class['title'],
-                    'issues' => $this->issuesFor($class, $classes, $curriculum, $yearLevel),
+                    'issues' => [
+                        ...$this->issuesFor($class, $classes, $curriculum, $yearLevel),
+                        ...(isset($full[$classId]) ? [self::issue($full[$classId]['section'] === $yearSectionId ? self::NOTE : self::WARN, 'full', $full[$classId]['message'])] : []),
+                    ],
                 ];
             }
         }
@@ -98,6 +104,51 @@ class EnrollmentCheck
         }
 
         return array_values(array_unique($messages));
+    }
+
+    /**
+     * For the save endpoints: what to say when an added class of another section has no places
+     * left and that was not shown yet, because others took them in the meantime. `$shown` has the
+     * classes that the page already warned about, or is null for a page that couldn't check.
+     *
+     * @param  list<int>  $newClassIds
+     */
+    public function filledUp(array $newClassIds, int $yearSectionId, ?array $shown): ?string
+    {
+        if ($shown === null) {
+            return null;
+        }
+
+        $class = collect($this->full(array_diff(self::ids($newClassIds), self::ids($shown))))->firstWhere('section', '!==', $yearSectionId);
+
+        return $class === null ? null : "{$class['message']} Nothing was saved. Try again to add it anyway.";
+    }
+
+    /**
+     * The classes with as many students as the limit of their section, or more.
+     *
+     * @return array<int, array{section: int, message: string}>
+     */
+    private function full(array $classIds): array
+    {
+        return DB::table('year_section_subjects as class')
+            ->join('year_section as section', 'section.id', '=', 'class.year_section_id')
+            ->whereIn('class.id', $classIds)
+            ->where('section.max_students', '>', 0)
+            ->select(['class.id', 'class.class_code', 'class.year_section_id', 'section.max_students'])
+            ->selectSub(DB::table('student_subjects')->selectRaw('count(*)')->whereColumn('year_section_subjects_id', 'class.id'), 'students')
+            ->get()
+            ->filter(fn (object $class) => $class->students >= $class->max_students)
+            ->mapWithKeys(function (object $class) {
+                $over = $class->students - $class->max_students;
+                $how = $over > 0 ? "is {$over} over its limit" : 'is full';
+
+                return [(int) $class->id => [
+                    'section' => (int) $class->year_section_id,
+                    'message' => "{$class->class_code} {$how}: {$class->students} students for {$class->max_students} places.",
+                ]];
+            })
+            ->all();
     }
 
     // ---- The checks ----

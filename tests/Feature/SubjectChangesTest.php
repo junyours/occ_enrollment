@@ -29,7 +29,7 @@ class SubjectChangesTest extends TestCase
 
         $this->setUpAppDatabase();
         $this->withoutMiddleware([EnsurePasswordChanged::class, HandleInertiaRequests::class, LogNstpDirectorActivity::class]);
-        $this->mock(EnrollmentCheck::class, fn (MockInterface $mock) => $mock->shouldReceive('duplicates')->andReturn([]));
+        $this->mock(EnrollmentCheck::class, fn (MockInterface $mock) => $mock->shouldReceive(['duplicates' => [], 'filledUp' => null]));
         $this->addMissingTables();
 
         DB::table('semesters')->insert(['id' => 1, 'semester_name' => 'First']);

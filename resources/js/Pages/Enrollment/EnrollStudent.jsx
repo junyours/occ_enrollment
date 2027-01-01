@@ -11,9 +11,10 @@ import { cn, convertToAMPM, formatFullName } from '@/Lib/Utils';
 import PreLoader from '@/Components/preloader/PreLoader';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import TimeTable from '../ScheduleFormats/TimeTable';
-import { Check, ChevronsUpDown, CircleMinus, CirclePlus, ListRestart, Loader2, Search, TriangleAlert, Users } from 'lucide-react';
+import { Check, ChevronsUpDown, CircleMinus, CirclePlus, ListRestart, Loader2, Search, TriangleAlert } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { Button } from '@/Components/ui/button';
+import { isFull, shownFull } from '@/Lib/classPlaces';
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
@@ -21,6 +22,7 @@ import SearchSubject from './SearchSubject';
 import StudentEnrollmentSkeleton from './Skeleton/StudentEnrollmentSkeleton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { ChecksSummary, ClassIssues, ConfirmIssuesDialog, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { ClassPlaces, FullClassDialog } from './ClassPlaces';
 import { StudentNeeds } from './StudentNeeds';
 
 export default function EnrollStudent({ yearSectionId, courseName, yearlevel, section, schoolYear, departmentId }) {
@@ -57,6 +59,7 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
         enabled: Boolean(studentInfo.id) && !studentAlreadyEnrrolled,
     });
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [askFull, setAskFull] = useState(null); // the full class that was clicked in the search
 
     const [scheduleType, setScheduleType] = useState('tabular');
 
@@ -161,6 +164,9 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
             });
     }
 
+    // The list counts its students under another name than the search.
+    const addClass = (classInfo) => setClasses(prev => [...prev, { ...classInfo, students_count: classInfo.student_count }]);
+
     const removeSubject = (id) => {
         const newClasses = classes.filter(classInfo => classInfo.id != id);
         setClasses(newClasses);
@@ -228,7 +234,8 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
         const classID = classes.map(cls => cls.id);
 
         await axios.post(`/enrollment/enroll-student/${studentInfo.id}/${yearSectionId}/${studentType}/${schoolYear.start_date}`, {
-            classID: classID
+            classID: classID,
+            shownFull: shownFull(check),
         })
             .then(response => {
                 if (response.data.success) {
@@ -263,6 +270,8 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                 }
             })
             .catch(error => {
+                // A class filled up in the meantime: show it as a warning before the next try.
+                if (error.response?.status === 409) check.refresh();
                 toast({
                     description: error.response?.data?.message || "An unexpected error occurred.",
                     variant: "destructive",
@@ -272,6 +281,13 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                 setSubmitting(false);
             });
     }
+
+    // A full class was already asked about when it was added from the search.
+    const warnings = check.warned.filter((item) => {
+        const answered = classes.find((cls) => cls.id === item.class_id)?.addedFull;
+
+        return item.issues.some(({ severity, type }) => severity === 'warn' && !(answered && type === 'full'));
+    });
 
     // The usual checks (type, ID, already enrolled) run first in enrollStudent; then a repeated
     // subject stops here, and warnings (prerequisites, already passed) ask before enrolling.
@@ -285,7 +301,7 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
             toast({ description: firstBlock(check), variant: "destructive" });
             return;
         }
-        if (check.warned.length > 0) {
+        if (warnings.length > 0) {
             setConfirmOpen(true);
             return;
         }
@@ -376,7 +392,7 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                     schoolYearId={schoolYear.id}
                     yearSectionId={yearSectionId}
                     subjects={classes}
-                    onAdd={(classInfo) => setClasses(prev => [...prev, { ...classInfo, students_count: classInfo.student_count, isPendingAdd: true }])}
+                    onAdd={(classInfo) => addClass({ ...classInfo, isPendingAdd: true })}
                     onUndo={(classInfo) => removeSubject(classInfo.id)}
                 />
             )}
@@ -562,9 +578,7 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                                                             <TableCell className='truncate max-w-48 overflow-hidden whitespace-nowrap'>
                                                                 {classInfo.descriptive_title}
                                                             </TableCell>
-                                                            <TableCell className='flex gap-1 items-center'>
-                                                                <Users size={14} /> {classInfo.student_count}
-                                                            </TableCell>
+                                                            <TableCell><ClassPlaces item={classInfo} onRed={conflict && !exist} /></TableCell>
                                                             <TableCell className="w-36">
                                                                 <div className='flex flex-col'>
                                                                     <span>{classInfo.day === 'TBA' ? '-' : classInfo.day}</span>
@@ -598,7 +612,7 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                                                                                     className={`p-0 h-min ${exist || conflict ? 'text-gray-500 cursor-not-allowed' : 'text-green-500 cursor-pointer'}`}
                                                                                     onClick={() => {
                                                                                         if (conflict) return
-                                                                                        setClasses(prev => [...prev, classInfo]);
+                                                                                        addClass(classInfo);
                                                                                     }}
                                                                                 >
                                                                                     <CirclePlus
@@ -614,7 +628,8 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                                                                             disabled={conflict || exist || addingSubject}
                                                                             variant="icon"
                                                                             className={`p-0 h-min ${exist || conflict ? 'text-gray-500 cursor-not-allowed' : 'text-green-500 cursor-pointer'}`}
-                                                                            onClick={() => { setClasses(prev => [...prev, classInfo]); }}
+                                                                            onClick={() => (isFull(classInfo) ? setAskFull(classInfo) : addClass(classInfo))}
+                                                                            aria-label={`Add ${classInfo.class_code}`}
                                                                         >
                                                                             <CirclePlus
                                                                                 size={15}
@@ -641,10 +656,11 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                     </Card>
                 </CardContent>
             </Card>
+            <FullClassDialog item={askFull} found={searchedClasses} subjects={classes} onClose={() => setAskFull(null)} onAdd={addClass} />
             <ConfirmIssuesDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}
-                items={check.warned}
+                items={warnings}
                 title="Enroll with these warnings?"
                 description="You can still enroll the student, for example for an approved petition or a subject credited under another code."
                 confirmLabel="Enroll anyway"
