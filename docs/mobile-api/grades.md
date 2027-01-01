@@ -236,7 +236,8 @@ Verifying, sending back, releasing and approving happen on the website, not in t
       "upload": {
         "status": "closed",
         "opens_at": "2026-10-05T08:00:00+08:00",
-        "closes_at": "2026-10-16T17:00:00+08:00"
+        "closes_at": "2026-10-16T17:00:00+08:00",
+        "more_time": false
       },
       "can_edit": false,
       "locked_reason": "Midterm grades are released. Send an edit request to change them.",
@@ -255,7 +256,8 @@ Verifying, sending back, releasing and approving happen on the website, not in t
       "upload": {
         "status": "open",
         "opens_at": "2026-12-07T08:00:00+08:00",
-        "closes_at": "2026-12-18T17:00:00+08:00"
+        "closes_at": "2026-12-18T17:00:00+08:00",
+        "more_time": false
       },
       "can_edit": true,
       "locked_reason": null,
@@ -314,6 +316,7 @@ Verifying, sending back, releasing and approving happen on the website, not in t
 | `reason` | Why they were sent back, or `null` |
 | `upload.status` | When grades can be entered: `not_set`, `scheduled`, `open` or `closed` |
 | `upload.opens_at`, `upload.closes_at` | Or `null` |
+| `upload.more_time` | `true` when upload has closed for everyone else, and the registrar gave this teacher until `closes_at`. They can enter and submit, but not unsubmit. |
 | `can_edit` | Grades can be entered now |
 | `locked_reason` | Why not, in one sentence for the teacher. `null` when they can. |
 | `can_submit`, `can_unsubmit` | Which button to show. `can_submit` can be `true` while grades are missing: the app counts those itself. |
@@ -374,7 +377,8 @@ Leave it as it is and put the student in `conflicts`. Save the others.
       "upload": {
         "status": "closed",
         "opens_at": "2026-10-05T08:00:00+08:00",
-        "closes_at": "2026-10-16T17:00:00+08:00"
+        "closes_at": "2026-10-16T17:00:00+08:00",
+        "more_time": false
       },
       "can_edit": false,
       "locked_reason": "Midterm grades are released. Send an edit request to change them.",
@@ -393,7 +397,8 @@ Leave it as it is and put the student in `conflicts`. Save the others.
       "upload": {
         "status": "open",
         "opens_at": "2026-12-07T08:00:00+08:00",
-        "closes_at": "2026-12-18T17:00:00+08:00"
+        "closes_at": "2026-12-18T17:00:00+08:00",
+        "more_time": false
       },
       "can_edit": true,
       "locked_reason": null,

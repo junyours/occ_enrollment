@@ -61,6 +61,12 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
         Route::get('/grade-upload/{schoolYearId}', [GradeUploadController::class, 'show'])->whereNumber('schoolYearId')->name('grade-upload.show');
         Route::patch('/grade-upload/{schoolYearId}', [GradeUploadController::class, 'update'])->whereNumber('schoolYearId')->name('grade-upload.update');
         Route::patch('/grade-upload/{schoolYearId}/midterm-deploy', [GradeUploadController::class, 'updateMidtermDeploy'])->whereNumber('schoolYearId')->name('grade-upload.midterm-deploy');
+        // More time for some teachers, after upload has closed for the others.
+        Route::whereNumber('schoolYear')->whereIn('period', ['midterm', 'final'])->group(function () {
+            Route::get('/grade-upload/{schoolYear}/{period}/waiting', [GradeUploadController::class, 'waiting'])->name('grade-upload.waiting');
+            Route::post('/grade-upload/{schoolYear}/{period}/more-time', [GradeUploadController::class, 'giveMoreTime'])->name('grade-upload.more-time');
+            Route::delete('/grade-upload/{schoolYear}/{period}/more-time/{teacherId}', [GradeUploadController::class, 'endMoreTime'])->whereNumber('teacherId')->name('grade-upload.end-more-time');
+        });
         Route::get('/grade-submission-overview/{schoolYearId}', [GradeController::class, 'gradeSubmissionOverview'])->whereNumber('schoolYearId')->name('grade-submission.overview');
 
         Route::get('/verified-grades/{schoolYear}/{semester}/{facultyId}', [GradeController::class, 'viewFacultyVerifiedSubjects'])->name('verified.faculty.subjects');

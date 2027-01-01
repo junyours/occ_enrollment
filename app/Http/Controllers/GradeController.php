@@ -19,6 +19,7 @@ use App\Models\YearSectionSubjects;
 use App\Services\FinalRating;
 use App\Services\GradeDeployment;
 use App\Services\GradeReview;
+use App\Services\GradeUploadExtensions;
 use App\Services\GradeUploadGate;
 use App\Services\OwnDepartment;
 use Illuminate\Http\Request;
@@ -176,15 +177,11 @@ class GradeController extends Controller
 
         // Late: submitted after that period's grade upload closed.
         $schoolYear = SchoolYear::find($schoolYearId);
+        $moreTime = app(GradeUploadExtensions::class)->of((int) $schoolYearId, (int) $facultyId);
 
         foreach ($subjects as $subject) {
             foreach (SchoolYear::GRADE_PERIODS as $period) {
-                $submittedAt = $subject->getAttribute("{$period}_submitted_at");
-                $closesAt = $schoolYear?->getAttribute("{$period}_upload_closes_at");
-
-                $subject->setAttribute("{$period}_late", $submittedAt !== null
-                    && $closesAt !== null
-                    && Carbon::parse($submittedAt, config('app.timezone'))->gt($closesAt));
+                $subject->setAttribute("{$period}_late", (bool) $schoolYear?->isLateSubmission($period, $subject->getAttribute("{$period}_submitted_at"), $moreTime[$period] ?? null));
             }
         }
 
@@ -763,7 +760,6 @@ class GradeController extends Controller
     public function gradeSubmissionOverview(int $schoolYearId)
     {
         $schoolYear = SchoolYear::findOrFail($schoolYearId);
-        $zone = config('app.timezone');
 
         // The latest profile row per user, so old rows don't repeat a teacher.
         $profiles = DB::table('user_information')
@@ -797,6 +793,7 @@ class GradeController extends Controller
 
         $counts = fn() => ['not_submitted' => 0, 'submitted' => 0, 'ready' => 0, 'deployed' => 0, 'late' => 0];
         $teachers = [];
+        $moreTime = app(GradeUploadExtensions::class)->all($schoolYear->id);
 
         foreach ($classes as $class) {
             $id = (int) $class->faculty_id;
@@ -821,11 +818,7 @@ class GradeController extends Controller
                 };
                 $teachers[$id][$period][$state]++;
 
-                $submittedAt = $class->{"{$period}_submitted_at"};
-                $closesAt = $schoolYear->getAttribute("{$period}_upload_closes_at");
-
-                if ($state !== 'not_submitted' && $submittedAt && $closesAt
-                    && Carbon::parse($submittedAt, $zone)->gt($closesAt)) {
+                if ($state !== 'not_submitted' && $schoolYear->isLateSubmission($period, $class->{"{$period}_submitted_at"}, $moreTime[$id][$period] ?? null)) {
                     $teachers[$id][$period]['late']++;
                 }
             }
@@ -932,15 +925,11 @@ class GradeController extends Controller
 
         // Late: submitted after that period's grade upload closed.
         $schoolYear = SchoolYear::find($request->schoolYearId);
+        $moreTime = app(GradeUploadExtensions::class)->of((int) $request->schoolYearId, (int) $request->facultyId);
 
         foreach ($subjects as $subject) {
             foreach (SchoolYear::GRADE_PERIODS as $period) {
-                $submittedAt = $subject->getAttribute("{$period}_submitted_at");
-                $closesAt = $schoolYear?->getAttribute("{$period}_upload_closes_at");
-
-                $subject->setAttribute("{$period}_late", $submittedAt !== null
-                    && $closesAt !== null
-                    && Carbon::parse($submittedAt, config('app.timezone'))->gt($closesAt));
+                $subject->setAttribute("{$period}_late", (bool) $schoolYear?->isLateSubmission($period, $subject->getAttribute("{$period}_submitted_at"), $moreTime[$period] ?? null));
             }
         }
 

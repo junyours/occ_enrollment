@@ -39,6 +39,9 @@ export function uploadWindowText(upload, status) {
         return 'Sent back for changes. You can fix and resubmit.'
     }
 
+    // The registrar gave this teacher more time. It doesn't matter anymore once they've submitted.
+    if (upload.more_time) return status === 'draft' ? `You have more time, until ${closes}` : null
+
     return {
         open: closes ? `Open until ${closes}` : 'Open',
         scheduled: upload.opens_at && `Opens ${formatUploadTime(upload.opens_at)}`,

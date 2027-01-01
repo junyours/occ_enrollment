@@ -214,7 +214,7 @@ export function gradeConfirmText({ confirm, grades, upload, status, reviewer }) 
             title: `${resubmit ? 'Resubmit' : 'Submit'} ${name} grades?`,
             body: [
                 `${grades.length} ${grades.length === 1 ? 'student' : 'students'}${dropped ? `, ${dropped} marked dropped (0.0)` : ''}. The ${reviewer} checks them next.`,
-                upload?.status === 'open'
+                upload?.more_time ? 'You can’t unsubmit them after this.' : upload?.status === 'open'
                     ? `You can unsubmit${closes ? ` until ${closes}` : ' while upload is open'} if something needs fixing.`
                     : upload?.late ? 'Upload has closed, so these are marked late.' : null,
             ],

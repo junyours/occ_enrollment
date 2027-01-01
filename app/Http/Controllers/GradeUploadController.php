@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SchoolYear;
 use App\Services\GradeDeployment;
+use App\Services\GradeUploadExtensions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -88,6 +89,34 @@ class GradeUploadController extends Controller
         return response()->json($this->present($schoolYear));
     }
 
+    /** Who still has grades of a period to submit, to choose who gets more time. */
+    public function waiting(SchoolYear $schoolYear, string $period, GradeUploadExtensions $extensions)
+    {
+        return response()->json($extensions->waiting($schoolYear->id, $period));
+    }
+
+    /** Lets some teachers enter and submit grades after upload has closed, until the end of a day. */
+    public function giveMoreTime(Request $request, SchoolYear $schoolYear, string $period, GradeUploadExtensions $extensions)
+    {
+        $data = $request->validate([
+            'teachers' => ['required', 'array', 'max:500'],
+            'teachers.*' => ['required', 'integer', 'distinct'],
+            'until' => ['required', 'date_format:Y-m-d'],
+        ], ['teachers.required' => 'Choose at least one instructor.', 'until.required' => 'Choose until when.']);
+
+        $extensions->give($schoolYear, $period, array_map(intval(...), $data['teachers']), $this->time($data['until']), $request->user()->id);
+
+        return response()->json($this->present($schoolYear));
+    }
+
+    /** Closes upload now for a teacher who was given more time. */
+    public function endMoreTime(SchoolYear $schoolYear, string $period, int $teacherId, GradeUploadExtensions $extensions)
+    {
+        $extensions->end($schoolYear, $period, $teacherId);
+
+        return response()->json($this->present($schoolYear));
+    }
+
     // A time from the page's date-and-time field, read as school time.
     private function time(?string $value): ?Carbon
     {
@@ -100,6 +129,7 @@ class GradeUploadController extends Controller
             'school_year_id' => (int) $schoolYear->id,
             'time_zone' => config('app.timezone'),
             'periods' => $schoolYear->gradeUploadWindows(),
+            'more_time' => app(GradeUploadExtensions::class)->current($schoolYear),
             'midterm_deploy' => [
                 'days' => (int) ($schoolYear->midterm_deploy_days ?? GradeDeployment::DEFAULT_DAYS),
                 'is_default' => $schoolYear->midterm_deploy_days === null,

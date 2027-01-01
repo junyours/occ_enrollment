@@ -190,7 +190,7 @@ class ClassGrades
             // Why they were sent back.
             'reason' => $status === 'rejected' ? $submission?->getAttribute("{$period}_rejection_message") : null,
             // When grades can be entered: 'not_set', 'scheduled', 'open' or 'closed'.
-            'upload' => ['status' => $can['status'], 'opens_at' => $can['opens_at'], 'closes_at' => $can['closes_at']],
+            'upload' => ['status' => $can['status'], 'opens_at' => $can['opens_at'], 'closes_at' => $can['closes_at'], 'more_time' => $can['more_time']],
             'can_edit' => $editable,
             'locked_reason' => $editable ? null : $this->gate->refusal($context, $period, 'edit'),
             'can_submit' => $can['can_submit'] && in_array($status, ['draft', 'rejected'], true),

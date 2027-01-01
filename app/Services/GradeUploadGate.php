@@ -15,11 +15,15 @@ use Illuminate\Support\Facades\DB;
  * - they can be submitted once it has opened, even after it closes (the
  *   registrar sees those as late);
  * - a submission can be withdrawn while upload is open, until it's verified;
+ * - a teacher the registrar gave more time can enter and submit grades until
+ *   then, but not withdraw them (see GradeUploadExtensions);
  * - grades the registrar sent back (rejected) can be fixed and resubmitted
  *   at any time.
  */
 class GradeUploadGate
 {
+    public function __construct(private GradeUploadExtensions $extensions) {}
+
     /** A regular class: its teacher, school year and submission statuses. */
     public function regularClass(int $classId): ?array
     {
@@ -77,18 +81,21 @@ class GradeUploadGate
     public function permissions(array $context, string $period, ?CarbonInterface $now = null): array
     {
         $schoolYear = $context['school_year'];
-        $window = $schoolYear ? $schoolYear->gradeUploadStatus($period, $now) : 'not_set';
-        $times = $schoolYear ? $schoolYear->gradeUploadWindows($now)[$period] : ['opens_at' => null, 'closes_at' => null];
+        $until = $context['more_time'][$period] ?? null;
+        $window = $schoolYear ? $schoolYear->gradeUploadStatus($period, $now, $until) : 'not_set';
+        // Still open for everyone, not only for this teacher.
+        $isOpenForAll = $schoolYear?->gradeUploadStatus($period, $now) === 'open';
         $rejected = $context['statuses'][$period] === 'rejected';
         $draft = $context['statuses'][$period] === 'draft';
 
         return [
             'status' => $window,
-            'opens_at' => $times['opens_at'],
-            'closes_at' => $times['closes_at'],
+            'opens_at' => $schoolYear?->getAttribute("{$period}_upload_opens_at")?->toIso8601String(),
+            'closes_at' => $schoolYear?->gradeUploadClosesAt($period, $until)?->toIso8601String(),
+            'more_time' => $window === 'open' && ! $isOpenForAll,
             'can_edit' => ($window === 'open' && $draft) || $rejected,
             'can_submit' => in_array($window, ['open', 'closed'], true) || $rejected,
-            'can_cancel' => $window === 'open',
+            'can_cancel' => $isOpenForAll,
             // A draft submitted now would be after the closing time.
             'late' => $window === 'closed' && $context['statuses'][$period] === 'draft',
         ];
@@ -146,10 +153,14 @@ class GradeUploadGate
             };
         }
 
+        if ($action === 'cancel' && $allowed['more_time']) {
+            return "{$label} grade upload has closed, so they can’t be unsubmitted. Ask the registrar if something needs to change.";
+        }
+
         return match ($allowed['status']) {
             'not_set' => "{$label} grade upload hasn't opened yet.",
             'scheduled' => "{$label} grade upload opens on " . $this->when($schoolYear->getAttribute("{$period}_upload_opens_at")) . '.',
-            'closed' => "{$label} grade upload closed on " . $this->when($schoolYear->getAttribute("{$period}_upload_closes_at")) . '. Ask the registrar if something needs to change.',
+            'closed' => "{$label} grade upload closed on " . $this->when($schoolYear->gradeUploadClosesAt($period, $context['more_time'][$period] ?? null)) . '. Ask the registrar if something needs to change.',
             // Open, but this action isn't one of the open ones.
             default => "{$label} grades can't be changed right now.",
         };
@@ -179,6 +190,7 @@ class GradeUploadGate
         return [
             'teacher_id' => $row->faculty_id,
             'school_year' => $row->school_year_id ? SchoolYear::find($row->school_year_id) : null,
+            'more_time' => $row->school_year_id ? $this->extensions->of($row->school_year_id, $row->faculty_id) : [],
             // A class nobody opened yet has no submission row: still a draft.
             'statuses' => [
                 'midterm' => $row->midterm_status ?? 'draft',

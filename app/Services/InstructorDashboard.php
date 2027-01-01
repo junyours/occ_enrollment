@@ -27,6 +27,8 @@ class InstructorDashboard
 
     private CarbonImmutable $now;
 
+    public function __construct(private GradeUploadExtensions $extensions) {}
+
     public function build(int $teacherId, ?CarbonInterface $now = null): array
     {
         $this->now = CarbonImmutable::instance($now ?? now())->setTimezone(config('app.timezone'));
@@ -74,7 +76,7 @@ class InstructorDashboard
         $watch = $this->watch($runs, $classes);
 
         $todo = [
-            ...$this->gradeTasks($schoolYear, $classes, $students),
+            ...$this->gradeTasks($schoolYear, $classes, $students, $this->extensions->of((int) $schoolYear->id, $teacherId)),
             ...$toGrade->map(fn($row) => [
                 'type' => 'to_grade',
                 'class' => $this->ref($classes->get('regular:' . $row->class_id)),
@@ -629,9 +631,10 @@ class InstructorDashboard
     /**
      * Grades sent back, grades not submitted after upload closed (they can
      * still go in late), and grades due while upload is open. Classes with
-     * no students are left out.
+     * no students are left out. `$moreTime`: until when, by period, if the
+     * registrar gave the teacher more.
      */
-    private function gradeTasks(SchoolYear $schoolYear, Collection $classes, array $students): array
+    private function gradeTasks(SchoolYear $schoolYear, Collection $classes, array $students, array $moreTime): array
     {
         $regular = DB::table('grade_submissions')
             ->whereIn('year_section_subjects_id', $classes->where('kind', 'regular')->pluck('id'))
@@ -650,8 +653,8 @@ class InstructorDashboard
         $due = [];
 
         foreach (SchoolYear::GRADE_PERIODS as $period) {
-            $window = $schoolYear->gradeUploadStatus($period, $this->now);
-            $closesAt = $schoolYear->getAttribute("{$period}_upload_closes_at");
+            $window = $schoolYear->gradeUploadStatus($period, $this->now, $moreTime[$period] ?? null);
+            $closesAt = $schoolYear->gradeUploadClosesAt($period, $moreTime[$period] ?? null);
             $lateClasses = [];
             $dueClasses = [];
             // Progress for the period: classes with students, and how many

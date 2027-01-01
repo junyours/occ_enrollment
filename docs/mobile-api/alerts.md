@@ -115,6 +115,7 @@ Newest first, 20 at a time.
 | `attendance.absence_notice` | The student | A teacher sent [a notice](dashboard.md) |
 | `grades.released` | The student | The registrar released a grade. Don't put the grade in it. |
 | `grades.upload_closing` | The teacher | The time to enter grades is almost over |
+| `grades.more_time` | The teacher | The registrar gave them more time to submit grades |
 
 A type the app doesn't know still shows, with a plain bell. So you can add your own.
 

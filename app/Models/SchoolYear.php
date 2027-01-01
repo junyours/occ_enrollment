@@ -78,12 +78,13 @@ class SchoolYear extends Model
     /**
      * Where a period's grade upload stands: not_set (no opening time yet),
      * scheduled, open, or closed. Open has no end when no closing time is set.
+     * `$until`: for a teacher who was given more time.
      */
-    public function gradeUploadStatus(string $period, ?CarbonInterface $now = null): string
+    public function gradeUploadStatus(string $period, ?CarbonInterface $now = null, ?CarbonInterface $until = null): string
     {
         $now ??= now();
         $opens = $this->getAttribute("{$period}_upload_opens_at");
-        $closes = $this->getAttribute("{$period}_upload_closes_at");
+        $closes = $this->gradeUploadClosesAt($period, $until);
 
         return match (true) {
             $opens === null => 'not_set',
@@ -91,6 +92,22 @@ class SchoolYear extends Model
             $closes !== null && $now->gte($closes) => 'closed',
             default => 'open',
         };
+    }
+
+    /** When a period's grade upload closes, or later for a teacher who was given more time. */
+    public function gradeUploadClosesAt(string $period, ?CarbonInterface $until = null): ?CarbonInterface
+    {
+        $closes = $this->getAttribute("{$period}_upload_closes_at");
+
+        return $closes !== null && $until?->gt($closes) ? $until : $closes;
+    }
+
+    /** Whether grades submitted then came in after that. */
+    public function isLateSubmission(string $period, ?string $submittedAt, ?CarbonInterface $until = null): bool
+    {
+        $closes = $this->gradeUploadClosesAt($period, $until);
+
+        return $submittedAt !== null && $closes !== null && Carbon::parse($submittedAt, config('app.timezone'))->gt($closes);
     }
 
     /** Each period's status and times (ISO 8601, school time zone). */

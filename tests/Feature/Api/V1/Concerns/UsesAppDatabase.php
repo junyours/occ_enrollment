@@ -81,6 +81,7 @@ trait UsesAppDatabase
             $table->boolean('is_current')->default(false);
             $table->timestamps();
         });
+        (require database_path('migrations/2027_01_01_200000_create_grade_upload_extensions_table.php'))->up();
         Schema::create('department', function (Blueprint $table) {
             $table->id();
             $table->string('department_name');

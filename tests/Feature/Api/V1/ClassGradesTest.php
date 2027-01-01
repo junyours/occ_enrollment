@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Models\User;
+use App\Services\GradeUploadGate;
 use App\Support\PublicClassId;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,7 @@ class ClassGradesTest extends TestCase
             ->assertJsonPath('web', '/classes/classroom/'.hash('sha256', '1').'?tab=grades')
             ->assertJsonPath('periods.midterm', [
                 'status' => 'draft', 'submitted_at' => null, 'verified_at' => null, 'releases_at' => null, 'released_at' => null, 'reason' => null,
-                'upload' => ['status' => 'open', 'opens_at' => '2026-10-20T08:00:00+08:00', 'closes_at' => '2026-10-30T17:00:00+08:00'],
+                'upload' => ['status' => 'open', 'opens_at' => '2026-10-20T08:00:00+08:00', 'closes_at' => '2026-10-30T17:00:00+08:00', 'more_time' => false],
                 'can_edit' => true, 'locked_reason' => null, 'can_submit' => true, 'can_unsubmit' => false, 'late' => false,
                 'can_request_change' => false, 'change_request' => null,
             ])
@@ -298,7 +299,142 @@ class ClassGradesTest extends TestCase
         $this->assertSame(1, DB::table('grade_edit_requests')->count());
     }
 
+    public function test_a_teacher_with_more_time_can_still_enter_and_submit(): void
+    {
+        $this->travelTo('2026-11-02 08:00');
+        $this->enter(['juan' => 1.5])->assertConflict();
+
+        $this->moreTime([$this->ana->id], '2026-11-09')->assertOk()
+            ->assertJsonCount(1, 'more_time.midterm')->assertJsonPath('more_time.final', [])
+            ->assertJsonPath('more_time.midterm.0', ['faculty_id' => $this->ana->id, 'first_name' => 'Ana', 'middle_name' => null, 'last_name' => 'Lopez',
+                'classes' => 2, 'submitted' => 0, 'until' => '2026-11-09T23:59:00+08:00']);
+        $this->assertSame(['You can enter and submit them until Mon, Nov 9, 11:59 PM.'], $this->told($this->ana));
+
+        foreach (['data', 'nstp'] as $class) {
+            $this->as($this->ana)->getJson($this->path($class))
+                ->assertJsonPath('periods.midterm.upload', ['status' => 'open', 'opens_at' => '2026-10-20T08:00:00+08:00', 'closes_at' => '2026-11-09T23:59:00+08:00', 'more_time' => true])
+                ->assertJsonPath('periods.midterm.can_edit', true)->assertJsonPath('periods.midterm.late', false);
+        }
+
+        // It is theirs only, and for this period only.
+        $gate = app(GradeUploadGate::class);
+        $this->assertFalse($gate->permissions($gate->regularClass(2), 'midterm')['can_edit']);
+        $this->assertFalse($gate->permissions($gate->regularClass(1), 'final')['can_edit']);
+
+        $this->travelTo('2026-11-09 23:58');
+        $this->enter(['juan' => 1.5, 'pedro' => 2])->assertOk();
+        $this->act('submit')->assertOk()->assertJsonPath('periods.midterm.can_unsubmit', false);
+        $this->act('unsubmit')->assertConflict()
+            ->assertJsonPath('message', 'Midterm grade upload has closed, so they can’t be unsubmitted. Ask the registrar if something needs to change.');
+        $this->assertSame(0, $this->lateClasses());
+
+        $this->travelTo('2026-11-10 00:00');
+        $this->as($this->ana)->getJson($this->path('nstp'))->assertJsonPath('periods.midterm.can_edit', false)->assertJsonPath('periods.midterm.late', true)
+            ->assertJsonPath('periods.midterm.locked_reason', 'Midterm grade upload closed on Mon, Nov 9, 2026, 11:59 PM. Ask the registrar if something needs to change.');
+        $this->assertSame(0, $this->lateClasses());
+        $this->registrar()->getJson(route('grade-upload.show', 1))->assertJsonPath('more_time.midterm', []);
+    }
+
+    public function test_more_time_can_be_changed_and_ended(): void
+    {
+        $this->travelTo('2026-11-02 08:00');
+        $this->moreTime([$this->ana->id], '2026-11-09');
+        $this->moreTime([$this->ana->id], '2026-11-09')->assertOk();
+        $this->assertCount(1, $this->told($this->ana));
+        $this->moreTime([$this->ana->id], '2026-11-12')->assertJsonPath('more_time.midterm.0.until', '2026-11-12T23:59:00+08:00');
+        $this->assertCount(2, $this->told($this->ana));
+
+        $this->enter(['juan' => 1.5, 'pedro' => 2]);
+        $this->act('submit')->assertOk();
+        $this->registrar()->getJson(route('grade-upload.waiting', [1, 'midterm']))->assertOk()
+            ->assertJsonCount(1)->assertJsonPath('0.last_name', 'Lopez')->assertJsonPath('0.submitted', 1);
+
+        $this->travelTo('2026-11-03 08:00');
+        $this->registrar()->deleteJson(route('grade-upload.end-more-time', [1, 'midterm', $this->ana->id]))->assertOk()->assertJsonPath('more_time.midterm', []);
+        $this->as($this->ana)->getJson($this->path('nstp'))->assertJsonPath('periods.midterm.can_edit', false);
+        // What came in during that time is still not late.
+        $this->assertSame(0, $this->lateClasses());
+    }
+
+    public function test_more_time_before_upload_closes_changes_nothing_yet(): void
+    {
+        $this->moreTime([$this->ana->id], '2026-11-09')->assertOk()->assertJsonCount(1, 'more_time.midterm');
+        $this->enter(['juan' => 1.5, 'pedro' => 2]);
+        $this->act('submit')->assertOk()->assertJsonPath('periods.midterm.can_unsubmit', true)->assertJsonPath('periods.midterm.upload.more_time', false);
+        $this->act('unsubmit')->assertOk();
+
+        // The closing date for everyone was moved past it.
+        DB::table('school_years')->update(['midterm_upload_closes_at' => '2026-11-20 17:00:00']);
+        $this->as($this->ana)->getJson($this->path())->assertJsonPath('periods.midterm.upload.closes_at', '2026-11-20T17:00:00+08:00');
+        $this->registrar()->getJson(route('grade-upload.show', 1))->assertJsonPath('more_time.midterm', []);
+    }
+
+    public function test_those_with_more_time_are_listed_by_last_name(): void
+    {
+        $this->travelTo('2026-11-02 08:00');
+        DB::table('student_subjects')->insert(['enrolled_students_id' => 1, 'year_section_subjects_id' => 2]);
+        $this->moreTime([$this->jose->id], '2026-11-05')->assertOk();
+        $this->moreTime([$this->ana->id], '2026-11-09')->assertOk()
+            ->assertJsonPath('more_time.midterm.0.last_name', 'Lopez')->assertJsonPath('more_time.midterm.0.until', '2026-11-09T23:59:00+08:00')
+            ->assertJsonPath('more_time.midterm.1.last_name', 'Ramos')->assertJsonPath('more_time.midterm.1.until', '2026-11-05T23:59:00+08:00');
+    }
+
+    public function test_what_is_refused_when_giving_more_time(): void
+    {
+        $ana = [$this->ana->id];
+        // Upload closes on October 30.
+        $this->moreTime($ana, '2026-10-29')->assertJsonValidationErrors('until');
+        $this->travelTo('2026-11-02 08:00');
+        $this->moreTime($ana, '2026-11-01')->assertJsonValidationErrors('until');
+        $this->moreTime($ana, 'soon')->assertJsonValidationErrors('until');
+        $this->moreTime([], '2026-11-09')->assertJsonValidationErrors('teachers');
+        // Final upload has no closing date, and a student or a teacher without students has nothing to submit.
+        $this->moreTime($ana, '2026-11-09', 'final')->assertJsonValidationErrors('until');
+        $this->moreTime([$this->ana->id, $this->juan->id], '2026-11-09')->assertJsonValidationErrors('teachers');
+        $this->moreTime([$this->jose->id], '2026-11-09')->assertJsonValidationErrors('teachers');
+
+        // For the menu of the program head.
+        DB::connection()->getPdo()->sqliteCreateFunction('MD5', fn ($value) => md5((string) $value), 1);
+        foreach (['faculty', 'program_head', 'academic_dean', 'student'] as $role) {
+            $this->actingAs($this->person("X-{$role}", $role, 'Other', null, 'Person'));
+            foreach ([$this->getJson(route('grade-upload.waiting', [1, 'midterm'])),
+                $this->postJson(route('grade-upload.more-time', [1, 'midterm']), ['teachers' => $ana, 'until' => '2026-11-09']),
+                $this->deleteJson(route('grade-upload.end-more-time', [1, 'midterm', $this->ana->id]))] as $response) {
+                $response->assertForbidden();
+            }
+        }
+        $this->assertSame(0, DB::table('grade_upload_extensions')->count());
+        $this->assertSame([], $this->told($this->ana));
+    }
+
     /* ------------------------------------------------------------ helpers */
+
+    private function registrar(): self
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->flushHeaders()->actingAs(User::firstWhere('user_role', 'registrar') ?? $this->person('REG-0001', 'registrar', 'Rosa', null, 'Santos'));
+    }
+
+    private function moreTime(array $teachers, string $until, string $period = 'midterm'): TestResponse
+    {
+        return $this->registrar()->postJson(route('grade-upload.more-time', [1, $period]), compact('teachers', 'until'));
+    }
+
+    /** What a teacher was told about more time. */
+    private function told(User $teacher): array
+    {
+        return DB::table('notifications')->where('notifiable_id', $teacher->id)->where('type', 'grades.more_time')->orderBy('created_at')
+            ->pluck('data')->map(fn ($data) => json_decode($data)->body)->all();
+    }
+
+    /** How many midterm submissions of Ana the registrar sees as late. */
+    private function lateClasses(): int
+    {
+        DB::table('faculty')->updateOrInsert(['faculty_id' => $this->ana->id], ['department_id' => 1]);
+
+        return $this->registrar()->getJson(route('grade-submission.overview', 1))->assertOk()->json('teachers.0.midterm.late');
+    }
 
     private function getJsonAsNobody(): void
     {

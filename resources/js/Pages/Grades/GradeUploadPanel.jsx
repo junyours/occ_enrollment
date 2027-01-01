@@ -14,8 +14,9 @@ import { cn } from '@/Lib/Utils'
 import { Input } from '@/Components/ui/input'
 import { Label } from '@/Components/ui/label'
 import DateTimeField from './DateTimeField'
+import { LABEL, errorText, formatWhen, toParts } from './gradeUpload'
+import { MoreTimeDialog, MoreTimeList } from './MoreTime'
 
-const LABEL = { midterm: 'Midterm', final: 'Final' }
 const BADGE = { open: 'Open', scheduled: 'Scheduled', closed: 'Closed', not_set: 'Not open' }
 const TONE = {
     open: 'border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300',
@@ -31,24 +32,6 @@ export function useGradeUpload(schoolYearId) {
         queryFn: async ({ signal }) => (await axios.get(`/grade-upload/${schoolYearId}`, { signal })).data,
         enabled: Boolean(schoolYearId),
     })
-}
-
-// "Fri, Dec 5, 2026, 5:00 PM", in school time.
-function formatWhen(iso, timeZone) {
-    return new Intl.DateTimeFormat('en-PH', {
-        timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-    }).format(new Date(iso))
-}
-
-// ISO time → { date: 'yyyy-MM-dd', time: 'HH:mm' } in school time.
-function toParts(iso, timeZone) {
-    if (!iso) return { date: '', time: '' }
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(new Date(iso))
-    const part = (type) => parts.find((entry) => entry.type === type)?.value
-
-    return { date: `${part('year')}-${part('month')}-${part('day')}`, time: `${part('hour')}:${part('minute')}` }
 }
 
 const toValue = ({ date, time }) => (date ? `${date}T${time || '00:00'}` : null)
@@ -70,11 +53,6 @@ function detail(upload, timeZone) {
         default:
             return 'Teachers can’t upload grades yet.'
     }
-}
-
-function errorText(error) {
-    const data = error?.response?.data
-    return Object.values(data?.errors ?? {}).flat()[0] || data?.message || 'Couldn’t save. Please try again.'
 }
 
 export function UploadDialog({ open, onOpenChange, schoolYearId, period, upload, timeZone }) {
@@ -238,12 +216,16 @@ function MidtermDeployLine({ schoolYearId, setting }) {
 /**
  * One line for the selected period's grade upload: its status and times,
  * and "Set dates" to change them. Teachers can enter and submit grades
- * while it's open; there are no switches.
+ * while it's open; there are no switches. Some of them can be given more time.
  */
 export default function GradeUploadPanel({ schoolYearId, period, query }) {
     const [editing, setEditing] = useState(false)
+    const [giving, setGiving] = useState(false)
     const timeZone = query.data?.time_zone ?? 'Asia/Manila'
     const upload = query.data?.periods?.[period]
+    const moreTime = { schoolYearId, period, upload, timeZone, given: query.data?.more_time?.[period] ?? [] }
+    // Before there is a closing date, nobody needs more time.
+    const canGive = Boolean(upload?.closes_at) && ['open', 'closed'].includes(upload.status)
 
     return (
         <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3">
@@ -263,9 +245,11 @@ export default function GradeUploadPanel({ schoolYearId, period, query }) {
                 <>
                     <Badge variant="outline" className={cn('font-medium', TONE[upload.status])}>{BADGE[upload.status]}</Badge>
                     <span className="min-w-0 text-sm text-muted-foreground">{detail(upload, timeZone)}</span>
-                    <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>
-                        Set dates
-                    </Button>
+                    <div className="ml-auto flex gap-2">
+                        {canGive && <Button type="button" size="sm" variant="outline" onClick={() => setGiving(true)}>Give more time</Button>}
+                        <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Set dates</Button>
+                    </div>
+                    <MoreTimeDialog open={giving} onOpenChange={setGiving} {...moreTime} />
                     <UploadDialog
                         open={editing}
                         onOpenChange={setEditing}
@@ -274,6 +258,7 @@ export default function GradeUploadPanel({ schoolYearId, period, query }) {
                         upload={upload}
                         timeZone={timeZone}
                     />
+                    {moreTime.given.length > 0 && <MoreTimeList key={period} {...moreTime} />}
                     {period === 'midterm' && query.data.midterm_deploy && <MidtermDeployLine schoolYearId={schoolYearId} setting={query.data.midterm_deploy} />}
                 </>
             )}
