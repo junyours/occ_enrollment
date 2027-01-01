@@ -22,6 +22,11 @@ class SeenItemController extends Controller
             'key' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9][a-z0-9:._-]*$/'],
         ]);
 
+        // A super admin looking at someone's pages: that person has not seen it yet.
+        if ($request->session()->has('impersonator_id')) {
+            return response()->json(['seen' => false]);
+        }
+
         $userId = $request->user()->id;
         $items = DB::table('user_seen_items')->where('user_id', $userId);
 

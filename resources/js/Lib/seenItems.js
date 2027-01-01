@@ -7,6 +7,9 @@ import axios from 'axios'
 // stay hidden on every device; the list comes with the page as
 // auth.user.seen. The browser keeps a copy too, so an item hides at once
 // and still hides if saving fails or the server can't save yet.
+//
+// While impersonating, nothing is kept: the person still has to see it.
+// Items then come from their account only, and hide until the page reloads.
 
 const marked = new Set()
 const listeners = new Set()
@@ -73,6 +76,7 @@ function saveToAccount(key) {
 export function useSeenItems() {
     const { auth } = usePage().props
     const userId = auth?.user?.id
+    const impersonating = Boolean(auth?.impersonating)
     // Null when the server can't save yet (table not migrated).
     const account = Array.isArray(auth?.user?.seen) ? auth.user.seen : null
 
@@ -81,22 +85,22 @@ export function useSeenItems() {
     // Items seen in this browser before they were saved to the account are
     // saved once, so the user's other devices hide them too.
     useEffect(() => {
-        if (!userId || !account || synced.has(userId)) return
+        if (!userId || !account || impersonating || synced.has(userId)) return
 
         synced.add(userId)
 
         for (const key of itemsRememberedHere(userId)) {
             if (!account.includes(key)) void saveToAccount(key)
         }
-    }, [userId, account])
+    }, [userId, account, impersonating])
 
     const hasSeen = useCallback((key) => Boolean(
         userId && (
             marked.has(`${userId}|${key}`)
             || account?.includes(key)
-            || rememberedHere(userId, key)
+            || (!impersonating && rememberedHere(userId, key))
         )
-    ), [userId, account])
+    ), [userId, account, impersonating])
 
     const markSeen = useCallback((key) => {
         if (!userId || marked.has(`${userId}|${key}`)) return
@@ -105,6 +109,8 @@ export function useSeenItems() {
         version++
         listeners.forEach((listener) => listener())
 
+        if (impersonating) return
+
         try {
             window.localStorage.setItem(storageKey(userId, key), '1')
         } catch {
@@ -112,7 +118,7 @@ export function useSeenItems() {
         }
 
         if (account && !account.includes(key)) void saveToAccount(key)
-    }, [userId, account])
+    }, [userId, account, impersonating])
 
     return { hasSeen, markSeen }
 }
