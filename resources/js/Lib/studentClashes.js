@@ -16,7 +16,9 @@ export function studentClashes({ counts, students }, busy) {
         const met = others.filter((student) => {
             if (!student.classes.includes(classId)) return false;
 
-            const inTheWay = student.rows.filter((row) => overlap(row, meeting));
+            const inTheWay = student.rows.filter((row) => overlap(row, meeting)
+                // Their NSTP section and its subject are one class, not two.
+                && !(row.nstp && student.nstp_class === classId));
             inTheWay.forEach((row) => groups.set(row.id, { row, students: [...(groups.get(row.id)?.students ?? []), student] }));
             return inTheWay.length > 0;
         });

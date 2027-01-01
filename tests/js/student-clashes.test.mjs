@@ -26,6 +26,13 @@ test('says who of a class has something else at a time, by what that is', () => 
     assert.deepEqual(seen(at(1, meeting(['Tuesday', 'Thursday'], 13, 90))), [0, 42]);
 });
 
+test('an NSTP section and its own subject are one class', () => {
+    const at4 = studentClashes({ counts: {}, students: [{ id: 14, classes: [4, 5], busy: ['nstp-3'], nstp_class: 4 }] }, busy);
+
+    assert.equal(at4(4, meeting(['Saturday'], 9, 60)).count, 0);
+    assert.equal(at4(5, meeting(['Saturday'], 9, 60)).count, 1);
+});
+
 test('only looks at the students of that class, and NSTP counts too', () => {
     assert.deepEqual(seen(at(1, meeting(['Saturday'], 9, 60))), [0, 42]);
     assert.deepEqual(seen(at(2, meeting(['Saturday'], 9, 60))), [1, 30, 'nstp-3: 13']);

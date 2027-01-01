@@ -7,6 +7,7 @@ use App\Models\SchoolYear;
 use App\Services\EnrollmentSemester;
 use App\Services\OwnDepartment;
 use App\Services\SubjectChanges;
+use App\Support\StudentSubjectsPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -80,7 +81,7 @@ class ClassStudentsController extends Controller
                 'section' => "{$student->course_name_abbreviation}-{$student->year_level_id}{$student->section}",
                 'from_other_section' => $student->own_section_id !== $student->class_section_id,
                 // Null for a student of another department, whose subjects this program head can't open.
-                'subjects_url' => $ownDepartments->contains($student->department_id) ? $this->subjectsUrl($student) : null,
+                'subjects_url' => $ownDepartments->contains($student->department_id) ? StudentSubjectsPage::url($student) : null,
                 'class_id' => $student->class_id,
                 'class' => $student->descriptive_title,
                 'is_nstp' => $student->type === 'nstp',
@@ -89,19 +90,5 @@ class ClassStudentsController extends Controller
                 ...$records[$student->id],
             ]),
         ]);
-    }
-
-    /** The page with all their subjects, where one can be removed. */
-    private function subjectsUrl(object $student): string
-    {
-        return route('enrollment.view.student.subjects', [
-            'id' => md5($student->course_id),
-            'yearlevel' => str_replace(' ', '-', $student->year_level_name),
-            // By alphabet, as Laravel gives the address back to Inertia. If they differ, a new tab
-            // starts with two history entries, and its Back button leads to the same page.
-            'id-no' => $student->user_id_no,
-            'section' => $student->section,
-            'semester' => $student->school_year_id,
-        ], absolute: false);
     }
 }

@@ -18,7 +18,8 @@ class StudentSchedules
     /**
      * How many students each class of a section has, by its id, and those of them who also have
      * a class outside of the section: which classes of it they take, and what is on elsewhere,
-     * by the ids of ScheduleConflicts::busyTimes(). Dropped subjects don't count.
+     * by the ids of ScheduleConflicts::busyTimes(). `nstp_class` is the class that their NSTP
+     * section is for, since those two are one class. Dropped subjects don't count.
      *
      * @return array{counts: Collection, students: Collection}
      */
@@ -26,12 +27,14 @@ class StudentSchedules
     {
         $taken = DB::table('student_subjects as taking')
             ->join('year_section_subjects as class', 'class.id', '=', 'taking.year_section_subjects_id')
+            ->leftJoin('student_subject_nstp_schedule as chosen', 'chosen.student_subject_id', '=', 'taking.id')
             ->where('class.year_section_id', $section->id)
             ->where($this->notDropped(...))
             ->when($onlyGened, fn (Builder $query) => $query->whereIn('class.subject_id', DB::table('subjects')->where('type', 'gened')->select('id')))
-            ->get(['taking.enrolled_students_id as student', 'class.id as class']);
+            ->get(['taking.enrolled_students_id as student', 'class.id as class', 'chosen.nstp_section_schedule_id as nstp']);
         $elsewhere = $this->elsewhere($section->id, $taken->pluck('student')->unique()->values());
         $classes = $taken->groupBy('student');
+        $nstpClasses = $taken->whereNotNull('nstp')->pluck('class', 'student');
 
         return [
             'counts' => $taken->countBy('class'),
@@ -39,6 +42,7 @@ class StudentSchedules
                 ...$student,
                 'classes' => $classes[$student['id']]->pluck('class')->unique()->values(),
                 'busy' => $elsewhere[$student['id']],
+                'nstp_class' => $nstpClasses[$student['id']] ?? null,
             ]),
         ];
     }

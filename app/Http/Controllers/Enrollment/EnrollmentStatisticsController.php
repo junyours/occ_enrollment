@@ -3,12 +3,11 @@
 namespace App\Http\Controllers\Enrollment;
 
 use App\Http\Controllers\Controller;
-use App\Models\Faculty;
 use App\Models\SchoolYear;
 use App\Services\EnrollmentSemester;
 use App\Services\EnrollmentStatistics;
+use App\Services\OwnDepartment;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 
 class EnrollmentStatisticsController extends Controller
@@ -25,15 +24,15 @@ class EnrollmentStatisticsController extends Controller
         ]);
     }
 
-    public function getEnrollmentStatistics(Request $request, EnrollmentStatistics $statistics)
+    public function getEnrollmentStatistics(Request $request, EnrollmentStatistics $statistics, OwnDepartment $ownDepartment)
     {
-        return response()->json($statistics->forSemester($this->semester($request), $this->departmentIds($request)));
+        return response()->json($statistics->forSemester($this->semester($request), $ownDepartment->departmentIds()));
     }
 
     /** The names of last semester's students who are not enrolled again. */
-    public function getNotBack(Request $request, EnrollmentStatistics $statistics)
+    public function getNotBack(Request $request, EnrollmentStatistics $statistics, OwnDepartment $ownDepartment)
     {
-        return response()->json($statistics->notBack($this->semester($request), $this->departmentIds($request)));
+        return response()->json($statistics->notBack($this->semester($request), $ownDepartment->departmentIds()));
     }
 
     private function semester(Request $request): SchoolYear
@@ -41,13 +40,5 @@ class EnrollmentStatisticsController extends Controller
         $request->validate(['schoolYearId' => ['required', 'integer']]);
 
         return SchoolYear::findOrFail($request->integer('schoolYearId'));
-    }
-
-    /** Null, so every program, for the registrar. The others only get those of their department. */
-    private function departmentIds(Request $request): ?Collection
-    {
-        return $request->user()->user_role === 'registrar'
-            ? null
-            : Faculty::where('faculty_id', $request->user()->id)->whereNotNull('department_id')->pluck('department_id');
     }
 }

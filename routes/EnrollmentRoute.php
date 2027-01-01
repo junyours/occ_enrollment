@@ -4,6 +4,7 @@ use App\Http\Controllers\Enrollment\ClassScheduling\EnrollmentClassSchedulingCon
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
+use App\Http\Controllers\Enrollment\OverlappingClassesController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
 use App\Http\Controllers\Enrollment\SubjectChangeController;
 use App\Http\Controllers\Enrollment\EnrollmentStatisticsController;
@@ -14,6 +15,10 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::get('/enrollment-statistics', [EnrollmentStatisticsController::class, 'view'])->name('enrollment.statistics');
     Route::post('/api/get-enrollment-statistics', [EnrollmentStatisticsController::class, 'getEnrollmentStatistics'])->name('get.enrollment.statistics');
     Route::post('/api/enrollment-statistics/not-back', [EnrollmentStatisticsController::class, 'getNotBack'])->name('enrollment.statistics.not-back');
+
+    // The students who have two classes at the same time.
+    Route::get('/overlapping-classes', [OverlappingClassesController::class, 'view'])->name('enrollment.overlapping-classes');
+    Route::get('/api/overlapping-classes/{schoolYear}', [OverlappingClassesController::class, 'students'])->whereNumber('schoolYear')->name('enrollment.overlapping-classes.students');
 
     Route::get('/dashboard', [RegistrarDashboardController::class, 'view'])->name('dashboard');
 });

@@ -112,6 +112,14 @@ class OwnDepartment
             ->pluck('student_id');
     }
 
+    /** The departments whose students the signed-in person can list, or null for every department. */
+    public function departmentIds(): ?Collection
+    {
+        return in_array(Auth::user()?->user_role, self::LIMITED_FOR_STUDENTS, true)
+            ? Faculty::where('faculty_id', Auth::id())->whereNotNull('department_id')->pluck('department_id')
+            : null;
+    }
+
     private function section(?int $yearSectionId): ?object
     {
         return DB::table('year_section')

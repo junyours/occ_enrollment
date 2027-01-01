@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { Skeleton } from "@/Components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/Components/ui/tabs";
 import { formatName } from "@/Lib/InfoUtils";
+import { plain } from "@/Lib/search";
 import { YEARS } from "./counts";
 import { LoadError } from "./LoadError";
 
@@ -17,9 +18,6 @@ const ALL = "all";
 const STEP = 100;
 
 const yearName = (id) => YEARS.find((year) => year.id === id)?.name;
-
-/** Small letters without accents, so "pena" finds "Peña". */
-const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function Student({ student }) {
     const { first_name, last_name } = student;

@@ -330,11 +330,15 @@ class ScheduleConflictsTest extends TestCase
         $this->students($class)->assertOk()->assertExactJson([
             'counts' => [$class => 4, $sameSection => 2],
             'students' => [
-                ['id' => $ana, 'user_id_no' => 'FAKE-Abad', 'section' => 'BSIT-1A', 'first_name' => 'Ana', 'middle_name' => null, 'last_name' => 'Abad', 'classes' => [$class], 'busy' => ["nstp-{$nstp}"]],
+                ['id' => $ana, 'user_id_no' => 'FAKE-Abad', 'section' => 'BSIT-1A', 'first_name' => 'Ana', 'middle_name' => null, 'last_name' => 'Abad', 'classes' => [$class], 'busy' => ["nstp-{$nstp}"], 'nstp_class' => null],
                 ['id' => $juan, 'user_id_no' => 'FAKE-Dela Cruz', 'section' => 'BSIT-1A', 'first_name' => 'Juan', 'middle_name' => null, 'last_name' => 'Dela Cruz',
-                    'classes' => [$class, $sameSection], 'busy' => ["class-{$other}", "second-{$second}"]],
+                    'classes' => [$class, $sameSection], 'busy' => ["class-{$other}", "second-{$second}"], 'nstp_class' => null],
             ],
         ]);
+
+        // An NSTP section is one class with the subject it is for.
+        $this->enroll('Ben', 'Cruz', [$class], nstp: $nstp);
+        $this->students($class)->assertOk()->assertJsonPath('students.1.nstp_class', $class);
 
         // The GenEd office only gets the students of its own classes.
         $this->markAsGened($sameSection);
@@ -369,6 +373,67 @@ class ScheduleConflictsTest extends TestCase
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday']);
     }
 
+    public function test_the_list_has_everyone_with_two_classes_at_once(): void
+    {
+        $class = $this->schedule('A');
+        $sameTime = $this->schedule('B', ['day' => 'Mon,Wed', 'start_time' => '09:00', 'end_time' => '12:00']);
+        $rightAfter = $this->schedule('B', ['start_time' => '10:30', 'end_time' => '12:00']);
+        $tuesday = $this->schedule('B', ['day' => 'Tuesday']);
+        $second = $this->secondSchedule($tuesday, ['day' => 'Friday']);
+        $friday = $this->schedule('A', ['day' => 'Friday']);
+        $saturday = $this->schedule('A', ['day' => 'Saturday']);
+        $nstpSubject = $this->schedule('A', ['day' => 'Saturday']);
+        $nstp = $this->nstpSchedule(self::SCHOOL_YEAR, ['day' => 'Saturday', 'start_time' => '08:00', 'end_time' => '11:00']);
+
+        $this->enroll('Juan', 'Dela Cruz', [$class, $sameTime]);
+        $this->enroll('Ana', 'Abad', [$friday, $tuesday]);
+        $this->enroll('Pedro', 'Ramos', [$saturday, $class], nstp: $nstp);
+        // One class right after another, a class they dropped, and an NSTP section at the time of its own subject.
+        $this->enroll('Maria', 'Santos', [$class, $rightAfter, $tuesday]);
+        $this->enroll('Jose', 'Torres', [$class, $sameTime], dropped: [$sameTime]);
+        $this->enroll('Liza', 'Uy', [$nstpSubject], nstp: $nstp);
+        $past = $this->schedule('A', [], self::PAST_SCHOOL_YEAR);
+        $this->enroll('Rosa', 'Vega', [$past, $this->schedule('B', [], self::PAST_SCHOOL_YEAR)]);
+
+        $response = $this->overlapping()->assertOk()->assertJsonPath('checked', 6)->assertJsonCount(3, 'students');
+
+        $this->assertSame([
+            'Abad' => [["class-{$friday}", "second-{$second}"]],
+            'Dela Cruz' => [["class-{$class}", "class-{$sameTime}"]],
+            'Ramos' => [["class-{$saturday}", "nstp-{$nstp}"]],
+        ], collect($response->json('students'))->mapWithKeys(fn (array $student) => [
+            $student['last_name'] => array_map(fn (array $pair) => collect($pair)->pluck('id')->sort()->values()->all(), $student['pairs']),
+        ])->all());
+        $response->assertJsonPath('students.1.section', 'BSIT-1A')->assertJsonPath('students.1.pairs.0.1.days', [1, 3])
+            ->assertJsonPath('students.1.pairs.0.1.start', '09:00')->assertJsonPath('students.2.pairs.0.1.nstp', true);
+        $this->assertStringContainsString('/students/First-Year/subjects?id-no=FAKE-Dela%20Cruz&section=A&semester=1', $response->json('students.1.subjects_url'));
+
+        $this->overlapping(self::PAST_SCHOOL_YEAR)->assertOk()->assertJsonPath('checked', 1)->assertJsonPath('students.0.last_name', 'Vega');
+    }
+
+    public function test_the_list_is_of_your_own_department(): void
+    {
+        $this->enroll('Juan', 'Dela Cruz', [$this->schedule('A'), $this->schedule('B')]);
+
+        foreach (['registrar' => 1, 'evaluator' => 1, 'program_head' => 1] as $role => $count) {
+            $this->actingAs($this->person($role));
+            $this->overlapping()->assertOk()->assertJsonCount($count, 'students');
+        }
+
+        DB::table('department')->insert(['id' => 99]);
+        foreach (['registrar' => 1, 'evaluator' => 0, 'program_head' => 0] as $role => $count) {
+            $person = $this->person($role);
+            DB::table('faculty')->where('faculty_id', $person->id)->update(['department_id' => 99]);
+            $this->actingAs($person);
+            $this->overlapping()->assertOk()->assertJsonCount($count, 'students')->assertJsonPath('checked', $count);
+        }
+
+        foreach (['student', 'faculty', 'gened_coordinator', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role));
+            $this->assertContains($this->overlapping()->assertDontSee('Dela Cruz')->status(), [403, 404], $role);
+        }
+    }
+
     public function test_an_nstp_section_in_the_room_does_not_stop_a_save(): void
     {
         $this->nstpSchedule(self::SCHOOL_YEAR, ['room_id' => 1, 'faculty_id' => 50]);
@@ -376,6 +441,11 @@ class ScheduleConflictsTest extends TestCase
 
         $this->save($class, ['day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50]);
+    }
+
+    private function overlapping(int $schoolYearId = self::SCHOOL_YEAR): TestResponse
+    {
+        return $this->getJson(route('enrollment.overlapping-classes.students', $schoolYearId));
     }
 
     /** What the form gets about the students of the section that this class is in. */
@@ -502,6 +572,11 @@ class ScheduleConflictsTest extends TestCase
             $table->date('end_date');
             $table->timestamps();
         });
+        Schema::create('year_level', function (Blueprint $table) {
+            $table->id();
+            $table->string('year_level_name');
+        });
+        DB::table('year_level')->insert(['year_level_name' => 'First Year']);
         Schema::create('year_section', function (Blueprint $table) {
             $table->id();
             $table->foreignId('school_year_id')->constrained('school_years');

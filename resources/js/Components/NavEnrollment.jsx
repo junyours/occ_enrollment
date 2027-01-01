@@ -1,6 +1,7 @@
 import { Link, usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    CalendarX2,
     ChartColumn,
     DoorClosed,
     GraduationCap,
@@ -37,6 +38,7 @@ export function NavEnrollment() {
     // Each link names its semester, so the Back button or a second tab can't mix them up.
     const inSemester = { semester: semester.id };
     const statistics = { name: "Enrollment Statistics", route: "enrollment.statistics", params: inSemester, icon: ChartColumn };
+    const overlapping = { name: "Overlapping Classes", route: "enrollment.overlapping-classes", params: inSemester, icon: CalendarX2 };
     const programs = courses.map((course) => ({
         name: course.course_name_abbreviation,
         route: "enrollment.view",
@@ -57,7 +59,7 @@ export function NavEnrollment() {
     }
 
     // Another semester opens on the same page, or on its statistics from outside these pages.
-    const openItem = [statistics, ...programs, ...schedules].find(isOpen) ?? statistics;
+    const openItem = [statistics, ...programs, ...schedules, overlapping].find(isOpen) ?? statistics;
 
     function renderItem(item) {
         const href = route(item.route, item.params);
@@ -144,6 +146,7 @@ export function NavEnrollment() {
             )}
 
             <SidebarMenu className="gap-1">
+                {renderItem(overlapping)}
                 {renderItem({ name: "Student Grades", route: "enrollment.student-grades", icon: GraduationCap })}
             </SidebarMenu>
         </SidebarGroup>
