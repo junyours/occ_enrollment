@@ -62,19 +62,39 @@ class EnrollmentSemester
     /** What the menu and the pages show of a semester. */
     public function describe(SchoolYear $semester): array
     {
+        $status = $this->status($semester);
+
         return [
             'id' => $semester->id,
             'start_year' => $semester->start_year,
             'end_year' => $semester->end_year,
             'semester_id' => $semester->semester_id,
             'semester_name' => $semester->Semester?->semester_name,
-            'status' => $this->status($semester),
+            'status' => $status === 'ongoing' && ! $semester->allow_enrollment ? 'paused' : $status,
         ];
     }
 
     public function isClosed(SchoolYear $semester): bool
     {
         return $this->status($semester) === 'closed';
+    }
+
+    /** Whether students can be enrolled: not once it is closed, or while the registrar has "Allow Enrollment" off. */
+    public function canEnroll(SchoolYear $semester): bool
+    {
+        return ! $this->isClosed($semester) && $semester->allow_enrollment;
+    }
+
+    /** Stops a new enrollment, also one from a page that was opened before the registrar paused it. */
+    public function guardEnrolling(int $schoolYearId): void
+    {
+        $this->guard($schoolYearId);
+
+        if (! $this->canEnroll(SchoolYear::findOrFail($schoolYearId))) {
+            throw ValidationException::withMessages([
+                'schedule_lock' => 'Enrollment is not open right now. The student was not enrolled.',
+            ]);
+        }
     }
 
     /** Stops a change to a closed semester. One that no longer exists is left to the action itself. */

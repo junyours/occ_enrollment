@@ -418,7 +418,7 @@ function ActionButtons({
                             </div>
                         )}
                     </TooltipTrigger>
-                    {!mobile && <TooltipContent>{allowEnrollment ? "Enroll Student" : "Enrollment not allowed at this time"}</TooltipContent>}
+                    {!mobile && <TooltipContent>{allowEnrollment ? "Enroll Student" : "Enrollment is not open right now"}</TooltipContent>}
                 </Tooltip>
             )}
 

@@ -144,6 +144,22 @@ class EnrollmentSemesterTest extends TestCase
         $this->open('/enrollment-statistics')->assertNotFound()->assertJsonMissingPath('props.auth.semesters');
     }
 
+    public function test_the_menu_says_when_enrollment_is_paused(): void
+    {
+        $this->threeSemesters();
+        DB::table('school_years')->update(['allow_enrollment' => false]);
+
+        // Only the one within its dates is paused. The others are not open yet, or not anymore.
+        $response = $this->open('/enrollment-statistics')->assertJsonPath('props.auth.semester.status', 'paused');
+        $this->assertSame(['preparing', 'paused', 'closed'], array_column($response->json('props.auth.semesters'), 'status'));
+
+        // It stays the semester that people start on, and its sections can still be changed.
+        $this->open('/enrollment/'.md5('1'))
+            ->assertJsonPath('props.schoolYearId', 2)
+            ->assertJsonPath('props.allowEnrollment', false)
+            ->assertJsonPath('props.viewOnly', false);
+    }
+
     public function test_the_old_address_leads_to_the_statistics(): void
     {
         $this->threeSemesters();

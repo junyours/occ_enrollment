@@ -121,6 +121,32 @@ class StudentPagesDepartmentTest extends TestCase
         }
     }
 
+    public function test_a_paused_enrollment_stops_new_enrollments_only(): void
+    {
+        $sections = "/enrollment/{$this->hash(1)}?semester=1";
+
+        foreach (['registrar', 'program_head', 'evaluator'] as $role) {
+            $this->actingAs($this->person($role, 1));
+            $actions = $this->actions(self::OWN);
+
+            DB::table('school_years')->update(['allow_enrollment' => false]);
+            $before = $this->rows();
+
+            // The same request as from a page that was open before the pause.
+            $actions['enroll']()->assertJsonPath('message', 'Enrollment is not open right now. The student was not enrolled.')->assertUnprocessable();
+            $this->assertEquals($before, $this->rows(), $role);
+            $actions['enroll page']()->assertRedirect($sections);
+            $this->open($sections)->assertJsonPath('props.allowEnrollment', false)->assertJsonPath('props.viewOnly', false);
+
+            unset($actions['enroll'], $actions['enroll page']);
+            $this->assertWork($actions, $role);
+
+            DB::table('school_years')->update(['allow_enrollment' => true]);
+            $this->open($sections)->assertJsonPath('props.allowEnrollment', true);
+            $this->assertAllWork(self::OWN, $role);
+        }
+    }
+
     public function test_the_school_year_page_can_still_move_students_of_a_closed_semester(): void
     {
         DB::table('school_years')->update(['end_date' => now()->subDay()->toDateString()]);
@@ -183,7 +209,12 @@ class StudentPagesDepartmentTest extends TestCase
     /** Runs every action as the signed-in person and puts the enrollments back after. */
     private function assertAllWork(array $school, string $role): void
     {
-        foreach ($this->actions($school) as $name => $action) {
+        $this->assertWork($this->actions($school), $role);
+    }
+
+    private function assertWork(array $actions, string $role): void
+    {
+        foreach ($actions as $name => $action) {
             DB::beginTransaction();
             $response = $action();
             $this->assertLessThan(400, $response->getStatusCode(), "{$role}: {$name}: ".mb_substr((string) ($response->exception ?? null)?->getMessage(), 0, 300));
@@ -284,6 +315,7 @@ class StudentPagesDepartmentTest extends TestCase
         Schema::table('school_years', function (Blueprint $table) {
             $table->date('start_date')->nullable();
             $table->date('end_date')->nullable();
+            $table->boolean('allow_enrollment')->default(true);
         });
         Schema::table('user_information', function (Blueprint $table) {
             foreach (['gender', 'contact_number', 'birthday', 'present_address'] as $column) {

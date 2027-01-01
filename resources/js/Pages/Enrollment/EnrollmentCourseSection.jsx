@@ -4,6 +4,7 @@ import { usePage, useForm } from "@inertiajs/react";
 import { cn } from "@/Lib/Utils"
 import { correction } from "@/Lib/semester";
 import { Button } from "@/Components/ui/button"
+import { SemesterNote } from "@/Components/SemesterNote";
 import { useToast } from "@/hooks/use-toast";
 import {
     Card,
@@ -20,9 +21,11 @@ import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
 import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
+import { CirclePause } from "lucide-react";
 
 export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, viewOnly = false, forSchoolYear = false, semester, schoolYear }) {
-    const user = usePage().props.auth.user;
+    const { auth } = usePage().props;
+    const user = auth.user;
 
     const { toast } = useToast()
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -185,6 +188,13 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 <HistoryButtons button='forward' />
                 <PageTitle className="w-full" align="center"> {course.course_name} {course.major && ` MAJOR IN ${course.major}`}</PageTitle>
             </div>
+
+            {/* A closed semester has its own note, and the School Year page has no Enroll button. */}
+            {!allowEnrollment && !viewOnly && !forSchoolYear && (
+                <SemesterNote icon={CirclePause} title={auth.semester?.status === 'preparing' ? 'Enrollment is not open yet' : 'Enrollment is paused'}>
+                    Students can’t be enrolled right now. Everything else still works.
+                </SemesterNote>
+            )}
 
             {isLoading ? (
                 <SectionsDashboardSkeleton />

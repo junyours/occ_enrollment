@@ -63,7 +63,7 @@ class EnrollmentCourseSectionController extends Controller
                 'courseId' => $hashedCourseId,
                 'course' => $course,
                 'schoolYearId' => $schoolYear->id,
-                'allowEnrollment' => $schoolYear->allow_enrollment,
+                'allowEnrollment' => $semesters->canEnroll($schoolYear),
                 'viewOnly' => $semesters->isClosed($schoolYear),
             ]
         );
@@ -429,8 +429,8 @@ class EnrollmentCourseSectionController extends Controller
 
         $schoolYear = $semesters->chosen();
 
-        // Nobody can be enrolled in a closed semester: show its sections instead.
-        if ($semesters->isClosed($schoolYear)) {
+        // Nobody can be enrolled while it is closed or paused: show its sections instead, which say so.
+        if (! $semesters->canEnroll($schoolYear)) {
             return redirect()->route('enrollment.view', ['id' => $hashedCourseId, 'semester' => $schoolYear->id]);
         }
 
@@ -1038,7 +1038,7 @@ class EnrollmentCourseSectionController extends Controller
         }
 
         $ownDepartment->guardStudentsOfSection($yearSection->id);
-        $semesters->guard($yearSection->school_year_id);
+        $semesters->guardEnrolling($yearSection->school_year_id);
 
         $enrolledCount = EnrolledStudent::where('year_section_id', $yearSectionID)->count();
 

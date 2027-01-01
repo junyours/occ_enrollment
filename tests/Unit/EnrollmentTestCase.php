@@ -47,6 +47,7 @@ abstract class EnrollmentTestCase extends CurriculumTestCase
             $table->integer('start_year');
             $table->integer('end_year');
             $table->date('start_date')->nullable();
+            $table->boolean('allow_enrollment')->default(true);
             $table->timestamps();
         });
         Schema::create('year_section', function (Blueprint $table) {

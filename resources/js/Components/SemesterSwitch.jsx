@@ -17,6 +17,11 @@ const STATUS = {
         dot: "bg-emerald-500",
         badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
     },
+    paused: {
+        label: "Paused",
+        dot: "bg-amber-500",
+        badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+    },
     preparing: {
         label: "Preparing",
         dot: "bg-amber-500",
