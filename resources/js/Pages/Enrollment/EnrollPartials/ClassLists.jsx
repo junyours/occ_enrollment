@@ -14,8 +14,9 @@ const BOXES = {
     out: ['border border-dashed border-gray-300 dark:border-zinc-700', 'text-muted-foreground'],
 };
 
-// A class that someone has to decide about, so that it is found without reading them all.
-const ROWS = { warn: 'bg-amber-50 dark:bg-amber-950/40', stop: 'bg-red-50 dark:bg-red-950/40' };
+// A class that someone has to decide about, so that it is found without reading them all. On the subjects
+// page also what was added, as the rest is saved already.
+const ROWS = { warn: 'bg-amber-50 dark:bg-amber-950/40', stop: 'bg-red-50 dark:bg-red-950/40', added: 'bg-blue-50 dark:bg-blue-950/40' };
 
 const Box = ({ id, kind, title, tag, action, children }) => (
     <section aria-labelledby={id} className={cn('overflow-clip rounded-xl', BOXES[kind][0])}>
@@ -32,9 +33,9 @@ const Box = ({ id, kind, title, tag, action, children }) => (
 );
 
 /** One class: what it is, when it meets, and what can be done with it. */
-function Row({ item, muted, about, issues = [], children }) {
+function Row({ item, muted, about, tone = '', issues = [], children }) {
     return (
-        <li className={cn('border-t px-4 py-2.5 sm:px-5', ROWS[toneOf(item, issues)])}>
+        <li className={cn('border-t px-4 py-2.5 sm:px-5', ROWS[toneOf(item, issues) || tone])}>
             <div className="flex items-center justify-between gap-3">
                 <div className={cn('min-w-0', muted && 'text-muted-foreground')}>
                     <p className="font-medium leading-snug">{item.descriptive_title}</p>
@@ -50,16 +51,18 @@ function Row({ item, muted, about, issues = [], children }) {
 
 /**
  * What the student will be enrolled in, with one button for all that they passed already.
- * Only the classes of the section while no student is being enrolled.
+ * Only the classes of the section while no student is being enrolled. With `editing` they are the
+ * subjects of a student who is enrolled already. Without `onTakeOut` they can only be viewed.
  */
-export function ClassList({ sectionName, enrolling, classes, check, tag, onTakeOut }) {
-    const passed = passedIn(classes, check.issuesOf);
+export function ClassList({ sectionName, enrolling, editing, classes, check, tag, onTakeOut }) {
+    const passed = editing ? [] : passedIn(classes, check.issuesOf);
+    const title = editing ? 'Subjects' : enrolling ? 'Will be enrolled in' : `Classes of ${sectionName}`;
 
     return (
         <Box
             id="list-title"
             kind={enrolling ? 'main' : 'plain'}
-            title={`${enrolling ? 'Will be enrolled in' : `Classes of ${sectionName}`} (${classes.length})`}
+            title={`${title} (${classes.length})`}
             tag={tag}
             action={passed.length > 0 && (
                 <Button type="button" variant="outline" size="sm" className="border-amber-400 text-foreground dark:border-amber-700" disabled={!check.ready} onClick={() => onTakeOut(passed)}>
@@ -67,18 +70,26 @@ export function ClassList({ sectionName, enrolling, classes, check, tag, onTakeO
                 </Button>
             )}
         >
-            {classes.length === 0 && <p className="border-t px-5 py-6 text-center text-sm text-muted-foreground">No classes yet.</p>}
+            {classes.length === 0 && <p className="border-t px-5 py-6 text-center text-sm text-muted-foreground">{editing ? 'No subjects.' : 'No classes yet.'}</p>}
             <ul>
                 {classes.map((item) => (
                     <Row
                         key={item.id}
                         item={item}
                         issues={check.issuesOf(item.id)}
-                        about={[item.subject_code, item.isAdded && `with ${item.class_code}`, units(item.credit_units), `${item.student_count} ${item.student_count === 1 ? 'student' : 'students'}`].filter(Boolean).join(' · ')}
+                        tone={editing && item.isAdded ? 'added' : ''}
+                        about={[
+                            item.subject_code,
+                            (item.isAdded || item.is_own_section === false) && `with ${item.class_code}`,
+                            units(item.credit_units),
+                            item.student_count !== undefined && `${item.student_count} ${item.student_count === 1 ? 'student' : 'students'}`,
+                        ].filter(Boolean).join(' · ')}
                     >
-                        <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Take out ${item.descriptive_title}`} onClick={() => onTakeOut([{ item }])}>
-                            <Minus aria-hidden="true" />Take out
-                        </Button>
+                        {onTakeOut && (
+                            <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Take out ${item.descriptive_title}`} onClick={() => onTakeOut([{ item }])}>
+                                <Minus aria-hidden="true" />Take out
+                            </Button>
+                        )}
                     </Row>
                 ))}
             </ul>
@@ -86,15 +97,18 @@ export function ClassList({ sectionName, enrolling, classes, check, tag, onTakeO
     );
 }
 
-/** The section's own classes that this student won't take. */
+/** The classes that this student won't take, of the section or of what they had. */
 export function TakenOut({ items, classes, onPutBack }) {
     if (items.length === 0) return null;
+
+    // The others were there together with it before, so only what was added can be in the way.
+    const added = classes.filter(({ isAdded }) => isAdded);
 
     return (
         <Box id="out-title" kind="out" title={`Taken out (${items.length})`}>
             <ul>
                 {items.map((item) => {
-                    const why = whyNot(item, classes);
+                    const why = whyNot(item, added);
 
                     return (
                         <Row key={item.id} item={item} muted about={item.why}>

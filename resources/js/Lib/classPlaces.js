@@ -15,7 +15,7 @@ export const placesNote = (item) => (placesOf(item) < 0 ? `${-placesOf(item)} ov
 /** The other classes of the search that have places and fit beside the subjects on the page. */
 export const othersWithPlaces = (item, found, subjects) => found
     .filter((other) => other.id !== item.id && sameSubject(other, item))
-    .map((other) => readClass(other, subjects.filter((subject) => !subject.isPendingRemoval)))
+    .map((other) => readClass(other, subjects))
     .filter(({ fits }) => fits);
 
 /** The classes that the page showed as full, for the server to tell which ones filled up since. Null when it couldn't check. */

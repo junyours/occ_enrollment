@@ -20,8 +20,8 @@ test('the classes that fit come first, and the others say why not', () => {
     assert.deepEqual(notes([need(classes)], [networking]), [
         [4, true, '1 place left'], [5, true, '10 places left'], [1, false, 'Same time as Networking'], [2, false, 'Full'], [3, false, 'Same time as Networking'],
     ]);
-    // Once Networking is being removed, it is no longer in the way.
-    assert.deepEqual(notes([need([classes[1]])], [{ ...networking, isPendingRemoval: true }]), [[1, true, '10 places left']]);
+    // Once Networking is taken out, it is no longer in the way.
+    assert.deepEqual(notes([need([classes[1]])], []), [[1, true, '10 places left']]);
 });
 
 test('the own program comes first among the classes that fit', () => {
@@ -37,7 +37,6 @@ test('a saved class takes the need away, an added one can still be undone', () =
     assert.deepEqual(shown(null), [null]);
     assert.deepEqual(shown({ ...own, student_subject_id: 9 }), []);
     assert.deepEqual(shown({ ...own, isPendingAdd: true }), [1]);
-    assert.deepEqual(shown({ ...own, student_subject_id: 9, isPendingRemoval: true }), [null]);
     assert.deepEqual(needsToShow([], [networking]), []);
 });
 

@@ -715,7 +715,7 @@ class EnrollmentCourseSectionController extends Controller
             ])->toResponse($request)->setStatusCode(404);
         }
 
-        $enrolledStudent = EnrolledStudent::select(('enrolled_students.id'))
+        $enrolledStudent = EnrolledStudent::select('enrolled_students.id', 'year_section_id')
             ->join('year_section', 'year_section.id', '=', 'enrolled_students.year_section_id')
             ->where('school_year_id', '=', $request->schoolYearId)
             ->where('student_id', '=', $student->id)
@@ -726,6 +726,8 @@ class EnrollmentCourseSectionController extends Controller
         $classes = YearSectionSubjects::select(
             'year_section_subjects.id',
             'student_subjects.id as student_subject_id',
+            'year_section_id',
+            'class_code',
             'subject_code',
             'descriptive_title',
             'day',
@@ -737,7 +739,8 @@ class EnrollmentCourseSectionController extends Controller
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
             ->leftJoin('student_subjects', 'year_section_subjects.id', '=', 'student_subjects.year_section_subjects_id')
             ->with('SecondarySchedule')
-            ->get();
+            ->get()
+            ->each(fn ($class) => $class->setAttribute('is_own_section', (int) $class->year_section_id === (int) $enrolledStudent->year_section_id));
 
         return response()->json($classes);
     }

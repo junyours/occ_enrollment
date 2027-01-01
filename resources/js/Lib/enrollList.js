@@ -1,4 +1,5 @@
-// The list of classes on the Enroll Student page: what can still be added to it, and how it fills the week.
+// The list of classes on the Enroll Student page and on a student's subjects page: what can still be added
+// to it, and how it fills the week.
 import { isFull } from './classPlaces.js';
 import { sameSubject } from './sameSubject.js';
 import { clashWith, meetingsOf } from './studentNeeds.js';
@@ -26,6 +27,20 @@ export function whyNot(item, classes) {
     const clash = clashWith(item, classes);
     return clash ? `Same time as ${clash.descriptive_title}` : '';
 }
+
+/**
+ * What is said about each class of a student who is enrolled already: the check of the added ones, and
+ * saved ones at the same time as another. Those stay until someone decides, so they are only a warning.
+ */
+export const editIssues = (classes, check) => (id) => {
+    const item = classes.find((one) => one.id === id);
+    const clash = item && clashWith(item, classes);
+
+    return [
+        ...(item?.isAdded ? check.issuesOf(id) : []),
+        ...(clash ? [{ type: 'clash', severity: 'warn', message: `Same time as ${clash.descriptive_title}.` }] : []),
+    ];
+};
 
 /** What the search found, with those that can be added first and the full ones after them. */
 export const searchRows = (found, classes) => found

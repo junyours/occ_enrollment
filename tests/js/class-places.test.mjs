@@ -18,7 +18,7 @@ test('offers the other classes that have places and fit', () => {
     const ids = (subjects) => othersWithPlaces(found[0], found, subjects).map(({ id }) => id);
 
     assert.deepEqual(ids([networking]), [2]);
-    assert.deepEqual(ids([{ ...networking, isPendingRemoval: true }]), [2, 3]);
+    assert.deepEqual(ids([]), [2, 3]); // once Networking is taken out
 });
 
 test('tells the server which classes were shown as full', () => {

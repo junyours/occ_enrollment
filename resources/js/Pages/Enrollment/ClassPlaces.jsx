@@ -5,8 +5,8 @@ import { isFull, othersWithPlaces, placesNote } from '@/Lib/classPlaces';
 import { scheduleText } from '@/Lib/studentNeeds';
 import { cn } from '@/Lib/Utils';
 
-/** "38 of 40, 2 places left" in the class search. On a red row (a conflict) it keeps the color of the row. */
-export function ClassPlaces({ item, onRed }) {
+/** "38 of 40, 2 places left" in the class search. */
+export function ClassPlaces({ item }) {
     if (!(item.max_students > 0)) return item.student_count;
 
     const color = item.student_count > item.max_students ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400';
@@ -14,7 +14,7 @@ export function ClassPlaces({ item, onRed }) {
     return (
         <span className="block whitespace-nowrap leading-snug">
             {item.student_count} of {item.max_students}
-            <span className={cn('block text-xs', !onRed && (isFull(item) ? color : 'text-muted-foreground'))}>{placesNote(item)}</span>
+            <span className={cn('block text-xs', isFull(item) ? color : 'text-muted-foreground')}>{placesNote(item)}</span>
         </span>
     );
 }

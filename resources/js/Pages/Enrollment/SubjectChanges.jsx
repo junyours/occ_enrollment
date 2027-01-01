@@ -197,7 +197,7 @@ export function SubjectHistoryButton({ studentIdNo, studentName, schoolYearId })
     return (
         <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-                <Button variant="outline"><History aria-hidden="true" />History</Button>
+                <Button variant="outline" className="h-auto shrink-0 max-sm:w-14 max-sm:px-0"><History aria-hidden="true" /><span className="max-sm:sr-only">History</span></Button>
             </SheetTrigger>
             <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
                 <SheetHeader>

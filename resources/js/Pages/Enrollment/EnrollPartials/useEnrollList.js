@@ -1,12 +1,13 @@
 import { useState } from 'react';
 
 /**
- * The classes that a student will be enrolled in: the section's own, without those that were
- * taken out, and the ones added from other sections.
+ * The classes that a student will be enrolled in: the section's own (or what an enrolled student
+ * has now), without those that were taken out, and the ones added from other sections.
  */
 export function useEnrollList(own) {
-    const [out, setOut] = useState([]); // { id, why } of the section's own classes
-    const [added, setAdded] = useState([]);
+    const [out, setOut] = useState([]); // { id, why } of its own classes
+    const [all, setAdded] = useState([]);
+    const added = all.filter(({ id }) => !own.some((item) => item.id === id)); // just saved: already in its own
     const outOf = (item) => out.find(({ id }) => id === item.id);
 
     return {

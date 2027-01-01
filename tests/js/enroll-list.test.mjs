@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { passedIn, searchRows, toneOf, unitsOf, weekOf, whyNot } from '../../resources/js/Lib/enrollList.js';
+import { editIssues, passedIn, searchRows, toneOf, unitsOf, weekOf, whyNot } from '../../resources/js/Lib/enrollList.js';
 
 const item = (id, subject_code, day, more = {}) => ({ id, subject_code, descriptive_title: subject_code, day, start_time: '08:00', end_time: '10:00', credit_units: 3, max_students: 40, student_count: 30, secondary_schedule: null, ...more });
 
@@ -43,4 +43,15 @@ test('marks a class that someone has to decide about', () => {
     assert.equal(toneOf({ addedFull: true }, full), ''); // asked when it was added
     assert.equal(toneOf({ addedFull: true }, [...full, ...passed]), 'warn');
     assert.equal(toneOf({}, [...passed, { type: 'duplicate', severity: 'block' }]), 'stop');
+});
+
+test('warns about saved subjects at the same time, and about what was added', () => {
+    const list = [item(1, 'IT1', 'Mon,Wed'), item(2, 'IT2', 'Wednesday', { start_time: '09:00' }), item(3, 'IT3', 'Friday'), item(4, 'IT4', 'Tuesday', { isAdded: true })];
+    const check = { issuesOf: () => [{ type: 'passed', severity: 'warn', message: 'Already passed (1.6).' }] };
+    const issuesOf = editIssues(list, check);
+
+    // The check is only for what was added: the rest was decided before.
+    assert.deepEqual(list.map(({ id }) => issuesOf(id).map(({ message }) => message)), [['Same time as IT2.'], ['Same time as IT1.'], [], ['Already passed (1.6).']]);
+    assert.equal(toneOf(list[0], issuesOf(1)), 'warn'); // it can still be saved
+    assert.deepEqual(editIssues([list[0]], check)(1), []); // once the other is taken out
 });

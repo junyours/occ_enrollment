@@ -174,6 +174,17 @@ class SubjectChangesTest extends TestCase
         ]);
     }
 
+    public function test_the_page_says_which_subjects_are_with_another_section(): void
+    {
+        DB::table('year_section_subjects')->where('id', 4)->update(['class_code' => 'BSIT-2B']);
+        DB::table('student_subjects')->where('id', 1)->update(['year_section_subjects_id' => 4]);
+
+        $subjects = collect($this->postJson('/api/enrollment/get-student-subjects', ['studentId' => '2026-1-12345', 'schoolYearId' => 1])->assertOk()->json())->keyBy('id');
+
+        $this->assertSame([2 => true, 4 => false], $subjects->map(fn ($subject) => $subject['is_own_section'])->sortKeys()->all());
+        $this->assertSame('BSIT-2B', $subjects[4]['class_code']);
+    }
+
     private function history(): array
     {
         return $this->postJson('/enrollment/subject-history', ['studentId' => '2026-1-12345', 'schoolYearId' => 1])->assertOk()->json();
@@ -195,6 +206,7 @@ class SubjectChangesTest extends TestCase
 
     private function addMissingTables(): void
     {
+        Schema::table('year_section_subjects', fn (Blueprint $table) => $table->string('class_code')->nullable());
         Schema::table('student_subjects', function (Blueprint $table) {
             $table->float('midterm_grade')->nullable();
             $table->float('final_grade')->nullable();

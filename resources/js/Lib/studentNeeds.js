@@ -36,16 +36,14 @@ export function readClass(item, kept) {
  * with a schedule: one without can still get in the way later.
  */
 export function needsToShow(needs, subjects, program) {
-    const kept = subjects.filter((subject) => !subject.isPendingRemoval);
-
     return needs
-        .map((need) => ({ ...need, taken: kept.find(({ id }) => need.classes.some((item) => item.id === id)) }))
+        .map((need) => ({ ...need, taken: subjects.find(({ id }) => need.classes.some((item) => item.id === id)) }))
         .filter(({ taken }) => !taken || taken.isPendingAdd)
         .map(({ taken, classes, ...need }) => ({
             ...need,
             added: taken ?? null,
             classes: classes
-                .map((item) => readClass(item, kept))
+                .map((item) => readClass(item, subjects))
                 .sort((one, other) => other.fits - one.fits || ownFirst(program)(one, other) || hasSchedule(other) - hasSchedule(one)),
         }));
 }
