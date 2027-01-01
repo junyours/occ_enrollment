@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Enrollment\EnrollmentCourseSectionController;
 use App\Http\Controllers\Enrollment\EnrollmentCheckController;
 use App\Http\Controllers\Enrollment\OverlappingClassesController;
+use App\Http\Controllers\Enrollment\RegularStudentsController;
 use App\Http\Controllers\Enrollment\StudentAuditController;
 use App\Http\Controllers\Enrollment\SubjectChangeController;
 use App\Http\Controllers\Enrollment\EnrollmentStatisticsController;
@@ -21,6 +22,12 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::get('/api/overlapping-classes/{schoolYear}', [OverlappingClassesController::class, 'students'])->whereNumber('schoolYear')->name('enrollment.overlapping-classes.students');
 
     Route::get('/dashboard', [RegistrarDashboardController::class, 'view'])->name('dashboard');
+});
+
+Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator'])->group(function () {
+    // Who can take a whole section next, and who has a failed or dropped subject.
+    Route::get('/regular-students', [RegularStudentsController::class, 'view'])->name('enrollment.regular-students');
+    Route::get('/api/regular-students/{schoolYear}', [RegularStudentsController::class, 'students'])->whereNumber('schoolYear')->name('enrollment.regular-students.students');
 });
 
 Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator,nstp_director'])->group(function () {

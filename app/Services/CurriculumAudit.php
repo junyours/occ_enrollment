@@ -492,7 +492,7 @@ class CurriculumAudit
     }
 
     /** Titles that name the same subject: same numbers, and the same or similar words. */
-    private static function similarTitles(string $a, string $b, float $threshold): bool
+    public static function similarTitles(string $a, string $b, float $threshold): bool
     {
         if ($a === '' || $b === '') {
             return false;

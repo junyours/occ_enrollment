@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\SchoolYear;
-use App\Support\StudentSubjectsPage;
+use App\Support\EnrolledStudents;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -16,7 +16,7 @@ class OverlappingClasses
     public function __construct(private ScheduleConflicts $schedules) {}
 
     /**
-     * By program, year level and last name, each with the pairs of schedules that overlap.
+     * By program, year level, section and last name, each with the pairs of schedules that overlap.
      * `checked` is how many students have a class at all. A department's students are the
      * ones enrolled in its sections, and null is for every department.
      *
@@ -41,15 +41,8 @@ class OverlappingClasses
 
         return [
             'checked' => $taken->count(),
-            'students' => $this->students($pairs->keys())->map(fn (object $student) => [
-                'id' => $student->id,
-                'user_id_no' => $student->user_id_no,
-                'first_name' => $student->first_name,
-                'middle_name' => $student->middle_name,
-                'last_name' => $student->last_name,
-                'program' => $student->course_name_abbreviation,
-                'section' => "{$student->course_name_abbreviation}-{$student->year_level_id}{$student->section}",
-                'subjects_url' => StudentSubjectsPage::url($student),
+            'students' => EnrolledStudents::query()->whereIn('enrolled.id', $pairs->keys())->get()->map(fn (object $student) => [
+                ...EnrolledStudents::describe($student),
                 'pairs' => $pairs[$student->id],
             ]),
         ];
@@ -87,26 +80,5 @@ class OverlappingClasses
         }
 
         return $pairs;
-    }
-
-    private function students(Collection $enrolledIds): Collection
-    {
-        return DB::table('enrolled_students as enrolled')
-            ->join('users', 'users.id', '=', 'enrolled.student_id')
-            ->join('year_section as own', 'own.id', '=', 'enrolled.year_section_id')
-            ->join('year_level', 'year_level.id', '=', 'own.year_level_id')
-            ->join('course', 'course.id', '=', 'own.course_id')
-            ->leftJoin('user_information as info', fn ($join) => $join->on('info.user_id', '=', 'enrolled.student_id')
-                // The latest profile, so old rows don't repeat a student.
-                ->whereRaw('info.id = (select max(latest.id) from user_information as latest where latest.user_id = enrolled.student_id)'))
-            ->whereIn('enrolled.id', $enrolledIds)
-            ->orderBy('course_name_abbreviation')
-            ->orderBy('own.year_level_id')
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->get([
-                'enrolled.id', 'user_id_no', 'first_name', 'middle_name', 'last_name',
-                'own.course_id', 'course_name_abbreviation', 'own.year_level_id', 'year_level_name', 'own.section', 'own.school_year_id',
-            ]);
     }
 }

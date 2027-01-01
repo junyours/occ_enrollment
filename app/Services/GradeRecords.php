@@ -27,7 +27,19 @@ class GradeRecords
      */
     public function forStudent(int $studentId, ?int $exceptSchoolYearId = null): array
     {
-        $records = [];
+        return $this->forStudents([$studentId], $exceptSchoolYearId)[$studentId];
+    }
+
+    /**
+     * The same for many students in a few queries: the old grades are in big tables, so reading
+     * them once for each student takes minutes for a department.
+     *
+     * @param  list<int>  $studentIds
+     * @return array<int, list<array>> by student id, with an empty list for one without grades
+     */
+    public function forStudents(array $studentIds, ?int $exceptSchoolYearId = null): array
+    {
+        $all = array_fill_keys($studentIds, []);
 
         $rows = DB::table('student_subjects')
             ->join('enrolled_students as es', 'es.id', '=', 'student_subjects.enrolled_students_id')
@@ -35,10 +47,10 @@ class GradeRecords
             ->join('school_years as sy', 'sy.id', '=', 'ys.school_year_id')
             ->join('year_section_subjects as yss', 'yss.id', '=', 'student_subjects.year_section_subjects_id')
             ->join('subjects as s', 's.id', '=', 'yss.subject_id')
-            ->where('es.student_id', $studentId)
+            ->whereIn('es.student_id', $studentIds)
             ->when($exceptSchoolYearId !== null, fn ($q) => $q->where('ys.school_year_id', '!=', $exceptSchoolYearId))
             ->get([
-                'student_subjects.id', 's.id as subject_id', 's.subject_code', 's.descriptive_title', 's.credit_units',
+                'es.student_id', 'student_subjects.id', 's.id as subject_id', 's.subject_code', 's.descriptive_title', 's.credit_units',
                 'student_subjects.dropped', 'student_subjects.midterm_grade', 'student_subjects.final_grade', FinalRating::column(),
                 'ys.school_year_id', 'sy.start_year', 'sy.end_year', 'sy.semester_id',
             ]);
@@ -47,29 +59,31 @@ class GradeRecords
             $status = $row->dropped ? 'dropped' : match (FinalRating::remark($rating)) {
                 'PASSED' => 'passed', 'FAILED' => 'failed', 'DROPPED' => 'dropped', default => 'pending',
             };
-            $records[] = self::record(self::CLASS_TYPE, (int) $row->id, (int) $row->subject_id, $row->subject_code, $row->descriptive_title,
+            $all[$row->student_id][] = self::record(self::CLASS_TYPE, (int) $row->id, (int) $row->subject_id, $row->subject_code, $row->descriptive_title,
                 (int) $row->credit_units, $status, $rating, (int) $row->start_year, (int) $row->semester_id, '', (int) $row->school_year_id);
         }
 
-        $idNo = (string) DB::table('users')->where('id', $studentId)->value('user_id_no');
-        if ($idNo !== '') {
-            foreach (DB::table('student_grades')->where('id_no', $idNo)->get(['id', 'subject_code', 'subject', 'units', 'grade', 'school_year', 'semester']) as $row) {
+        $idKey = fn ($idNo) => strtolower(trim((string) $idNo));
+        $idNos = DB::table('users')->whereIn('id', $studentIds)->pluck('user_id_no', 'id')->filter(fn ($idNo) => trim((string) $idNo) !== '');
+        $owners = $idNos->map($idKey)->flip();
+        if ($idNos->isNotEmpty()) {
+            foreach (DB::table('student_grades')->whereIn('id_no', $idNos->values())->get(['id', 'id_no', 'subject_code', 'subject', 'units', 'grade', 'school_year', 'semester']) as $row) {
                 $grade = is_numeric(trim((string) $row->grade)) ? trim((string) $row->grade) : null;
-                $this->addText($records, self::OLD, (int) $row->id, $row->subject_code, $row->subject, $row->units, $grade, $row->school_year, $row->semester);
+                $this->addText($all[$owners[$idKey($row->id_no)]], self::OLD, (int) $row->id, $row->subject_code, $row->subject, $row->units, $grade, $row->school_year, $row->semester);
             }
 
-            foreach (DB::table('fes_student_grades')->where('id_no', $idNo)->get(['id', 'subject_code', 'subject', 'midterm', 'final', 'finalGrade', 'school_year', 'semester']) as $row) {
+            foreach (DB::table('fes_student_grades')->whereIn('id_no', $idNos->values())->get(['id', 'id_no', 'subject_code', 'subject', 'midterm', 'final', 'finalGrade', 'school_year', 'semester']) as $row) {
                 // A final grade of 0 was often left unset; both period grades are needed otherwise.
                 $grade = (float) $row->finalGrade > 0 ? (string) $row->finalGrade
                     : ((float) $row->midterm > 0 && (float) $row->final > 0 ? FinalRating::compute($row->midterm, $row->final) : null);
-                $this->addText($records, self::FES, (int) $row->id, $row->subject_code, $row->subject, null, $grade, $row->school_year, $row->semester);
+                $this->addText($all[$owners[$idKey($row->id_no)]], self::FES, (int) $row->id, $row->subject_code, $row->subject, null, $grade, $row->school_year, $row->semester);
             }
         }
 
         $rows = DB::table('academic_record_subjects as s')
             ->join('academic_records as r', 'r.id', '=', 's.academic_record_id')
-            ->where('r.student_id', $studentId)
-            ->get(['s.id', 's.subject_code', 's.descriptive_title', 's.units', 's.grade', 's.re_exam', 'r.school_year', 'r.semester', 'r.record_type', 'r.school_name']);
+            ->whereIn('r.student_id', $studentIds)
+            ->get(['r.student_id', 's.id', 's.subject_code', 's.descriptive_title', 's.units', 's.grade', 's.re_exam', 'r.school_year', 'r.semester', 'r.record_type', 'r.school_name']);
         foreach ($rows as $row) {
             $grade = is_numeric(trim((string) $row->re_exam)) ? trim((string) $row->re_exam) : trim((string) $row->grade);
             if (!is_numeric($grade)) {
@@ -77,12 +91,14 @@ class GradeRecords
             }
             $transferee = $row->record_type === 'transferee';
             $where = $transferee ? ' (transferee record'.(trim((string) $row->school_name) !== '' ? ', '.trim((string) $row->school_name) : '').')' : '';
-            $this->addText($records, self::RECORD, (int) $row->id, $row->subject_code, $row->descriptive_title, $row->units, $grade, $row->school_year, $row->semester, $where, $transferee);
+            $this->addText($all[$row->student_id], self::RECORD, (int) $row->id, $row->subject_code, $row->descriptive_title, $row->units, $grade, $row->school_year, $row->semester, $where, $transferee);
         }
 
-        usort($records, fn ($a, $b) => [$a['order'], $a['ref']] <=> [$b['order'], $b['ref']]);
+        foreach ($all as &$records) {
+            usort($records, fn ($a, $b) => [$a['order'], $a['ref']] <=> [$b['order'], $b['ref']]);
+        }
 
-        return $records;
+        return $all;
     }
 
     /** 1 (first), 2 (second) or 3 (summer) from "FIRST", "Second", "summer", "1st"...; 0 if unknown. */

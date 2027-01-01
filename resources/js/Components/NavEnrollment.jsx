@@ -9,6 +9,7 @@ import {
     NotebookText,
     User,
     UserCheck,
+    Users,
 } from "lucide-react";
 import { cn } from "@/Lib/Utils";
 import {
@@ -39,6 +40,7 @@ export function NavEnrollment() {
     const inSemester = { semester: semester.id };
     const statistics = { name: "Enrollment Statistics", route: "enrollment.statistics", params: inSemester, icon: ChartColumn };
     const overlapping = { name: "Overlapping Classes", route: "enrollment.overlapping-classes", params: inSemester, icon: CalendarX2 };
+    const regular = { name: "Regular Students", route: "enrollment.regular-students", params: inSemester, icon: Users };
     const programs = courses.map((course) => ({
         name: course.course_name_abbreviation,
         route: "enrollment.view",
@@ -59,7 +61,7 @@ export function NavEnrollment() {
     }
 
     // Another semester opens on the same page, or on its statistics from outside these pages.
-    const openItem = [statistics, ...programs, ...schedules, overlapping].find(isOpen) ?? statistics;
+    const openItem = [statistics, ...programs, ...schedules, regular, overlapping].find(isOpen) ?? statistics;
 
     function renderItem(item) {
         const href = route(item.route, item.params);
@@ -146,6 +148,7 @@ export function NavEnrollment() {
             )}
 
             <SidebarMenu className="gap-1">
+                {["program_head", "evaluator"].includes(user.user_role) && renderItem(regular)}
                 {renderItem(overlapping)}
                 {renderItem({ name: "Student Grades", route: "enrollment.student-grades", icon: GraduationCap })}
             </SidebarMenu>
