@@ -115,8 +115,7 @@ export default function ScheduleForm({
     const {
         rooms, loadingRooms, instructors, loadingInstructors, teaching, busy, isError, refetch,
     } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl, nstp });
-    // An NSTP section is not one of these sections.
-    const { clashesAt, notChecked } = useStudentClashes(nstp ? null : schedule.section, busy);
+    const { clashesAt, notChecked } = useStudentClashes(nstp ? schedule.id : schedule.section, busy, nstp);
 
     useEffect(() => {
         card.current?.focus({ preventScroll: true });

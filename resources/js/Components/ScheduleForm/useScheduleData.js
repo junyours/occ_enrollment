@@ -25,11 +25,14 @@ const useTeaching = (schoolYearId, enabled) => useQuery({
     retry: 1,
 });
 
-/** The other classes of a section's students, to see who would have two at the same time. */
-export const useStudentClashes = (section, busy) => {
+/**
+ * The other classes of a section's students, to see who would have two at the same time. For
+ * NSTP it is the id of the schedule of its section.
+ */
+export const useStudentClashes = (section, busy, nstp = false) => {
     const { data, isError, refetch } = useQuery({
-        queryKey: ['schedule-students', section],
-        queryFn: () => axios.get(route('schedules.students', section)).then((response) => response.data),
+        queryKey: ['schedule-students', nstp, section],
+        queryFn: () => axios.get(route(nstp ? 'nstp-director.schedule-students' : 'schedules.students', section)).then((response) => response.data),
         enabled: !!section,
         // Always asked again: students may have enrolled since.
         gcTime: 0,

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\NstpSectionSchedule;
 use App\Models\YearSection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
@@ -9,9 +10,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Which other classes the students of a section's classes have, so that the schedule form can
- * say who would have two at the same time. It only warns: one irregular student doesn't stop
- * a class from moving, so ScheduleConflicts doesn't look at the students.
+ * Which other classes the students of a section's classes, or of an NSTP section, have, so that
+ * the schedule form can say who would have two at the same time. It only warns: one irregular
+ * student doesn't stop a class from moving, so ScheduleConflicts doesn't look at the students.
  */
 class StudentSchedules
 {
@@ -32,7 +33,7 @@ class StudentSchedules
             ->where($this->notDropped(...))
             ->when($onlyGened, fn (Builder $query) => $query->whereIn('class.subject_id', DB::table('subjects')->where('type', 'gened')->select('id')))
             ->get(['taking.enrolled_students_id as student', 'class.id as class', 'chosen.nstp_section_schedule_id as nstp']);
-        $elsewhere = $this->elsewhere($section->id, $taken->pluck('student')->unique()->values());
+        $elsewhere = $this->elsewhere($taken->pluck('student')->unique()->values(), outsideOf: $section->id);
         $classes = $taken->groupBy('student');
         $nstpClasses = $taken->whereNotNull('nstp')->pluck('class', 'student');
 
@@ -47,20 +48,53 @@ class StudentSchedules
         ];
     }
 
-    /** What is on outside of the section for each of these enrolled students, by their id. */
-    private function elsewhere(int $sectionId, Collection $students): Collection
+    /**
+     * The same for an NSTP section, which is one class here, with the id of its busy time. Its
+     * students come from many sections, so all else that they take counts, but not the subject
+     * that this NSTP section is for.
+     *
+     * @return array{counts: array, students: Collection}
+     */
+    public function ofNstpSection(NstpSectionSchedule $schedule): array
+    {
+        $class = "nstp-{$schedule->id}";
+        $taken = DB::table('student_subjects as taking')
+            ->join('student_subject_nstp_schedule as chosen', 'chosen.student_subject_id', '=', 'taking.id')
+            ->where('chosen.nstp_section_schedule_id', $schedule->id)
+            ->where($this->notDropped(...))
+            ->pluck('taking.enrolled_students_id', 'taking.id');
+        $students = $taken->unique()->values();
+        $elsewhere = $this->elsewhere($students, except: $taken->keys());
+
+        return [
+            'counts' => [$class => $students->count()],
+            'students' => $this->names($elsewhere->keys())->map(fn (array $student) => [
+                ...$student,
+                'classes' => [$class],
+                'busy' => $elsewhere[$student['id']],
+                'nstp_class' => null,
+            ]),
+        ];
+    }
+
+    /**
+     * What else is on for each of these enrolled students, by their id: outside of a section,
+     * or apart from some of the subjects they take (ids of student_subjects).
+     */
+    private function elsewhere(Collection $students, ?int $outsideOf = null, ?Collection $except = null): Collection
     {
         $taking = fn () => DB::table('student_subjects as taking')
             ->whereIn('taking.enrolled_students_id', $students)
+            ->when($except, fn (Builder $query) => $query->whereNotIn('taking.id', $except))
             ->where($this->notDropped(...))
             ->addSelect('taking.enrolled_students_id as student');
-        $inOtherSections = fn () => $taking()
+        $classes = fn () => $taking()
             ->join('year_section_subjects as class', 'class.id', '=', 'taking.year_section_subjects_id')
-            ->where('class.year_section_id', '<>', $sectionId);
+            ->when($outsideOf, fn (Builder $query) => $query->where('class.year_section_id', '<>', $outsideOf));
 
         return collect([
-            'class' => $inOtherSections(),
-            'second' => $inOtherSections()->join('subject_secondary_schedule as second', 'second.year_section_subjects_id', '=', 'class.id'),
+            'class' => $classes(),
+            'second' => $classes()->join('subject_secondary_schedule as second', 'second.year_section_subjects_id', '=', 'class.id'),
             'nstp' => $taking()
                 ->join('student_subject_nstp_schedule as chosen', 'chosen.student_subject_id', '=', 'taking.id')
                 ->join('nstp_section_schedules as nstp', 'nstp.id', '=', 'chosen.nstp_section_schedule_id'),

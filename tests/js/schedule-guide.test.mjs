@@ -47,12 +47,13 @@ test('green is explained the way it shows', () => {
     assert.match(words({ isTimed: false, days: [] }), /no time yet\. Click a green spot/);
 });
 
-test('NSTP sections have one day and no NSTP warnings', () => {
+test('NSTP sections have one day, and yellow is only about their students', () => {
     const nstp = { nstp: true, groupName: 'CWTS' };
     assert.match(words(nstp), /It can have only one/);
     assert.match(words(nstp), /The icon shows if it is CWTS, the room or the instructor/);
-    assert.doesNotMatch(words(nstp), /Yellow|NSTP class|this class|This class/);
-    assert.match(words(), /Yellow/);
+    assert.match(words(nstp), /Yellow","Some of its students have another class at the same time/);
+    assert.doesNotMatch(words(nstp), /NSTP class|this class|This class/);
+    assert.match(words(), /Yellow","An NSTP class is at the same time/);
 });
 
 test('the light stays in the window', () => {

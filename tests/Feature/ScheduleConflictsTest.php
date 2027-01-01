@@ -364,6 +364,53 @@ class ScheduleConflictsTest extends TestCase
         $this->students($class)->assertForbidden()->assertDontSee('Dela Cruz');
     }
 
+    public function test_the_nstp_form_gets_what_else_the_students_of_its_section_have(): void
+    {
+        $nstp = $this->nstpSchedule(self::SCHOOL_YEAR);
+        $otherNstp = $this->nstpSchedule(self::SCHOOL_YEAR, ['day' => 'Sunday']);
+        // The subject that the NSTP section is for, in a section of its own students and in another.
+        $subjectA = $this->schedule('A', ['day' => 'Friday']);
+        $subjectB = $this->schedule('B', ['day' => 'Friday']);
+        $class = $this->schedule('A');
+        $other = $this->schedule('B', ['day' => 'Wednesday']);
+        $second = $this->secondSchedule($other, ['day' => 'Thursday']);
+        $tba = $this->schedule('B', ['start_time' => 'TBA', 'end_time' => 'TBA']);
+
+        $juan = $this->enroll('Juan', 'Dela Cruz', [$class, $subjectA], nstp: $nstp);
+        $ana = $this->enroll('Ana', 'Abad', [$other, $tba, $subjectB], nstp: $nstp);
+        // With nothing else, with a class that they dropped, who dropped NSTP, and who is in another NSTP section.
+        $this->enroll('Pedro', 'Ramos', [$subjectA], nstp: $nstp);
+        $this->enroll('Maria', 'Santos', [$class, $subjectA], dropped: [$class], nstp: $nstp);
+        $this->enroll('Jose', 'Torres', [$class, $subjectA], dropped: [$subjectA], nstp: $nstp);
+        $this->enroll('Liza', 'Uy', [$class, $subjectA], nstp: $otherNstp);
+
+        $this->actingAs($this->person('nstp_director'));
+        $this->getJson(route('nstp-director.schedule-students', $nstp))->assertOk()->assertExactJson([
+            'counts' => ["nstp-{$nstp}" => 4],
+            'students' => [
+                ['id' => $ana, 'user_id_no' => 'FAKE-Abad', 'section' => 'BSIT-1B', 'first_name' => 'Ana', 'middle_name' => null, 'last_name' => 'Abad',
+                    'classes' => ["nstp-{$nstp}"], 'busy' => ["class-{$other}", "second-{$second}"], 'nstp_class' => null],
+                ['id' => $juan, 'user_id_no' => 'FAKE-Dela Cruz', 'section' => 'BSIT-1A', 'first_name' => 'Juan', 'middle_name' => null, 'last_name' => 'Dela Cruz',
+                    'classes' => ["nstp-{$nstp}"], 'busy' => ["class-{$class}"], 'nstp_class' => null],
+            ],
+        ]);
+
+        // A new section has none yet.
+        $empty = $this->nstpSchedule(self::SCHOOL_YEAR);
+        $this->getJson(route('nstp-director.schedule-students', $empty))->assertOk()->assertExactJson(['counts' => ["nstp-{$empty}" => 0], 'students' => []]);
+    }
+
+    public function test_only_the_nstp_director_gets_the_students_of_an_nstp_section(): void
+    {
+        $nstp = $this->nstpSchedule(self::SCHOOL_YEAR);
+        $this->enroll('Juan', 'Dela Cruz', [$this->schedule('A'), $this->schedule('A')], nstp: $nstp);
+
+        foreach (['student', 'faculty', 'evaluator', 'registrar', 'program_head', 'gened_coordinator', 'cwts_evaluator', 'nstp_faculty'] as $role) {
+            $this->actingAs($this->person($role));
+            $this->getJson(route('nstp-director.schedule-students', $nstp))->assertNotFound()->assertDontSee('Dela Cruz');
+        }
+    }
+
     public function test_a_student_with_two_classes_does_not_stop_a_save(): void
     {
         $class = $this->schedule('A', ['day' => 'Tuesday']);

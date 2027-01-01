@@ -416,6 +416,7 @@ export default function Index({ component }) {
                     schedule={{
                         id: edited.schedule.id,
                         key: `nstp-${edited.schedule.id}`,
+                        classId: `nstp-${edited.schedule.id}`,
                         section: `nstp-${edited.nstp_component_id}`,
                         day: edited.schedule.day,
                         start_time: edited.schedule.start_time,

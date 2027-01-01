@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Log;
 use App\Services\AccountPasswordChange;
 use App\Services\FinalRating;
 use App\Services\NstpActivityLog;
+use App\Services\StudentSchedules;
 
 class ComponentController extends Controller
 {
@@ -907,6 +908,12 @@ class ComponentController extends Controller
             ->get();
 
         return response()->json($instructors);
+    }
+
+    /** The other classes of a section's students, for the schedule form. */
+    public function getScheduleStudents(NstpSectionSchedule $schedule, StudentSchedules $schedules)
+    {
+        return response()->json($schedules->ofNstpSection($schedule));
     }
 
     public function updateSection(Request $request)

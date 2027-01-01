@@ -44,7 +44,7 @@ export function guideSteps({ isWide, isFull, isTimed, days, nstp, groupName, kee
         rows: [
             ['good', 'Green', 'It is free.'],
             ['stop', 'Red', 'Something is in the way. It says what, and buttons offer a free time or room.'],
-            !nstp && ['warn', 'Yellow', 'An NSTP class is at the same time. You can still save.'],
+            ['warn', 'Yellow', `${nstp ? 'Some of its students have another class' : 'An NSTP class is'} at the same time. You can still save.`],
         ],
     };
 

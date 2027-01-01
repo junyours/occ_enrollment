@@ -45,6 +45,8 @@ Route::middleware(['auth', 'maintenance', 'role:nstp_director'])->group(function
     Route::post('/nstp-director/all-isntructors/list', [ComponentController::class, 'getAllInstructors'])->name('nstp-director.all-instructors');
     Route::post('/nstp-director/nstp-isntructors/list', [ComponentController::class, 'getNstpInstructors'])->name('nstp-director.nstp-instructors');
 
+    Route::get('/nstp-director/schedule-students/{schedule}', [ComponentController::class, 'getScheduleStudents'])
+        ->whereNumber('schedule')->name('nstp-director.schedule-students');
     Route::post('/nstp-director/update-section', [ComponentController::class, 'updateSection'])->name('nstp-director.update.class');
 
     Route::get('/nstp-director/rooms-schedules', [ComponentController::class, 'viewRoomsSchedules'])->name('nstp-director.rooms-schedules');

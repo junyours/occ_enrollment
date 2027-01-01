@@ -39,6 +39,13 @@ test('only looks at the students of that class, and NSTP counts too', () => {
     assert.deepEqual(seen(at(3, meeting(['Monday'], 13, 90))), [0, 0]);
 });
 
+test('an NSTP section goes by the id of its busy time', () => {
+    const atNstp = studentClashes({ counts: { 'nstp-3': 42 }, students: [{ id: 15, classes: ['nstp-3'], busy: ['class-7'], nstp_class: null }] }, busy);
+
+    assert.deepEqual(seen(atNstp('nstp-3', meeting(['Monday'], 14, 180))), [1, 42, 'class-7: 15']);
+    assert.deepEqual(seen(atNstp('nstp-3', meeting(['Saturday'], 8, 180))), [0, 42]);
+});
+
 test('the file has a row for each class in the way, by last name', () => {
     const juan = { id: 1, user_id_no: '2026-1-12345', last_name: 'Dela Cruz', first_name: 'Juan', middle_name: 'Diaz', section: 'BSIT-2A' };
     const ana = { ...juan, id: 2, last_name: 'Abad', first_name: 'Ana', middle_name: null };
