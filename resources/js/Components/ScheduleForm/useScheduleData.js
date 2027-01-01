@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { readBusyTimes } from '@/Lib/scheduleForm';
+import { studentClashes } from '@/Lib/studentClashes';
 
 const load = (url) => axios.post(url).then((response) => response.data);
 
@@ -22,6 +24,21 @@ const useTeaching = (schoolYearId, enabled) => useQuery({
     // The instructors wait for it, and they can do without.
     retry: 1,
 });
+
+/** The other classes of a section's students, to see who would have two at the same time. */
+export const useStudentClashes = (section, busy) => {
+    const { data, isError, refetch } = useQuery({
+        queryKey: ['schedule-students', section],
+        queryFn: () => axios.get(route('schedules.students', section)).then((response) => response.data),
+        enabled: !!section,
+        // Always asked again: students may have enrolled since.
+        gcTime: 0,
+        retry: 1,
+    });
+    const clashesAt = useMemo(() => data && busy && studentClashes(data, busy), [data, busy]);
+
+    return { clashesAt, notChecked: isError && !data, refetch };
+};
 
 /**
  * The rooms and instructors to choose from, when all of the semester is busy and, except for

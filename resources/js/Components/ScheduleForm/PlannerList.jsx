@@ -3,6 +3,7 @@ import { CircleCheck, GripVertical } from 'lucide-react';
 import { canPlace, isTimed, meetingText } from '@/Lib/sectionPlan';
 import { daysText, timeText } from '@/Lib/scheduleForm';
 import { progressOf, statusOf } from '@/Lib/scheduleProgress';
+import { clashShort } from '@/Lib/studentClashes';
 import { cn } from '@/Lib/Utils';
 
 // What is in the way of a class, in short. The page says it in full once the class is picked.
@@ -84,6 +85,7 @@ export default function PlannerList({ heading, items, picked, locked, onPick }) 
                         </span>
                         {missing.length > 0 && <span className="block font-medium text-amber-700 dark:text-amber-400">TBA: {missing.join(', ')}</span>}
                         {item.stop && <span className="block font-medium text-red-700 dark:text-red-400">{IN_THE_WAY[item.stop.part]}</span>}
+                        {item.students > 0 && !item.stop && <span className="block font-medium text-amber-700 dark:text-amber-400">{clashShort(item.students)}</span>}
                         {item.isChanged && <span className="block font-medium text-primary">Not saved yet</span>}
                     </span>
                     {!isOn && canPlace(plan, locked) && <GripVertical className="mt-0.5 size-4 shrink-0 opacity-50" aria-hidden="true" />}

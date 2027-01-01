@@ -13,6 +13,8 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator,n
 Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator'])->group(function () {
     Route::get('/api/schedule-teaching-history/{schoolYear}', [EnrollmentClassSchedulingController::class, 'getTeachingHistory'])
         ->whereNumber('schoolYear')->name('schedules.teaching-history');
+    Route::get('/api/schedule-students/{yearSection}', [EnrollmentClassSchedulingController::class, 'getStudentSchedules'])
+        ->whereNumber('yearSection')->name('schedules.students');
 });
 
 Route::middleware(['auth', 'maintenance', 'role:academic_dean'])->group(function () {

@@ -7,6 +7,7 @@ use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
+use App\Services\StudentSchedules;
 use App\Services\TeachingHistory;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicRecord;
@@ -97,6 +98,14 @@ class EnrollmentClassSchedulingController extends Controller
     public function getBusyTimes(int $schoolYearId, ScheduleConflicts $conflicts)
     {
         return response()->json($conflicts->busyTimes($schoolYearId));
+    }
+
+    /** The other classes of a section's students, for the same form. The GenEd office only gets those of its own classes. */
+    public function getStudentSchedules(YearSection $yearSection, OwnDepartment $ownDepartment, StudentSchedules $schedules)
+    {
+        $ownDepartment->guardSection($yearSection->id);
+
+        return response()->json($schedules->ofSection($yearSection, Auth::user()->user_role === 'gened_coordinator'));
     }
 
     /** What puts the instructors in order for a subject, for the pages of the program head and the GenEd office. */

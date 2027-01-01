@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip';
 import { DAYS, blocksOf, busyText, overlap, sideBySide } from '@/Lib/scheduleForm';
 import { besides, isTimed, meetingOf } from '@/Lib/sectionPlan';
+import { clashShort, studentsText } from '@/Lib/studentClashes';
 import { cn } from '@/Lib/Utils';
 import { BLOCKS, PARTS } from './tones';
 import { Busy, Grid, Hours, ICONS, OneClass, WeekSkeleton, place, textOf, timesText, useHeight } from './weekParts';
@@ -10,7 +11,7 @@ const LEGEND = { own: 'Saved', changed: 'Not saved yet', free: 'Free' };
 
 /**
  * The week of a section with all of its classes. For the one that is `picked` it also shows
- * the `times` where it can go, as buttons, and when its room and instructor are `busy` in
+ * the `times` where it can go, as buttons with how many students would have two classes, and when its room and instructor are `busy` in
  * other sections. While a class is dragged, `free` is every place where it fits. The dragging
  * is done around the week, by useClassDrag.
  */
@@ -135,7 +136,7 @@ export default function PlannerWeek({
                                         // Its other day is the same button.
                                         tabIndex={i ? -1 : undefined}
                                         aria-hidden={i > 0 || undefined}
-                                        aria-label={busyText({ what: `Put ${picked.name} on`, ...meetingOf(time) }).replace(' on,', ' on')}
+                                        aria-label={`${busyText({ what: `Put ${picked.name} on`, ...meetingOf(time) }).replace(' on,', ' on')}${time.students ? `. ${clashShort(time.students)}` : ''}`}
                                         onClick={() => onPlace(time)}
                                         onPointerEnter={() => setPointed(id)}
                                         onPointerLeave={() => setPointed(null)}
@@ -148,6 +149,7 @@ export default function PlannerWeek({
                                         )}
                                     >
                                         {timesText(meetingOf(time))}
+                                        {time.students > 0 && <span className="block truncate font-medium text-amber-700 dark:text-amber-400">{studentsText(time.students)}</span>}
                                     </button>
                                 );
                             }))}

@@ -311,6 +311,64 @@ class ScheduleConflictsTest extends TestCase
         }
     }
 
+    public function test_the_form_gets_what_else_the_students_of_a_section_have(): void
+    {
+        $class = $this->schedule('A');
+        $sameSection = $this->schedule('A', ['day' => 'Tuesday']);
+        $other = $this->schedule('B', ['day' => 'Wednesday']);
+        $second = $this->secondSchedule($other, ['day' => 'Friday']);
+        $tba = $this->schedule('B', ['start_time' => 'TBA', 'end_time' => 'TBA']);
+        $nstp = $this->nstpSchedule(self::SCHOOL_YEAR);
+
+        $juan = $this->enroll('Juan', 'Dela Cruz', [$class, $sameSection, $other]);
+        $ana = $this->enroll('Ana', 'Abad', [$class, $tba], nstp: $nstp);
+        // Without anything else, with a class that they dropped, and who dropped this one.
+        $this->enroll('Pedro', 'Ramos', [$class, $sameSection]);
+        $this->enroll('Maria', 'Santos', [$class, $other], dropped: [$other]);
+        $this->enroll('Jose', 'Torres', [$class, $other], dropped: [$class]);
+
+        $this->students($class)->assertOk()->assertExactJson([
+            'counts' => [$class => 4, $sameSection => 2],
+            'students' => [
+                ['id' => $ana, 'user_id_no' => 'FAKE-Abad', 'section' => 'BSIT-1A', 'first_name' => 'Ana', 'middle_name' => null, 'last_name' => 'Abad', 'classes' => [$class], 'busy' => ["nstp-{$nstp}"]],
+                ['id' => $juan, 'user_id_no' => 'FAKE-Dela Cruz', 'section' => 'BSIT-1A', 'first_name' => 'Juan', 'middle_name' => null, 'last_name' => 'Dela Cruz',
+                    'classes' => [$class, $sameSection], 'busy' => ["class-{$other}", "second-{$second}"]],
+            ],
+        ]);
+
+        // The GenEd office only gets the students of its own classes.
+        $this->markAsGened($sameSection);
+        $this->actingAs($this->person('gened_coordinator'));
+        $this->students($class)->assertOk()->assertJsonPath('counts', [$sameSection => 2])
+            ->assertJsonCount(1, 'students')->assertJsonPath('students.0.classes', [$sameSection]);
+    }
+
+    public function test_only_those_who_schedule_a_section_get_its_students(): void
+    {
+        $class = $this->schedule('A');
+        $this->enroll('Juan', 'Dela Cruz', [$class, $this->schedule('B')]);
+
+        foreach (['student', 'faculty', 'evaluator', 'registrar', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role));
+            $this->students($class)->assertNotFound()->assertDontSee('Dela Cruz');
+        }
+
+        $dean = $this->person('program_head');
+        DB::table('department')->insert(['id' => 99]);
+        DB::table('faculty')->where('faculty_id', $dean->id)->update(['department_id' => 99]);
+        $this->actingAs($dean);
+        $this->students($class)->assertForbidden()->assertDontSee('Dela Cruz');
+    }
+
+    public function test_a_student_with_two_classes_does_not_stop_a_save(): void
+    {
+        $class = $this->schedule('A', ['day' => 'Tuesday']);
+        $this->enroll('Juan', 'Dela Cruz', [$class, $this->schedule('B')]);
+
+        $this->save($class, [])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday']);
+    }
+
     public function test_an_nstp_section_in_the_room_does_not_stop_a_save(): void
     {
         $this->nstpSchedule(self::SCHOOL_YEAR, ['room_id' => 1, 'faculty_id' => 50]);
@@ -318,6 +376,29 @@ class ScheduleConflictsTest extends TestCase
 
         $this->save($class, ['day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50]);
+    }
+
+    /** What the form gets about the students of the section that this class is in. */
+    private function students(int $classId): TestResponse
+    {
+        return $this->getJson(route('schedules.students', DB::table('year_section_subjects')->where('id', $classId)->value('year_section_id')));
+    }
+
+    /** A student who takes these classes, the last of them in this NSTP schedule. */
+    private function enroll(string $first, string $last, array $classes, array $dropped = [], ?int $nstp = null): int
+    {
+        $student = User::forceCreate(['user_id_no' => "FAKE-{$last}", 'user_role' => 'student', 'password' => 'not-a-real-password'])->id;
+        DB::table('user_information')->insert(['user_id' => $student, 'first_name' => $first, 'last_name' => $last]);
+        $enrolled = DB::table('enrolled_students')->insertGetId(['student_id' => $student, 'year_section_id' => DB::table('year_section_subjects')->where('id', $classes[0])->value('year_section_id')]);
+
+        foreach ($classes as $class) {
+            $taking = DB::table('student_subjects')->insertGetId(['enrolled_students_id' => $enrolled, 'year_section_subjects_id' => $class, 'dropped' => in_array($class, $dropped)]);
+        }
+        if ($nstp) {
+            DB::table('student_subject_nstp_schedule')->insert(['student_subject_id' => $taking, 'nstp_section_schedule_id' => $nstp]);
+        }
+
+        return $enrolled;
     }
 
     private function refused(TestResponse $response, string $message): void
@@ -407,6 +488,7 @@ class ScheduleConflictsTest extends TestCase
         Schema::create('course', function (Blueprint $table) {
             $table->id();
             $table->foreignId('department_id')->constrained('department');
+            $table->string('course_name_abbreviation')->default('BSIT');
         });
         Schema::create('faculty', function (Blueprint $table) {
             $table->id();
@@ -424,6 +506,7 @@ class ScheduleConflictsTest extends TestCase
             $table->id();
             $table->foreignId('school_year_id')->constrained('school_years');
             $table->foreignId('course_id')->constrained('course');
+            $table->unsignedTinyInteger('year_level_id')->default(1);
             $table->string('section');
         });
         Schema::create('subjects', function (Blueprint $table) {
@@ -454,6 +537,29 @@ class ScheduleConflictsTest extends TestCase
             $table->string('start_time');
             $table->string('end_time');
             $table->timestamps();
+        });
+        Schema::create('user_information', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users');
+            $table->string('first_name');
+            $table->string('middle_name')->nullable();
+            $table->string('last_name');
+        });
+        Schema::create('enrolled_students', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users');
+            $table->foreignId('year_section_id')->constrained('year_section');
+        });
+        Schema::create('student_subjects', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('enrolled_students_id')->constrained('enrolled_students');
+            $table->foreignId('year_section_subjects_id')->constrained('year_section_subjects');
+            $table->boolean('dropped')->nullable();
+        });
+        Schema::create('student_subject_nstp_schedule', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_subject_id')->constrained('student_subjects');
+            $table->foreignId('nstp_section_schedule_id');
         });
         Schema::create('nstp_components', function (Blueprint $table) {
             $table->id();

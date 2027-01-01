@@ -15,17 +15,19 @@ import {
     clashOf, clashText, dayShort, daysOf, daysText, freeMessages, freeStarts, lengthText, minutesOf, secondClashText, timeOf, timeText,
 } from '@/Lib/scheduleForm';
 import { hoursOfSubject } from '@/Lib/sectionPlan';
+import { NOT_CHECKED, clashMessage } from '@/Lib/studentClashes';
 import BusyStrip from './BusyStrip';
 import ClassRail from './ClassRail';
 import FullScreen from './FullScreen';
 import InstructorPicker from './InstructorPicker';
 import ScheduleGuide from './ScheduleGuide';
+import StudentClashList from './StudentClashList';
 import WeekTimetable from './WeekTimetable';
 import { Availability, DayButton, FIELD, Line, RoomSelect, TbaButton, roomText, withCurrent } from './fields';
 import { guideSteps } from './guideSteps';
 import { listItem } from './scheduleRows';
 import { MESSAGES } from './tones';
-import { useScheduleData } from './useScheduleData';
+import { useScheduleData, useStudentClashes } from './useScheduleData';
 
 // The time, room and instructor in one row where they fit, else the time above the others.
 const FIELDS = 'grid-cols-2 2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]';
@@ -113,6 +115,8 @@ export default function ScheduleForm({
     const {
         rooms, loadingRooms, instructors, loadingInstructors, teaching, busy, isError, refetch,
     } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl, nstp });
+    // An NSTP section is not one of these sections.
+    const { clashesAt, notChecked } = useStudentClashes(nstp ? null : schedule.section, busy);
 
     useEffect(() => {
         card.current?.focus({ preventScroll: true });
@@ -193,8 +197,12 @@ export default function ScheduleForm({
         ...(secondClash ? [secondClashText(secondClash)] : []),
     ];
 
+    // Who of the students has another class then, once nothing else stops the save.
+    const students = isTimed && !messages.some(({ tone }) => tone === 'stop') ? clashesAt?.(schedule.classId, meeting) : null;
+    const meetsStudents = students?.count > 0;
+
     if (messages.length === 0 && isTimed) {
-        messages.push(...freeMessages(chosen));
+        messages.push(...freeMessages(chosen, !meetsStudents));
     } else if (messages.length === 0) {
         const canPlace = isWide && !(isLocked('time') || (isLocked('day') && days.length === 0));
         // With one day chosen, the green spots on the other days can be clicked too.
@@ -207,6 +215,9 @@ export default function ScheduleForm({
                     : 'Click a green spot in the week to place this class.',
         });
     }
+
+    if (meetsStudents) messages.unshift(clashMessage(students));
+    if (notChecked && isTimed) messages.push(NOT_CHECKED);
 
     const problem = messages.find(({ tone }) => tone === 'stop')?.text;
 
@@ -384,12 +395,13 @@ export default function ScheduleForm({
         </div>
     ) : (
         <>
-            <div aria-live="polite" aria-atomic="true" className="space-y-0.5">
+            <div aria-live="polite" aria-atomic="true" className={cn('flex gap-y-0.5', isWide ? 'flex-wrap gap-x-4' : 'flex-col')}>
                 {busy && messages.map(({ tone, text }) => <p key={text} className={MESSAGES[tone]}>{text}</p>)}
             </div>
-            {busy && clashes.length > 0 && (
+            {busy && (clashes.length > 0 || meetsStudents) && (
                 <div className={cn('mt-2 flex flex-wrap gap-2', isFull ? 'xl:mt-0 xl:shrink-0' : '2xl:mt-0 2xl:shrink-0')}>
-                    {freeTimes.map((time) => (
+                    {meetsStudents && <StudentClashList groups={students.groups} subject={title} section={listName} meeting={meeting} className="h-11 sm:h-8 sm:text-xs" />}
+                    {clashes.length > 0 && freeTimes.map((time) => (
                         <Button key={time} type="button" variant="outline" className="h-11 sm:h-8 sm:text-xs" onClick={() => set({ start: time })}>
                             Move to {timeText(time)}
                         </Button>
@@ -399,7 +411,7 @@ export default function ScheduleForm({
                             Use {roomText(freeRoom)}
                         </Button>
                     )}
-                    {!isLocked('time') && freeTimes.length === 0 && (
+                    {clashes.length > 0 && !isLocked('time') && freeTimes.length === 0 && (
                         <p className="text-muted-foreground">No free time on {days.length > 1 ? 'these days' : 'this day'}. Try another day.</p>
                     )}
                 </div>
@@ -407,7 +419,12 @@ export default function ScheduleForm({
         </>
     );
 
-    const saveButton = <Button type="button" data-guide="save" onClick={save} disabled={saving || !busy}>{saving ? 'Saving…' : 'Save'}</Button>;
+    // As wide with each of its words, so the buttons next to it stay in place.
+    const saveButton = (
+        <Button type="button" data-guide="save" className="min-w-[7.5rem]" onClick={save} disabled={saving || !busy}>
+            {saving ? 'Saving…' : meetsStudents && (before.day || before.time) ? 'Save anyway' : 'Save'}
+        </Button>
+    );
 
     const helpButton = (
         <Button

@@ -54,11 +54,14 @@ export function lengthText(minutes) {
     return parts.filter(([amount]) => amount).map(([amount, unit]) => `${amount}${unit}`).join(' ');
 }
 
-// "Networking (BSIT-2B), Wednesday 12:30 PM to 2:00 PM"
-export function busyText({ what, days, start, end }) {
+// "Wednesday 12:30 PM to 2:00 PM"
+export function meetsText({ days, start, end }) {
     const names = days.length < 3 ? days.join(' and ') : days.map(dayShort).join(', ');
-    return `${what}, ${names} ${timeText(start)} to ${timeText(end)}`;
+    return `${names} ${timeText(start)} to ${timeText(end)}`;
 }
+
+// "Networking (BSIT-2B), Wednesday 12:30 PM to 2:00 PM"
+export const busyText = (row) => `${row.what}, ${meetsText(row)}`;
 
 // The busy times from the server, ready to compare. On the program head and
 // GenEd pages an NSTP section only warns; the NSTP page is stopped by all.
@@ -99,11 +102,12 @@ export const secondClashText = (row) => ({
     text: `This instructor already teaches ${busyText(row)}, when the second schedule of this class meets.`,
 });
 
-// And when nothing is, for the room and instructor that are chosen.
-export function freeMessages({ room, instructor }) {
+// And when nothing is, for the room and instructor that are chosen. Some students may still
+// have another class then (see studentClashes).
+export function freeMessages({ room, instructor }, studentsToo = true) {
     const unknown = [!room && 'room', !instructor && 'instructor'].filter(Boolean);
     const free = {
-        0: 'Free: nothing else is on at this time.',
+        0: studentsToo ? 'Free: nothing else is on at this time.' : 'The section, room and instructor are free at this time.',
         1: `The section and ${room ? 'room' : 'instructor'} are free at this time.`,
         2: 'The section is free at this time.',
     }[unknown.length];

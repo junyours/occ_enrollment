@@ -13,6 +13,7 @@ import {
     offTheWeek, planOf, rowsAround, schedulesOf, tradeOf,
 } from '@/Lib/sectionPlan';
 import { sectionName } from '@/Lib/scheduleProgress';
+import { NOT_CHECKED, clashMessage } from '@/Lib/studentClashes';
 import { capitalizeFirstLetter, cn, formatFullName } from '@/Lib/Utils';
 import { hoursWith } from '@/Lib/assignInstructors';
 import { bySubject } from '@/Lib/instructorOrder';
@@ -21,10 +22,11 @@ import InstructorPicker from './InstructorPicker';
 import PlannerList from './PlannerList';
 import PlannerWeek from './PlannerWeek';
 import SectionPicker from './SectionPicker';
+import StudentClashList from './StudentClashList';
 import { Availability, DayButton, FIELD, Line, RoomSelect, TbaButton, roomText, withCurrent } from './fields';
 import { BLOCKS, MESSAGES } from './tones';
 import { useClassDrag } from './useClassDrag';
-import { useScheduleData } from './useScheduleData';
+import { useScheduleData, useStudentClashes } from './useScheduleData';
 
 // The buttons are where messages normally show.
 const WHERE = { position: 'bottom-right' };
@@ -72,6 +74,7 @@ export default function SectionPlanner({
     const {
         rooms, loadingRooms, instructors, loadingInstructors, teaching, busy, isError, refetch,
     } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl });
+    const { clashesAt, notChecked } = useStudentClashes(section, busy);
 
     const pick = (key) => {
         setAsking(null);
@@ -106,6 +109,8 @@ export default function SectionPlanner({
     const clashes = Object.fromEntries(items.map((one) => [one.key, clashesOf(one, items, elsewhere)]));
     const stopOf = ({ key }) => clashes[key].find(({ row }) => !row.warnsOnly);
     const changed = items.filter(isChanged);
+    // Who of the students of a class has another one at its time, or at another place for it.
+    const studentsOf = ({ classId, plan }, place = plan) => (clashesAt && isTimed(place) ? clashesAt(classId, meetingOf(place)) : null);
 
     const item = items.find(({ key }) => key === picked);
     const isOn = !!item && isTimed(item.plan);
@@ -133,7 +138,8 @@ export default function SectionPlanner({
         && rooms?.find(({ id }) => !inTheWay('room', id, item));
 
     // The usual times to click, and while it is dragged every place where it fits.
-    const times = item && busy && !drag ? freeTimes(item, items, elsewhere, locked) : [];
+    const times = (item && busy && !drag ? freeTimes(item, items, elsewhere, locked) : [])
+        .map((time) => ({ ...time, students: studentsOf(item, time)?.count }));
     const free = drag && !drag.byEdge ? freePlaces(drag.plan, drag.day, rowsAround(item, items, elsewhere), locked) : [];
     // Right after the class was put on the time of another one, the two can trade.
     const other = item && !drag && !isLocked('day') && !isLocked('time')
@@ -142,10 +148,14 @@ export default function SectionPlanner({
     const trade = before && tradeOf(item, before, other, items, elsewhere);
 
     const messages = [];
+    const students = isOn && !stopOf(item) && !secondClash ? studentsOf(item) : null;
+    const meetsStudents = students?.count > 0;
     if (isOn) {
         messages.push(...clashes[item.key].map(({ part, row }) => clashText(part, row)));
         if (secondClash) messages.push(secondClashText(secondClash));
-        if (messages.length === 0) messages.push(...freeMessages(item.plan));
+        if (messages.length === 0) messages.push(...freeMessages(item.plan, !meetsStudents));
+        if (meetsStudents) messages.unshift(clashMessage(students));
+        if (notChecked) messages.push(NOT_CHECKED);
     } else if (item) {
         const isUsual = MEETINGS.some(({ count, length }) => count === item.plan.count && length === item.plan.length);
 
@@ -219,6 +229,7 @@ export default function SectionPlanner({
             ...one,
             isChanged: isChanged(one),
             stop: stopOf(one),
+            students: studentsOf(one)?.count,
             missing: [!room && 'room', !instructor && 'instructor'].filter(Boolean),
             where: [
                 nameIn(withCurrent(rooms, one.room), room, ({ room_name }) => room_name) ?? 'no room',
@@ -408,6 +419,7 @@ export default function SectionPlanner({
                                     {busy && messages.map(({ tone, text }) => <p key={text} className={MESSAGES[tone]}>{text}</p>)}
                                 </div>
                                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                                    {meetsStudents && <StudentClashList groups={students.groups} subject={item.name} section={heading} meeting={meetingOf(item.plan)} className="h-8 text-xs" />}
                                     {other && (
                                         <Button type="button" size="sm" variant="outline" onClick={() => edit(trade || { [other.key]: offTheWeek(other.plan) })}>
                                             {trade ? 'Trade times with' : 'Take off the week:'} {other.name}
