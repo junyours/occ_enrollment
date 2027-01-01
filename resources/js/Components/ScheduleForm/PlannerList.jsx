@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CircleCheck, GripVertical } from 'lucide-react';
 import { canPlace, isTimed, meetingText } from '@/Lib/sectionPlan';
 import { daysText, timeText } from '@/Lib/scheduleForm';
+import { progressOf, statusOf } from '@/Lib/scheduleProgress';
 import { cn } from '@/Lib/Utils';
 
 // What is in the way of a class, in short. The page says it in full once the class is picked.
@@ -19,15 +20,37 @@ const Group = ({ title, items, children }) => (
     </section>
 );
 
+/** How much of the section is done, as it is planned now. */
+function Progress({ items }) {
+    const progress = progressOf(items);
+    const { done, total } = progress.own;
+    const { state, text, gened } = statusOf(progress);
+
+    return (
+        <>
+            <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-border">
+                <div
+                    style={{ width: `${total && (done / total) * 100}%` }}
+                    className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
+                />
+            </div>
+            <div className="text-xs text-muted-foreground">
+                <p>{total && state !== 'complete' ? `${done} of ${total} have a time, room and instructor` : text}</p>
+                {gened && <p>{gened}</p>}
+            </div>
+        </>
+    );
+}
+
 /**
  * The classes of the section, next to its week: those without a time first, to click or to
  * drag to the week.
  */
 export default function PlannerList({ heading, items, picked, locked, onPick }) {
     const list = useRef(null);
-    // NSTP sections have schedules of their own, so those classes stay TBA here.
-    const own = items.filter((item) => !item.isNstp);
-    const done = own.filter(({ plan, missing }) => isTimed(plan) && !missing.length).length;
+    // NSTP sections have schedules of their own, so those classes stay TBA here. The program's
+    // own subjects come first: most GenEd subjects are scheduled by the GenEd office.
+    const classes = [...items.filter((item) => !item.isNstp && !item.isGened), ...items.filter((item) => item.isGened)];
 
     useEffect(() => {
         list.current.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
@@ -55,7 +78,10 @@ export default function PlannerList({ heading, items, picked, locked, onPick }) 
                     <span className="min-w-0 flex-1">
                         <span className="line-clamp-2 text-sm font-medium leading-snug text-foreground">{name}</span>
                         {item.type === 'second' && <span className="block italic">2nd schedule</span>}
-                        <span className="block">{isOn ? whenText(plan) : meetingText(plan)}</span>
+                        <span className="block">
+                            {item.isGened && <span className="mr-1.5 rounded bg-foreground/10 px-1 py-px text-[11px] font-medium">GenEd</span>}
+                            {isOn ? whenText(plan) : meetingText(plan)}
+                        </span>
                         {missing.length > 0 && <span className="block font-medium text-amber-700 dark:text-amber-400">TBA: {missing.join(', ')}</span>}
                         {item.stop && <span className="block font-medium text-red-700 dark:text-red-400">{IN_THE_WAY[item.stop.part]}</span>}
                         {item.isChanged && <span className="block font-medium text-primary">Not saved yet</span>}
@@ -66,23 +92,20 @@ export default function PlannerList({ heading, items, picked, locked, onPick }) 
         };
     };
 
-    const waiting = own.filter(({ plan }) => !isTimed(plan));
-    const placed = own.filter(({ plan }) => isTimed(plan));
+    const waiting = classes.filter(({ plan }) => !isTimed(plan));
+    const placed = classes.filter(({ plan }) => isTimed(plan));
     const nstp = items.filter((item) => item.isNstp);
 
     return (
         <nav aria-label="Classes of this section" data-class-list className="flex w-72 shrink-0 flex-col border-r bg-muted/40">
-            <div className="space-y-1.5 border-b px-4 py-3.5">
-                <p className="truncate text-lg font-semibold leading-tight">{heading}</p>
-                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-border">
-                    <div style={{ width: `${(done / own.length) * 100}%` }} className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" />
-                </div>
-                <p className="text-xs text-muted-foreground">{done === own.length ? 'All complete' : `${done} of ${own.length} have a time, room and instructor`}</p>
+            <div className="space-y-2 border-b px-4 py-3.5">
+                {heading}
+                <Progress items={items} />
             </div>
 
             <div ref={list} className="flex-1 space-y-4 overflow-y-auto p-3">
                 <Group title="Not scheduled yet" items={waiting.map(card)}>
-                    {waiting.length === 0 && (
+                    {classes.length > 0 && waiting.length === 0 && (
                         <p className="flex items-center gap-1.5 px-0.5 text-xs text-green-700 dark:text-green-400">
                             <CircleCheck className="size-4" aria-hidden="true" /> Every class has a time.
                         </p>

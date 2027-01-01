@@ -8,10 +8,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/Components/ui/skeleton';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn, formatFullName } from '@/Lib/Utils';
+import { hoursWith } from '@/Lib/assignInstructors';
+import { bySubject } from '@/Lib/instructorOrder';
 import {
     DAYS, LATEST_END, LENGTHS, START_TIMES,
     clashOf, clashText, dayShort, daysOf, daysText, freeMessages, freeStarts, lengthText, minutesOf, secondClashText, timeOf, timeText,
 } from '@/Lib/scheduleForm';
+import { hoursOfSubject } from '@/Lib/sectionPlan';
 import BusyStrip from './BusyStrip';
 import ClassRail from './ClassRail';
 import FullScreen from './FullScreen';
@@ -55,6 +58,7 @@ export default function ScheduleForm({
     roomsUrl,
     instructorsUrl,
     saveUrl,
+    subject,                // of the class, for who can teach it: { id, lecture_hours, laboratory_hours }
     locked = [],            // the parts that the registrar has locked
     keepsInstructor = false, // a second schedule has the instructor of its class
     usualLength = 180,
@@ -107,7 +111,7 @@ export default function ScheduleForm({
     };
 
     const {
-        rooms, loadingRooms, instructors, loadingInstructors, busy, isError, refetch,
+        rooms, loadingRooms, instructors, loadingInstructors, teaching, busy, isError, refetch,
     } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl, nstp });
 
     useEffect(() => {
@@ -218,6 +222,9 @@ export default function ScheduleForm({
         onClash?.(clashKeys ? clashKeys.split(',') : []);
         return () => onClash?.([]);
     }, [clashKeys]);
+
+    // What it adds to the hours of who is chosen.
+    const theClass = { id: schedule.classId, instructor: schedule.faculty_id ?? null, hours: hoursOfSubject(subject) };
 
     const availability = (part, id) => {
         if (!busy || !isTimed) return null;
@@ -356,13 +363,15 @@ export default function ScheduleForm({
         <Line label="Instructor" note={note('instructor')} side={keepsInstructor ? null : tbaButton('instructor', 'Instructor')} stacked={isWide}>
             <InstructorPicker
                 label="Instructor"
-                instructors={withCurrent(instructors, schedule.instructor)}
+                groups={bySubject(withCurrent(instructors, schedule.instructor), teaching, subject?.id)}
                 value={chosen.instructor}
                 onChange={(instructor) => set({ instructor, tba: { instructor: false } })}
                 disabled={keepsInstructor || isLocked('instructor') || loadingInstructors}
                 invalid={isStopped('instructor') || !!secondClash}
                 placeholder={tba.instructor ? 'To be announced' : loadingInstructors ? 'Loading instructors' : 'Choose an instructor'}
-                availability={availability}
+                wide={!nstp}
+                hoursOf={teaching && ((id) => hoursWith(teaching.hours, [theClass], { [theClass.id]: chosen.instructor }, id))}
+                availability={isTimed && busy ? availability : undefined}
             />
             {keepsInstructor && <p className="mt-1 text-xs text-muted-foreground">Same as the first schedule of this class.</p>}
         </Line>

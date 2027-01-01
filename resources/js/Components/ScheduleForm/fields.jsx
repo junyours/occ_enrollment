@@ -84,7 +84,7 @@ export const Availability = ({ part, row }) => {
         ? ['good', 'free']
         : row.warnsOnly ? ['warn', 'has NSTP'] : ['stop', part === 'room' ? 'taken' : 'has a class'];
 
-    return <span className={cn('shrink-0 text-xs', MESSAGES[tone])}>{text}</span>;
+    return <span data-tone={tone} className={cn('shrink-0 text-xs', MESSAGES[tone])}>{text}</span>;
 };
 
 export const RoomSelect = ({ rooms, value, onChange, disabled, invalid, placeholder, availability }) => (

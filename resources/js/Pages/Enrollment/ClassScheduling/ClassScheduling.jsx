@@ -1,5 +1,4 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import axios from 'axios';
 import React, { useState } from 'react'
 import { Head, usePage } from '@inertiajs/react';
 import ClassList from './Partials/ClassList';
@@ -10,8 +9,9 @@ import ScheduleViewSkeleton from '../Skeleton/ScheduleViewSkeleton';
 import { useQuery } from '@tanstack/react-query';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import ScheduleForm from '@/Components/ScheduleForm/ScheduleForm';
-import SectionPlanner from '@/Components/ScheduleForm/SectionPlanner';
+import ProgramPlanner from '@/Components/ScheduleForm/ProgramPlanner';
 import { listItem } from '@/Components/ScheduleForm/scheduleRows';
+import { classesOf } from '@/Components/ScheduleForm/useSections';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
 
 export default function ClassScheduling({ yearSectionId, courseName, yearlevel, section, viewOnly = false }) {
@@ -32,10 +32,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
     const [toDelete, setToDelete] = useState(null);
     const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
 
-    const { data: schedule, isLoading, refetch } = useQuery({
-        queryKey: ['/api/enrollment/get-classes', yearSectionId],
-        queryFn: () => axios.post('/api/enrollment/get-classes', { yearSectionId }).then((response) => response.data),
-    })
+    const { data: schedule, isLoading, refetch } = useQuery(classesOf(yearSectionId));
 
     const classes = schedule?.classes ?? [];
     // The registrar's locks only hold for program heads.
@@ -48,7 +45,6 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
     const closeForm = () => setEditing(null);
 
     const sectionName = `${courseName} - ${yearlevel}${section}`;
-    const lists = { roomsUrl: route('get.own.department.rooms'), instructorsUrl: route('get.instructors') };
 
     if (isLoading) return <ScheduleViewSkeleton />
 
@@ -96,8 +92,10 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                         instructor: editedClass.instructor && { ...editedClass.instructor.instructor_info, id: editedClass.faculty_id },
                     }}
                     schoolYearId={schedule.school_year_id}
-                    {...lists}
+                    roomsUrl={route('get.own.department.rooms')}
+                    instructorsUrl={route('get.instructors')}
                     saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class')}
+                    subject={editedClass.subject}
                     locked={locked}
                     keepsInstructor={isSecond}
                     usualLength={!isSecond && editedClass.subject.laboratory_hours ? 120 : 180}
@@ -126,15 +124,11 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
             )}
 
             {isPlanning && (
-                <SectionPlanner
-                    heading={sectionName}
-                    classes={classes}
-                    section={yearSectionId}
+                <ProgramPlanner
+                    course={schedule.course}
+                    courseName={courseName}
                     schoolYearId={schedule.school_year_id}
-                    {...lists}
-                    saveUrl={route('enrollment.update.section', { yearSectionId })}
-                    locked={locked}
-                    onSaved={refetch}
+                    start={{ id: yearSectionId, year_level_id: yearlevel, section }}
                     onClose={() => setIsPlanning(false)}
                 />
             )}

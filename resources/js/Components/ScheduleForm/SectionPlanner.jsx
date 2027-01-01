@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Undo2 } from 'lucide-react';
+import { ArrowRight, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/Components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
@@ -12,11 +12,15 @@ import {
     MEETINGS, canPlace, changesOf, clashesOf, freePlaces, freeTimes, isChanged, isTimed, meetingOf, meetingText, metAs,
     offTheWeek, planOf, rowsAround, schedulesOf, tradeOf,
 } from '@/Lib/sectionPlan';
+import { sectionName } from '@/Lib/scheduleProgress';
 import { capitalizeFirstLetter, cn, formatFullName } from '@/Lib/Utils';
+import { hoursWith } from '@/Lib/assignInstructors';
+import { bySubject } from '@/Lib/instructorOrder';
 import FullScreen from './FullScreen';
 import InstructorPicker from './InstructorPicker';
 import PlannerList from './PlannerList';
 import PlannerWeek from './PlannerWeek';
+import SectionPicker from './SectionPicker';
 import { Availability, DayButton, FIELD, Line, RoomSelect, TbaButton, roomText, withCurrent } from './fields';
 import { BLOCKS, MESSAGES } from './tones';
 import { useClassDrag } from './useClassDrag';
@@ -25,12 +29,20 @@ import { useScheduleData } from './useScheduleData';
 // The buttons are where messages normally show.
 const WHERE = { position: 'bottom-right' };
 
+// The program's own class to start with: one without a time, or else without a room or an instructor.
+const firstToPlan = (schedules) => {
+    const own = schedules.filter(({ isNstp, isGened }) => !isNstp && !isGened);
+
+    return (own.find(({ saved }) => !isTimed(saved)) ?? own.find(({ saved }) => !saved.room || !saved.instructor))?.key;
+};
+
 const merged = (edits, changes) => Object.entries(changes).reduce((all, [key, parts]) => ({ ...all, [key]: { ...all[key], ...parts } }), edits);
 
 /**
  * All classes of a section on one week, to plan them together: put each on a time where the
  * section, its room and its instructor are free, let two trade their times, choose rooms and
  * instructors, and save it all at once. Until then nothing is saved, and all can be undone.
+ * From here the other sections can be opened too (see ProgramPlanner).
  */
 export default function SectionPlanner({
     heading,
@@ -41,29 +53,33 @@ export default function SectionPlanner({
     instructorsUrl,
     saveUrl,
     locked = [],        // the parts that the registrar has locked
+    yearLevels,         // all sections of the program
+    next,               // the one to plan after this
+    onOpen,             // opens another section
     onSaved,            // loads the classes again
     onClose,
 }) {
     const box = useRef(null);
     const week = useRef(null);
     const schedules = schedulesOf(classes);
-    const [picked, setPicked] = useState(() => schedules.find(({ isNstp, saved }) => !isNstp && !isTimed(saved))?.key);
+    const [picked, setPicked] = useState(() => firstToPlan(schedules));
     // What is changed of each schedule by its key, and how that was before each change.
     const [{ edits, past }, setWork] = useState({ edits: {}, past: [] });
     const [saving, setSaving] = useState(false);
-    const [asking, setAsking] = useState(false);
+    // While it asks whether to discard the changes: what to do then, { go }.
+    const [asking, setAsking] = useState(null);
 
     const {
-        rooms, loadingRooms, instructors, loadingInstructors, busy, isError, refetch,
+        rooms, loadingRooms, instructors, loadingInstructors, teaching, busy, isError, refetch,
     } = useScheduleData({ schoolYearId, roomsUrl, instructorsUrl });
 
     const pick = (key) => {
-        setAsking(false);
+        setAsking(null);
         setPicked(key);
     };
     const edit = (changes) => {
         if (saving) return;
-        setAsking(false);
+        setAsking(null);
         setWork({ edits: merged(edits, changes), past: [...past, { edits, picked }] });
     };
     const undo = () => {
@@ -102,6 +118,17 @@ export default function SectionPlanner({
     const availability = (part, id) => isOn && busy && (
         <Availability part={part} row={inTheWay(part, id, item) ?? (part === 'instructor' && second ? inTheWay(part, id, second) : undefined)} />
     );
+    // The hours a week of an instructor, with what is planned here.
+    const hoursOf = (id) => {
+        const own = items.filter(({ type }) => type === 'main');
+
+        return hoursWith(
+            teaching.hours,
+            own.map(({ classId, saved, hours }) => ({ id: classId, instructor: saved.instructor, hours })),
+            Object.fromEntries(own.map(({ classId, plan }) => [classId, plan.instructor])),
+            id,
+        );
+    };
     const freeRoom = item && !isLocked('room') && clashes[item.key].length === 1 && clashes[item.key][0].part === 'room'
         && rooms?.find(({ id }) => !inTheWay('room', id, item));
 
@@ -142,7 +169,7 @@ export default function SectionPlanner({
         const stay = (event) => {
             if (event.navigationType !== 'traverse' || !event.cancelable) return;
             event.preventDefault();
-            setAsking(true);
+            setAsking({ go: onClose });
         };
         window.addEventListener('beforeunload', warn);
         window.navigation?.addEventListener('navigate', stay);
@@ -153,14 +180,10 @@ export default function SectionPlanner({
         };
     }, [hasChanges]);
 
-    // The button that opened it gets the focus back, once the page can be used again.
-    const [opener] = useState(() => document.activeElement);
-    useEffect(() => {
-        box.current.focus({ preventScroll: true });
-        return () => setTimeout(() => opener.focus({ preventScroll: true }));
-    }, []);
+    useEffect(() => box.current.focus({ preventScroll: true }), []);
 
-    const close = () => (hasChanges ? setAsking(true) : onClose());
+    const leave = (go) => (hasChanges ? setAsking({ go }) : go());
+    const open = (other) => leave(() => onOpen(other));
 
     const save = async () => {
         const problem = changed.find(stopOf);
@@ -297,13 +320,15 @@ export default function SectionPlanner({
                 >
                     <InstructorPicker
                         label="Instructor"
-                        instructors={withCurrent(instructors, item.instructor)}
+                        groups={bySubject(withCurrent(instructors, item.instructor), teaching, item.subject)}
                         value={plan.instructor}
                         onChange={(instructor) => set({ instructor })}
                         disabled={item.type === 'second' || isLocked('instructor') || loadingInstructors}
                         invalid={!!secondClash || clashes[item.key].some(({ part, row }) => part === 'instructor' && !row.warnsOnly)}
                         placeholder={loadingInstructors ? 'Loading instructors' : item.type === 'second' ? 'To be announced' : 'Choose an instructor'}
-                        availability={availability}
+                        wide
+                        hoursOf={teaching && hoursOf}
+                        availability={isOn && busy ? availability : undefined}
                     />
                 </Line>
             </div>
@@ -314,7 +339,7 @@ export default function SectionPlanner({
         <FullScreen
             on
             label={`Week of ${heading}`}
-            onEscape={() => (drag ? cancel() : asking ? setAsking(false) : picked ? setPicked(undefined) : !saving && close())}
+            onEscape={() => (drag ? cancel() : asking ? setAsking(null) : picked ? setPicked(undefined) : !saving && leave(onClose))}
             // It stays over the page, also when the browser ends the full screen by itself.
             onLeave={() => {}}
         >
@@ -324,7 +349,13 @@ export default function SectionPlanner({
                 className={cn('flex h-full outline-none', drag && (drag.byEdge ? 'cursor-ns-resize' : 'cursor-grabbing'))}
                 {...handlers}
             >
-                <PlannerList heading={heading} items={shown} picked={picked} locked={locked} onPick={pick} />
+                <PlannerList
+                    heading={<SectionPicker heading={heading} yearLevels={yearLevels} current={section} disabled={saving} onPick={open} />}
+                    items={shown}
+                    picked={picked}
+                    locked={locked}
+                    onPick={pick}
+                />
 
                 <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto bg-card px-6 py-4">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -335,16 +366,24 @@ export default function SectionPlanner({
                             {asking ? (
                                 <>
                                     <span className="text-sm">Discard {changed.length === 1 ? 'your change' : `your ${changed.length} changes`}?</span>
-                                    <Button type="button" variant="outline" autoFocus onClick={() => setAsking(false)}>Keep planning</Button>
-                                    <Button type="button" variant="destructive" onClick={onClose}>Discard</Button>
+                                    {/* With a key it is a new button, and not "Close" with another text, so it takes the focus. */}
+                                    <Button key="keep" type="button" variant="outline" autoFocus onClick={() => setAsking(null)}>Keep planning</Button>
+                                    <Button type="button" variant="destructive" onClick={asking.go}>Discard</Button>
                                 </>
                             ) : (
                                 <>
                                     <Button type="button" variant="outline" disabled={!past.length || saving} onClick={undo}><Undo2 aria-hidden="true" /> Undo</Button>
-                                    <Button type="button" variant="outline" disabled={saving} onClick={close}>Close</Button>
-                                    <Button type="button" disabled={!hasChanges || saving || !busy} onClick={save}>
-                                        {saving ? 'Saving…' : hasChanges ? `Save all (${changed.length})` : 'Save all'}
-                                    </Button>
+                                    <Button type="button" variant="outline" disabled={saving} onClick={() => leave(onClose)}>Close</Button>
+                                    {next && !hasChanges ? (
+                                        // The next section opens at once, so a double click would jump over it.
+                                        <Button type="button" onClick={(event) => event.detail < 2 && open(next)}>
+                                            Next: {sectionName(next)} <ArrowRight aria-hidden="true" />
+                                        </Button>
+                                    ) : (
+                                        <Button type="button" disabled={!hasChanges || saving || !busy} onClick={save}>
+                                            {saving ? 'Saving…' : hasChanges ? `Save all (${changed.length})` : 'Save all'}
+                                        </Button>
+                                    )}
                                 </>
                             )}
                         </div>

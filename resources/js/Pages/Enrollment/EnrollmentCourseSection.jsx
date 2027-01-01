@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { usePage, useForm } from "@inertiajs/react";
 import { cn } from "@/Lib/Utils"
@@ -11,13 +11,15 @@ import {
     CardHeader,
     CardTitle,
 } from "@/Components/ui/card"
-import axios from "axios";
 import { Separator } from "@/Components/ui/separator"
 import { PageTitle } from "@/Components/ui/PageTitle";
 import EnhancedDownloadDialog from "./EnhancedDownloadDialog";
 import AddNewSection from "./CourseSectionPartials/AddNewSection";
+import SchedulesProgress from "./CourseSectionPartials/SchedulesProgress";
 import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
-import { useQuery } from "@tanstack/react-query";
+import ProgramPlanner from "@/Components/ScheduleForm/ProgramPlanner";
+import { useSections } from "@/Components/ScheduleForm/useSections";
+import { canEditSchedule } from "@/Lib/scheduleLocks";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
 import { formatDay } from "@/Pages/InstructorDashboard/dashboardUtils";
@@ -50,6 +52,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
     const [editing, setEditing] = useState(false);
 
     const [isDownloading, setIsDownloading] = useState(false);
+    // The section that the planner opened with.
+    const [planning, setPlanning] = useState(null);
 
     const { data, setData, post, processing, errors, reset, setError, clearErrors } = useForm({
         id: 0,
@@ -65,23 +69,12 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 data.year_level_id === 3 ? 'Third year' :
                     data.year_level_id === 4 ? 'Fourth year' : '';
 
-    const getEnrollmentCourseSection = async () => {
-        try {
-            const response = await axios.post(`/enrollment/${courseId}/${schoolYearId}`)
-            return response.data
-        } catch (error) {
-            console.log(error);
-        }
-    }
-
-    const { data: sections, isLoading, refetch } = useQuery({
-        queryKey: ['enrollment.course.section', courseId, schoolYearId],
-        queryFn: getEnrollmentCourseSection,
-    })
+    const { data: sections, isLoading, refetch } = useSections(courseId, schoolYearId);
 
     const yearLevels = sections?.year_levels;
     // The registrar can stop program heads from adding and deleting sections.
     const sectionsLocked = user.user_role == "program_head" && !!sections?.locked_parts?.includes("classes");
+    const canPlan = user.user_role == "program_head" && !viewOnly && canEditSchedule(sections?.locked_parts ?? []);
 
     const showLockError = (errors) => {
         if (!errors.schedule_lock) return;
@@ -209,8 +202,10 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
             {/* The layout has a note when nothing can be changed, and the School Year page has no Enroll button. */}
             {!allowEnrollment && !viewOnly && !forSchoolYear && <NotEnrolling status={auth.semester?.status} starts={enrollmentStarts} />}
 
+            {yearLevels && !viewOnly && <SchedulesProgress yearLevels={yearLevels} canPlan={canPlan} onPlan={setPlanning} />}
+
             {isLoading ? (
-                <SectionsDashboardSkeleton />
+                <SectionsDashboardSkeleton viewOnly={viewOnly} />
             ) : yearLevels && yearLevels.length > 0 ? (
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                     {yearLevels.map((yearLevel) => (
@@ -258,6 +253,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                     schoolYear={schoolYear}
                                     allowEnrollment={allowEnrollment}
                                     viewOnly={viewOnly}
+                                    canPlan={canPlan}
+                                    onPlan={setPlanning}
                                 />
                             </CardContent>
                         </Card>
@@ -265,6 +262,16 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 </div>
             ) : (
                 <p className="text-gray-500">No year levels found.</p>
+            )}
+
+            {planning && (
+                <ProgramPlanner
+                    course={courseId}
+                    courseName={course.course_name_abbreviation}
+                    schoolYearId={schoolYearId}
+                    start={planning}
+                    onClose={() => setPlanning(null)}
+                />
             )}
 
             {/* Dialog Component (Outside of the Map Loop) */}

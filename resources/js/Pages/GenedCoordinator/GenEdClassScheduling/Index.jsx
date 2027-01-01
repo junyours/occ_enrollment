@@ -86,6 +86,7 @@ export default function Index({ course, yearlevel, section }) {
                     roomsUrl={route('gened-coordinator.all-rooms')}
                     instructorsUrl={route('gened-coordinator.all-instructors')}
                     saveUrl={route('gened-coordinator.update.class')}
+                    subject={edited.subject}
                     onClash={setClashKeys}
                     listName={`${course.course_name_abbreviation} - ${yearlevel}${section}`}
                     list={data.filter((classInfo) => classInfo.subject.type == 'gened').map((classInfo) => listItem({

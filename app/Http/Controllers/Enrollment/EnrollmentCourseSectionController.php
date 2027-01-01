@@ -29,6 +29,7 @@ use App\Services\EnrollmentSemester;
 use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
+use App\Services\ScheduleProgress;
 use App\Services\SubjectChanges;
 use DateTime;
 use Illuminate\Support\Facades\Auth;
@@ -203,7 +204,7 @@ class EnrollmentCourseSectionController extends Controller
         ]);
     }
 
-    public function getEnrollmentCourseSections($hashedCourseId, $schoolYearId, ScheduleLocks $locks, OwnDepartment $ownDepartment)
+    public function getEnrollmentCourseSections($hashedCourseId, $schoolYearId, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleProgress $progress)
     {
         $course = DB::table('course')
             ->select('id', 'department_id')
@@ -252,6 +253,11 @@ class EnrollmentCourseSectionController extends Controller
                 }
             ])
             ->get();
+
+        // What the schedule of each section still needs.
+        $sections = $yearLevels->flatMap->YearSection;
+        $schedules = $progress->ofSections($sections->pluck('id'));
+        $sections->each(fn (YearSection $section) => $section->setAttribute('schedule', $schedules[$section->id]));
 
         return response()->json([
             'year_levels' => $yearLevels,

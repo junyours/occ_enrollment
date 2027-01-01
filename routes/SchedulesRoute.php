@@ -10,6 +10,11 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator,n
         ->whereNumber('schoolYearId')->name('schedules.busy-times');
 });
 
+Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator'])->group(function () {
+    Route::get('/api/schedule-teaching-history/{schoolYear}', [EnrollmentClassSchedulingController::class, 'getTeachingHistory'])
+        ->whereNumber('schoolYear')->name('schedules.teaching-history');
+});
+
 Route::middleware(['auth', 'maintenance', 'role:academic_dean'])->group(function () {
     Route::get('/academic-dean/grade-submissions', [GradeSubmissionController::class, 'index'])->name('academic-dean.grade-submissions.index');
     Route::get('/academic-dean/grade-submissions/data', [GradeSubmissionController::class, 'data'])->name('academic-dean.grade-submissions.data');

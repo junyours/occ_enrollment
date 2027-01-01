@@ -9,6 +9,8 @@ import { Badge } from "@/Components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import axios from 'axios';
 import { cn } from "@/Lib/Utils";
+import { statusOf } from "@/Lib/scheduleProgress";
+import ScheduleStatus from "@/Components/ScheduleForm/ScheduleStatus";
 import CantDeleteDialog from "../CantDeleteDialog";
 import {
     Users, BookOpen, UserPlus, FileStack, Pencil,
@@ -24,7 +26,7 @@ function YearLevelSections({
     yearLevel, editing, data, sectionOnChange, errors, maxStudentsOnChange,
     setEditing, reset, clearErrors, forSchoolYear = false, courseId, courseName, setData,
     submitEdit, post, getEnrollmentCourseSection, setIsDownloading,
-    schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, canRename, showLockError
+    schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, canRename, showLockError, canPlan, onPlan
 }) {
     const user = usePage().props.auth.user;
     const userRole = user.user_role;
@@ -123,6 +125,17 @@ function YearLevelSections({
         return { percentage, statusColor, badgeText, badgeVariant };
     };
 
+    // Opens the planner, which needs the width of a computer. On a smaller screen they go by "Class".
+    const planButton = (section) => {
+        const text = { untouched: "Plan", started: "Continue" }[statusOf(section.schedule).state];
+
+        return canPlan && text && (
+            <Button variant="outline" size="sm" className="px-2 max-lg:hidden [@container(min-width:34rem)]:px-3" aria-label={`${text} ${section.year_level_id}${section.section}`} onClick={() => onPlan(section)}>
+                {text}
+            </Button>
+        );
+    };
+
     if (yearLevel.year_section.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center p-8 text-center bg-muted/10 rounded-lg">
@@ -170,13 +183,15 @@ function YearLevelSections({
                 </div> */}
 
                 {/* Desktop Table View */}
-                <div className="hidden md:block rounded-md border bg-background">
-                    <Table>
+                <div className="hidden md:block rounded-md border bg-background [container-type:inline-size]">
+                    <Table className="table-fixed">
                         <TableHeader className="bg-muted/50">
                             <TableRow>
-                                <TableHead className="w-[120px] font-semibold">Section</TableHead>
-                                <TableHead className="font-semibold">Capacity</TableHead>
-                                <TableHead className="text-right font-semibold">Actions</TableHead>
+                                <TableHead className="w-[4.25rem] font-semibold [@container(min-width:34rem)]:w-20">Section</TableHead>
+                                {/* In a closed semester nobody works on the schedules anymore. */}
+                                {!viewOnly && <TableHead className="font-semibold">Schedule</TableHead>}
+                                <TableHead className={cn("font-semibold", !viewOnly && "w-[4.75rem] [@container(min-width:34rem)]:w-28")}>Capacity</TableHead>
+                                <TableHead className="w-32 text-right font-semibold [@container(min-width:34rem)]:w-[9.75rem]">Actions</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -188,9 +203,9 @@ function YearLevelSections({
                                     return (
                                         <TableRow key={section.id} className="bg-muted/30">
                                             <TableCell>
-                                                <Input onChange={sectionOnChange} name="section" aria-label="Section name" disabled={!canRename} className={cn("w-20", errors.section && "border-red-500")} value={data.section} />
+                                                <Input onChange={sectionOnChange} name="section" aria-label="Section name" disabled={!canRename} className={cn(errors.section && "border-red-500")} value={data.section} />
                                             </TableCell>
-                                            <TableCell>
+                                            <TableCell colSpan={viewOnly ? 1 : 2}>
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-sm text-muted-foreground">Max:</span>
                                                     <Input name="max_students" value={data.max_students} onChange={maxStudentsOnChange} className={cn("w-20", errors.max_students && "border-red-500")} />
@@ -212,12 +227,14 @@ function YearLevelSections({
 
                                 return (
                                     <TableRow key={section.id} className="hover:bg-muted/30 transition-colors group">
-                                        <TableCell className="font-semibold text-base">{section.section}</TableCell>
+                                        {/* A long name is smaller, so that its words fit. */}
+                                        <TableCell className={cn("break-words font-semibold", section.section.length > 4 ? "text-xs" : "text-base")}>{section.section}</TableCell>
+                                        {!viewOnly && <TableCell><ScheduleStatus schedule={section.schedule} button={planButton(section)} /></TableCell>}
                                         <TableCell>
-                                            <div className="space-y-1.5 pr-8">
+                                            <div className="space-y-1.5">
                                                 <div className="flex justify-between text-xs text-muted-foreground w-full">
                                                     <span>{section.student_count} / {section.max_students}</span>
-                                                    <span className="font-medium">{Math.round((section.student_count / section.max_students) * 100)}%</span>
+                                                    <span className="hidden font-medium [@container(min-width:34rem)]:inline">{Math.round((section.student_count / section.max_students) * 100)}%</span>
                                                 </div>
                                                 <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                                                     <div
@@ -228,7 +245,7 @@ function YearLevelSections({
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            <div className="flex justify-end gap-1 opacity-100 sm:opacity-60 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex justify-end [@container(min-width:34rem)]:gap-1 opacity-100 sm:opacity-60 group-hover:opacity-100 transition-opacity">
                                                 <ActionButtons
                                                     section={section}
                                                     yearLevel={yearLevel}
@@ -290,6 +307,12 @@ function YearLevelSections({
                                         </Badge>
                                     )}
                                 </div>
+                                {!viewOnly && (
+                                    <div className="mb-3 flex gap-3 text-sm">
+                                        <span className="text-muted-foreground">Schedule</span>
+                                        <ScheduleStatus schedule={section.schedule} />
+                                    </div>
+                                )}
                                 <div className="space-y-1 mb-4">
                                     <div className="flex justify-between text-sm text-muted-foreground">
                                         <span>{section.student_count} / {section.max_students} Students</span>
@@ -372,7 +395,7 @@ function ActionButtons({
     };
 
     const iconClass = "h-4 w-4";
-    const btnClass = mobile ? "flex-1 justify-center" : "h-8 w-8 p-0";
+    const btnClass = mobile ? "flex-1 justify-center" : "h-8 w-7 p-0 [@container(min-width:34rem)]:w-8";
 
     return (
         <>

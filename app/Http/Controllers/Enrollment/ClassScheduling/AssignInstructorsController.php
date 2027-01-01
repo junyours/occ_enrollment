@@ -11,6 +11,7 @@ use App\Services\EnrollmentSemester;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
+use App\Services\TeachingHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -43,14 +44,14 @@ class AssignInstructorsController extends Controller
     }
 
     /** The classes of their department by subject, and what helps to choose an instructor for them. */
-    public function subjects(SchoolYear $schoolYear): JsonResponse
+    public function subjects(SchoolYear $schoolYear, TeachingHistory $history): JsonResponse
     {
         $departmentId = $this->departmentId();
         $this->ownDepartment->guardDepartment($departmentId);
 
         // Two programs can have the same subject under another number and code. Here it is one.
-        $titles = DB::table('subjects')->pluck('descriptive_title', 'id')->map(fn ($title) => CurriculumComparison::normalizeTitle($title));
-        $before = $this->taughtBefore($schoolYear, $departmentId, $titles);
+        $titles = $history->titles();
+        $before = $history->before($schoolYear, $departmentId, $titles);
 
         $subjects = $this->classes($schoolYear->id, $departmentId)
             ->groupBy(fn ($class) => $titles[$class->subject_id])
@@ -82,7 +83,7 @@ class AssignInstructorsController extends Controller
 
         return response()->json([
             'subjects' => $subjects,
-            'hours' => $this->hours($schoolYear->id),
+            'hours' => $history->hours($schoolYear->id),
             // Program heads are not told about the registrar's locks: the page just can't change anything.
             'locked' => in_array('instructor', $this->locks->forDepartment($schoolYear->id, $departmentId), true),
         ]);
@@ -142,49 +143,7 @@ class AssignInstructorsController extends Controller
                 'class.id', 'class.subject_id', 'class.faculty_id', 'class.day', 'class.start_time', 'class.end_time', 'rooms.room_name',
                 'second.id as second_id', 'second.day as second_day', 'second.start_time as second_start', 'second.end_time as second_end',
                 'second_room.room_name as second_room', 'course_name_abbreviation as program', 'year_level_id', 'year_section.section',
-                'subject_code', 'descriptive_title', 'first_name', 'middle_name', 'last_name', $this->hoursOfClass(),
+                'subject_code', 'descriptive_title', 'first_name', 'middle_name', 'last_name', DB::raw('lecture_hours + coalesce(laboratory_hours, 0) as hours'),
             ]);
-    }
-
-    /** How many hours a week each instructor has this semester, in all departments, by their id. */
-    private function hours(int $schoolYearId): Collection
-    {
-        return DB::table('year_section_subjects as class')
-            ->join('year_section', 'year_section.id', '=', 'class.year_section_id')
-            ->join('subjects', 'subjects.id', '=', 'class.subject_id')
-            ->where('year_section.school_year_id', $schoolYearId)
-            ->whereNotNull('class.faculty_id')
-            ->get(['class.faculty_id', $this->hoursOfClass()])
-            ->groupBy('faculty_id')
-            ->map(fn (Collection $classes) => $classes->sum('hours'));
-    }
-
-    private function hoursOfClass()
-    {
-        return DB::raw('lecture_hours + coalesce(laboratory_hours, 0) as hours');
-    }
-
-    /**
-     * Who taught each subject in the semesters before this one, by its title. First those who had
-     * classes of this department, then by how long ago it was and how many classes they had.
-     */
-    private function taughtBefore(SchoolYear $schoolYear, int $departmentId, Collection $titles): Collection
-    {
-        return DB::table('year_section_subjects as class')
-            ->join('year_section', 'year_section.id', '=', 'class.year_section_id')
-            ->join('course', 'course.id', '=', 'year_section.course_id')
-            ->join('school_years', 'school_years.id', '=', 'year_section.school_year_id')
-            ->whereNotNull('class.faculty_id')
-            ->where(fn ($earlier) => $earlier
-                ->where('start_year', '<', $schoolYear->start_year)
-                ->orWhere(fn ($sameYear) => $sameYear->where('start_year', $schoolYear->start_year)->where('semester_id', '<', $schoolYear->semester_id)))
-            ->groupBy('class.subject_id', 'class.faculty_id', 'course.department_id', 'start_year', 'semester_id')
-            ->orderByRaw('case when course.department_id = ? then 0 else 1 end', [$departmentId])
-            ->orderByDesc('start_year')
-            ->orderByDesc('semester_id')
-            ->orderByRaw('count(*) desc')
-            ->get(['class.subject_id', 'class.faculty_id'])
-            ->groupBy(fn ($taught) => $titles[$taught->subject_id])
-            ->map(fn (Collection $taught) => $taught->pluck('faculty_id')->unique()->values());
     }
 }

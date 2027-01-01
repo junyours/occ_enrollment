@@ -723,6 +723,7 @@ class ScheduleLocksTest extends TestCase
         });
         Schema::create('subjects', function (Blueprint $table) {
             $table->id();
+            $table->string('type')->nullable();
             $table->string('subject_code');
             $table->string('descriptive_title');
             $table->timestamps();

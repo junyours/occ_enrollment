@@ -1,5 +1,6 @@
 import InstructorPicker from '@/Components/ScheduleForm/InstructorPicker';
 import { hoursWith, instructorsOf } from '@/Lib/assignInstructors';
+import { byDepartment } from '@/Lib/instructorOrder';
 import { cn, formatFullName } from '@/Lib/Utils';
 
 /**
@@ -7,9 +8,6 @@ import { cn, formatFullName } from '@/Lib/Utils';
  * have, or with one click from those who teach it already or taught it in another semester.
  */
 export default function InstructorPanel({ instructors, departmentId, subject, classes, hours, edits, chosen, onChoose }) {
-    const isOwn = (instructor) => instructor.department_id === departmentId;
-    const ownFirst = [...instructors.filter(isOwn), ...instructors.filter((instructor) => !isOwn(instructor))];
-
     // Who has left can't get a class any more.
     const listed = new Map(instructors.map((instructor) => [instructor.id, instructor]));
     const current = instructorsOf(subject.classes, edits, chosen).filter(({ id }) => listed.has(id));
@@ -45,12 +43,11 @@ export default function InstructorPanel({ instructors, departmentId, subject, cl
                 <div className="w-full sm:w-80">
                     <InstructorPicker
                         label="Instructor"
-                        instructors={ownFirst}
-                        groupOf={(instructor) => (isOwn(instructor) ? 'Your department' : 'Other departments')}
+                        groups={byDepartment(instructors, departmentId)}
                         value={chosen}
                         onChange={onChoose}
                         placeholder="Choose an instructor"
-                        availability={(_, id) => <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{hoursWith(hours, classes, edits, id)} h</span>}
+                        hoursOf={(id) => hoursWith(hours, classes, edits, id)}
                     />
                 </div>
                 {chosen !== null && (

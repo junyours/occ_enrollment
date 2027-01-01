@@ -125,6 +125,48 @@ class AssignInstructorsTest extends TestCase
         $this->assertSame([], $this->subjects(self::LAST_YEAR)->json('subjects.0.before'));
     }
 
+    public function test_the_schedule_pages_know_who_teaches_and_taught_a_subject(): void
+    {
+        $ethics = $this->subject('Ethics', ['laboratory_hours' => 2]);
+        // The same subject under another number.
+        $same = $this->subject(' ETHICS');
+        $networking = $this->subject('Networking');
+        $this->schedule($ethics, 1, 1, 'A', ['faculty_id' => self::SANTOS]);
+        $this->schedule($ethics, 1, 1, 'B', ['faculty_id' => self::RAMOS]);
+        $this->schedule($same, 3, 1, 'A', ['faculty_id' => self::RAMOS]);
+        $this->schedule($ethics, 1, 1, 'C');
+        $this->schedule($networking, 1, 1, 'A');
+
+        $this->schedule($ethics, 1, 1, 'A', ['faculty_id' => self::CRUZ], self::LAST_YEAR);
+        $this->schedule($ethics, 1, 1, 'B', ['faculty_id' => self::RAMOS], self::LAST_YEAR);
+        $this->schedule($ethics, 3, 1, 'A', ['faculty_id' => self::LEFT], self::FIRST);
+        $this->schedule($this->subject('Algorithms'), 1, 1, 'A', ['faculty_id' => self::CRUZ], self::FIRST);
+
+        $now = [['id' => self::RAMOS, 'sections' => 2], ['id' => self::SANTOS, 'sections' => 1]];
+        $of = fn (array $before) => [
+            $ethics => ['now' => $now, 'before' => $before],
+            $same => ['now' => $now, 'before' => $before],
+            $networking => ['now' => [], 'before' => []],
+        ];
+        $hours = [self::SANTOS => 5, self::RAMOS => 8];
+
+        // Who taught it in the department comes first, and for the GenEd office who taught it last.
+        $this->history()->assertOk()->assertExactJson(['department' => 1, 'hours' => $hours, 'subjects' => $of([self::CRUZ, self::LEFT])]);
+        $this->actingAs($this->person('gened_coordinator'));
+        $this->history()->assertOk()->assertExactJson(['department' => null, 'hours' => $hours, 'subjects' => $of([self::LEFT, self::CRUZ])]);
+    }
+
+    public function test_only_who_makes_schedules_gets_that(): void
+    {
+        $this->assertSame('{"department":1,"hours":{},"subjects":{}}', $this->history()->getContent());
+        $this->history(999)->assertNotFound();
+
+        foreach (['student', 'faculty', 'evaluator', 'registrar', 'nstp_director'] as $role) {
+            $this->actingAs($this->person($role));
+            $this->assertContains($this->history()->status(), [403, 404], $role);
+        }
+    }
+
     public function test_one_instructor_gets_several_sections_at_once(): void
     {
         $ethics = $this->subject('Ethics');
@@ -237,6 +279,11 @@ class AssignInstructorsTest extends TestCase
     private function subjects(int $semester = self::NOW): TestResponse
     {
         return $this->getJson(route('enrollment.assign-instructors.subjects', $semester));
+    }
+
+    private function history(int $semester = self::NOW): TestResponse
+    {
+        return $this->getJson(route('schedules.teaching-history', $semester));
     }
 
     private function address(int $semester = self::NOW): string

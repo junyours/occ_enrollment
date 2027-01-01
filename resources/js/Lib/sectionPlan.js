@@ -38,6 +38,9 @@ export const isSamePlace = (one, other) => one === other
 /** Back to the list: without a day and time, but still as long as it was. */
 export const offTheWeek = ({ count, length }) => ({ days: [], start: null, count, length });
 
+/** How many hours a week a subject has. */
+export const hoursOfSubject = (subject) => Number(subject?.lecture_hours ?? 0) + Number(subject?.laboratory_hours ?? 0);
+
 /** The schedules of a section, a second one after its class, each as it is saved. */
 export const schedulesOf = (classes) => classes.flatMap((cls) => [['main', cls], ['second', cls.secondary_schedule]]
     .filter(([, schedule]) => schedule)
@@ -52,7 +55,10 @@ export const schedulesOf = (classes) => classes.flatMap((cls) => [['main', cls],
             name: cls.subject.descriptive_title,
             code: cls.subject.subject_code,
             isNstp: cls.subject.type === 'nstp',
-            weekly: (Number(cls.subject.lecture_hours ?? 0) + Number(cls.subject.laboratory_hours ?? 0)) * 60 || 180,
+            isGened: cls.subject.type === 'gened',
+            subject: cls.subject.id,
+            hours: hoursOfSubject(cls.subject),
+            weekly: hoursOfSubject(cls.subject) * 60 || 180,
             room: schedule.room,
             instructor: cls.instructor && { ...cls.instructor.instructor_info, id: cls.faculty_id },
             saved: {

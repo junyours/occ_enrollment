@@ -7,11 +7,13 @@ use App\Services\FinalRating;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
+use App\Services\TeachingHistory;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicRecord;
 use App\Models\EnrolledStudent;
 use App\Models\Faculty;
 use App\Models\Room;
+use App\Models\SchoolYear;
 use App\Models\StudentGrade;
 use App\Models\Subject;
 use App\Models\SubjectSecondarySchedule;
@@ -79,12 +81,15 @@ class EnrollmentClassSchedulingController extends Controller
             ])
             ->withCount('Students')
             ->get();
+        $section = YearSection::find($request->yearSectionId);
 
         return response()->json([
             'classes' => $classes,
             // What the program head can't change here (see App\Services\ScheduleLocks).
             'locked_parts' => $locks->forSection($request->yearSectionId),
-            'school_year_id' => YearSection::whereKey($request->yearSectionId)->value('school_year_id'),
+            'school_year_id' => $section?->school_year_id,
+            // Its program, the way the sections page asks for one.
+            'course' => $section ? md5($section->course_id) : null,
         ]);
     }
 
@@ -92,6 +97,21 @@ class EnrollmentClassSchedulingController extends Controller
     public function getBusyTimes(int $schoolYearId, ScheduleConflicts $conflicts)
     {
         return response()->json($conflicts->busyTimes($schoolYearId));
+    }
+
+    /** What puts the instructors in order for a subject, for the pages of the program head and the GenEd office. */
+    public function getTeachingHistory(SchoolYear $schoolYear, TeachingHistory $history)
+    {
+        // The GenEd office schedules for all departments, so none of them comes first there.
+        $departmentId = Auth::user()->user_role === 'gened_coordinator'
+            ? null
+            : Faculty::where('faculty_id', Auth::id())->value('department_id');
+
+        return response()->json([
+            'department' => $departmentId,
+            'hours' => (object) $history->hours($schoolYear->id)->all(),
+            'subjects' => (object) $history->ofSemester($schoolYear, $departmentId)->all(),
+        ]);
     }
 
     public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
