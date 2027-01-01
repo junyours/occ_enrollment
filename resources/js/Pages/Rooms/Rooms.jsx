@@ -1,3 +1,4 @@
+import NeverFull from '@/Components/NeverFull';
 import PreLoader from '@/Components/preloader/PreLoader';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
@@ -10,6 +11,7 @@ import React, { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Label } from '@/Components/ui/label';
 import { Input } from '@/Components/ui/input';
+import { Switch } from '@/Components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Rooms() {
@@ -22,7 +24,9 @@ export default function Rooms() {
 
     const { data, setData, post, processing, errors, setError, clearErrors, reset } = useForm({
         room_name: '',
+        is_online: false,
     });
+    const onlineRoom = rooms.find((room) => room.is_online);
 
     const getRooms = async () => {
         await axios.post(route('rooms'))
@@ -140,15 +144,16 @@ export default function Rooms() {
                                         <TableRow key={room.id || index}>
                                             <TableCell className="font-medium">{room.room_name}</TableCell>
                                             <TableCell>
-                                                <span className={`px-2 py-1 rounded text-xs ${room.department_name_abbreviation
+                                                {room.is_online ? <NeverFull /> : <span className={`px-2 py-1 rounded text-xs ${room.department_name_abbreviation
                                                         ? 'bg-blue-100 text-blue-800'
                                                         : 'bg-gray-100 text-gray-500'
                                                     }`}>
                                                     {room.department_name_abbreviation || 'None'}
-                                                </span>
+                                                </span>}
                                             </TableCell>
                                             <TableCell>
-                                                {room.department_name_abbreviation ? (
+                                                {/* Every department can use an online room, so it is not given to one. */}
+                                                {room.department_name_abbreviation || room.is_online ? (
                                                     <Button
                                                         disabled={true}
                                                         variant="ghost"
@@ -178,7 +183,7 @@ export default function Rooms() {
                         <Button
                             onClick={() => {
                                 setOpenAddRoom(true);
-                                setData('room_name', '');
+                                setData({ room_name: '', is_online: false });
                                 clearErrors();
                             }}
                             className='w-full'
@@ -300,6 +305,27 @@ export default function Rooms() {
                                 </p>
                             )}
                         </div>
+
+                        <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+                            <div>
+                                <Label htmlFor="is_online">Online</Label>
+                                <p id="is_online_text" className="text-sm text-muted-foreground">
+                                    Never full: any number of classes can be there at the same time. Every department can use it.
+                                </p>
+                            </div>
+                            <Switch
+                                id="is_online"
+                                aria-describedby="is_online_text"
+                                checked={data.is_online}
+                                onCheckedChange={(isOnline) => setData('is_online', isOnline)}
+                            />
+                        </div>
+
+                        {onlineRoom && (data.is_online || /online/i.test(data.room_name)) && (
+                            <p className="text-sm text-amber-700 dark:text-amber-400">
+                                You already have {onlineRoom.room_name}. It is never full, so one is enough.
+                            </p>
+                        )}
                     </div>
 
                     <DialogFooter>

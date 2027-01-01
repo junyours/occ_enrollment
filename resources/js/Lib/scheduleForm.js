@@ -181,7 +181,7 @@ function groupsOf(rows) {
 }
 
 // How the busy times of one day are drawn. Those at the same time sit side by side,
-// and where three or more meet (online rooms), they become one block.
+// and where three or more meet, they become one block.
 export const blocksOf = (rows) => groupsOf(rows).flatMap(({ rows, start, end, places, lanes }, group) => (lanes > 2
     ? [{ rows, start, end, group, lane: 0, lanes: 1 }]
     : rows.map((row, i) => ({ rows: [row], start: row.start, end: row.end, group, lane: places[i], lanes }))));

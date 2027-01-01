@@ -13,7 +13,10 @@ class Room extends Model
     protected $fillable = [
         'department_id  ',
         'room_name',
+        'is_online',
     ];
+
+    protected $casts = ['is_online' => 'boolean'];
 
     protected $hidden = [
         'created_at',

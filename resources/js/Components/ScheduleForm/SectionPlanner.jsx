@@ -135,7 +135,7 @@ export default function SectionPlanner({
         );
     };
     const freeRoom = item && !isLocked('room') && clashes[item.key].length === 1 && clashes[item.key][0].part === 'room'
-        && rooms?.find(({ id }) => !inTheWay('room', id, item));
+        && rooms?.find(({ id, is_online }) => !is_online && !inTheWay('room', id, item));
 
     // The usual times to click, and while it is dragged every place where it fits.
     const times = (item && busy && !drag ? freeTimes(item, items, elsewhere, locked) : [])

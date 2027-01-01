@@ -7,6 +7,7 @@ use App\Models\SubjectSecondarySchedule;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Support\ClassSchedule;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
  *
  * NSTP sections keep their schedules in a table of their own and don't stop a
  * save here. busyTimes() does list them, so the pages can show them.
+ *
+ * An online room is never full: any number of classes can be there at once.
  */
 class ScheduleConflicts
 {
@@ -162,8 +165,8 @@ class ScheduleConflicts
             ->where('year_section.school_year_id', $schoolYearId)
             ->select(['class.id as class_id', 'class.year_section_id as section', 'class.faculty_id as instructor', 'class.class_code', 'subjects.descriptive_title']);
 
-        $of = fn ($query, string $table) => $query
-            ->addSelect(["{$table}.id", "{$table}.room_id as room", "{$table}.day", "{$table}.start_time", "{$table}.end_time"])
+        $of = fn ($query, string $table) => $this->addRoom($query, $table)
+            ->addSelect(["{$table}.id", "{$table}.day", "{$table}.start_time", "{$table}.end_time"])
             ->selectRaw('? as kind', [$table])
             ->get();
 
@@ -175,16 +178,25 @@ class ScheduleConflicts
 
     private function nstpSchedulesOf(int $schoolYearId): Collection
     {
-        return DB::table('nstp_section_schedules as nstp')
+        $schedules = DB::table('nstp_section_schedules as nstp')
             ->join('nstp_sections as section', 'section.id', '=', 'nstp.nstp_section_id')
             ->join('nstp_components as component', 'component.id', '=', 'section.nstp_component_id')
             ->where('section.school_year_id', $schoolYearId)
             ->select([
-                'nstp.id', 'nstp.room_id as room', 'nstp.faculty_id as instructor', 'nstp.day', 'nstp.start_time', 'nstp.end_time',
+                'nstp.id', 'nstp.faculty_id as instructor', 'nstp.day', 'nstp.start_time', 'nstp.end_time',
                 'section.section', 'section.nstp_component_id', 'component.component_name',
             ])
-            ->selectRaw("'nstp' as kind")
-            ->get();
+            ->selectRaw("'nstp' as kind");
+
+        return $this->addRoom($schedules, 'nstp')->get();
+    }
+
+    /** The room that a schedule keeps busy: none when it has no room yet or when it is online. */
+    private function addRoom(Builder $query, string $table): Builder
+    {
+        return $query
+            ->leftJoin('rooms', fn ($join) => $join->on('rooms.id', '=', "{$table}.room_id")->where('rooms.is_online', false))
+            ->addSelect('rooms.id as room');
     }
 
     private function classOf(YearSectionSubjects|SubjectSecondarySchedule $schedule): YearSectionSubjects

@@ -20,8 +20,11 @@ class RoomController extends Controller
             ->where('faculty_id', '=', $userId)
             ->first()->department_id;
 
-        return Room::select('id', 'room_name')
+        // An online room is for every department.
+        return Room::select('id', 'room_name', 'is_online')
             ->where('department_id', '=', $deptId)
+            ->orWhere('is_online', true)
+            ->orderBy('is_online')
             ->orderBy('room_name', 'ASC')
             ->get();
     }
@@ -33,7 +36,7 @@ class RoomController extends Controller
 
     public function rooms()
     {
-        $rooms = Room::select("rooms.id", "rooms.room_name", "department.department_name_abbreviation", "department_id")
+        $rooms = Room::select("rooms.id", "rooms.room_name", "rooms.is_online", "department.department_name_abbreviation", "department_id")
             ->leftJoin('department', 'rooms.department_id', '=', 'department.id')
             ->get();
 
@@ -57,8 +60,9 @@ class RoomController extends Controller
 
     public function add(Request $request)
     {
-        $request->validate([
-            'room_name' => 'required|string|max:255'
+        $room = $request->validate([
+            'room_name' => 'required|string|max:255',
+            'is_online' => 'boolean',
         ]);
 
         $roomExist = Room::where('room_name', $request->room_name)->first();
@@ -69,8 +73,6 @@ class RoomController extends Controller
             ]);
         }
 
-        Room::create([
-            'room_name' => $request->room_name
-        ]);
+        Room::create($room);
     }
 }

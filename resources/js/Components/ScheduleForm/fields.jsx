@@ -1,5 +1,6 @@
 // The fields that the schedule form and the section planner share.
 import { Check, Plus } from 'lucide-react';
+import NeverFull from '@/Components/NeverFull';
 import { Button } from '@/Components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { dayShort } from '@/Lib/scheduleForm';
@@ -92,13 +93,16 @@ export const RoomSelect = ({ rooms, value, onChange, disabled, invalid, placehol
         <SelectTrigger id="schedule-room" className={cn(FIELD, invalid && 'border-destructive')}>
             <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent>
+        {/* Never past the edge of a short window, where its last rooms could not be reached. */}
+        <SelectContent className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
             {rooms.map((room) => (
-                <SelectItem key={room.id} value={String(room.id)}>
-                    <span className="inline-flex items-center gap-2">{room.room_name} {availability('room', room.id)}</span>
+                <SelectItem key={room.id} value={String(room.id)} className={cn(room.is_online && 'bg-blue-50 dark:bg-blue-950/50')}>
+                    <span className="inline-flex items-center gap-2">
+                        {room.room_name} {room.is_online ? <NeverFull /> : availability('room', room.id)}
+                    </span>
                 </SelectItem>
             ))}
-            {rooms.length === 0 && (
+            {rooms.every((room) => room.is_online) && (
                 <p className="px-2 py-1.5 text-sm text-muted-foreground">No rooms are assigned to your department.</p>
             )}
         </SelectContent>

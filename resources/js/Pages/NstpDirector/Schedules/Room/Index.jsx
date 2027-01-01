@@ -3,6 +3,7 @@ import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import axios from "axios";
 import { Head } from "@inertiajs/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
+import { ShownAsList } from "@/Components/NeverFull";
 import ScheduleBar from "@/Components/ScheduleBar";
 import TimeTable from "@/Pages/ScheduleFormats/TimeTable";
 import { Check } from "lucide-react";
@@ -183,9 +184,10 @@ export default function Index() {
                             <Card id={room.id} className="w-full" key={room.id}>
                                 <CardHeader>
                                     <CardTitle className="text-4xl">{room.room_name} <span className="italic font-thin">({room.schedLength})</span></CardTitle>
+                                    {room.is_online && <ShownAsList />}
                                 </CardHeader>
                                 <CardContent>
-                                    {scheduleType == "timetable" ? (
+                                    {scheduleType == "timetable" && !room.is_online ? (
                                         <TimeTable data={room.schedules} />
                                     ) : (
                                         <TabularSchedule data={room.schedules} type="room" />

@@ -1,3 +1,4 @@
+import { ShownAsList } from '@/Components/NeverFull';
 import TimetableSkeleton from '@/Components/Skeletons/TimTableSckeleton';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -162,12 +163,13 @@ function RoomCard({ room, scheduleType, selectedDays }) {
     return (
         <Card className="w-full">
             <CardHeader>
-                <CardTitle className="text-3xl pb-4">
+                <CardTitle className={room.is_online ? 'text-3xl' : 'text-3xl pb-4'}>
                     {room.room_name} | {totalHours.toFixed(1)} hr
                 </CardTitle>
+                {room.is_online && <ShownAsList />}
             </CardHeader>
             <CardContent>
-                {scheduleType === 'timetable' ? (
+                {scheduleType === 'timetable' && !room.is_online ? (
                     <TimeTable data={filteredSchedules} />
                 ) : (
                     <TabularSchedule data={filteredSchedules} type="room" />

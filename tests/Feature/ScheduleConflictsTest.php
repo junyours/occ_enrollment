@@ -18,6 +18,8 @@ class ScheduleConflictsTest extends TestCase
     private const SCHOOL_YEAR = 1;
     private const PAST_SCHOOL_YEAR = 2;
 
+    private const ONLINE = 3;
+
     // Rooms 1 and 2, instructors 50 and 51.
     private const FREE = ['day' => 'Monday', 'start_time' => '07:30', 'end_time' => '10:30', 'room_id' => null, 'faculty_id' => null];
 
@@ -490,6 +492,31 @@ class ScheduleConflictsTest extends TestCase
         $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Saturday', 'room_id' => 1, 'faculty_id' => 50]);
     }
 
+    public function test_an_online_room_is_never_full(): void
+    {
+        $taken = $this->schedule('B', ['room_id' => self::ONLINE, 'faculty_id' => 50]);
+        $this->secondSchedule($taken, ['room_id' => self::ONLINE, 'day' => 'Friday']);
+        $this->nstpSchedule(self::SCHOOL_YEAR, ['room_id' => self::ONLINE, 'day' => 'Monday']);
+        $class = $this->schedule('A');
+        $second = $this->secondSchedule($class, ['day' => 'Saturday']);
+
+        $this->save($class, ['room_id' => self::ONLINE])->assertSessionHasNoErrors();
+        $this->saveSecond($second, ['day' => 'Friday', 'room_id' => self::ONLINE])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('year_section_subjects', ['id' => $class, 'day' => 'Monday', 'room_id' => self::ONLINE]);
+        $this->assertDatabaseHas('subject_secondary_schedule', ['id' => $second, 'day' => 'Friday', 'room_id' => self::ONLINE]);
+
+        // Online too, nobody teaches or takes two classes at once.
+        $what = 'Subject 1 (BSIT-1B) on Monday, 7:30 AM to 10:30 AM. Nothing was saved.';
+        $this->refused($this->save($class, ['room_id' => self::ONLINE, 'faculty_id' => 50]), "The instructor already teaches {$what}");
+        $sameSection = $this->schedule('B', ['day' => 'Tuesday']);
+        $this->refused($this->save($sameSection, ['room_id' => self::ONLINE]), "This section already has {$what}");
+
+        // So the form doesn't say that it is taken.
+        $busy = $this->getJson(route('schedules.busy-times', self::SCHOOL_YEAR))->assertOk()->json();
+        $this->assertCount(6, $busy);
+        $this->assertSame([null], array_unique(array_column($busy, 'room')));
+    }
+
     private function overlapping(int $schoolYearId = self::SCHOOL_YEAR): TestResponse
     {
         return $this->getJson(route('enrollment.overlapping-classes.students', $schoolYearId));
@@ -638,6 +665,7 @@ class ScheduleConflictsTest extends TestCase
         });
         Schema::create('rooms', function (Blueprint $table) {
             $table->id();
+            $table->boolean('is_online')->default(false);
         });
         Schema::create('year_section_subjects', function (Blueprint $table) {
             $table->id();
@@ -710,7 +738,7 @@ class ScheduleConflictsTest extends TestCase
         }
         DB::table('department')->insert(['id' => 1]);
         DB::table('course')->insert(['id' => 1, 'department_id' => 1]);
-        DB::table('rooms')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('rooms')->insert([['id' => 1, 'is_online' => false], ['id' => 2, 'is_online' => false], ['id' => self::ONLINE, 'is_online' => true]]);
         DB::table('school_years')->insert([
             ['id' => self::SCHOOL_YEAR, 'semester_id' => 1, 'start_date' => now()->subDay()->toDateString(), 'end_date' => now()->addDay()->toDateString()],
             ['id' => self::PAST_SCHOOL_YEAR, 'semester_id' => 2, 'start_date' => '2020-01-01', 'end_date' => '2020-01-31'],

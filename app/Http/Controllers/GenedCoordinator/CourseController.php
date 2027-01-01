@@ -191,7 +191,7 @@ class CourseController extends Controller
 
     public function getRoomsSchedules(Request $request)
     {
-        $rooms = Room::select('rooms.id', 'room_name')
+        $rooms = Room::select('rooms.id', 'room_name', 'is_online')
             ->with([
                 'Schedules' => function ($query) use ($request) {
                     // Primary schedules query

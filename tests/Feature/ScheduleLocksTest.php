@@ -748,6 +748,7 @@ class ScheduleLocksTest extends TestCase
         Schema::create('rooms', function (Blueprint $table) {
             $table->id();
             $table->string('room_name');
+            $table->boolean('is_online')->default(false);
             $table->timestamps();
         });
         Schema::create('year_section_subjects', function (Blueprint $table) {

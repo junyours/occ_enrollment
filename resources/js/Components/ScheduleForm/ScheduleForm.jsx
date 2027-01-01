@@ -221,7 +221,7 @@ export default function ScheduleForm({
     const problem = messages.find(({ tone }) => tone === 'stop')?.text;
 
     const freeRoom = clashes.length === 1 && clashes[0].part === 'room' && !isLocked('room')
-        && rooms?.find((room) => !inTheWay('room', room.id));
+        && rooms?.find((room) => !room.is_online && !inTheWay('room', room.id));
 
     // The other schedules of this section that are in the way, for the table above.
     const clashKeys = busy && isTimed
