@@ -758,12 +758,14 @@ class EnrollmentCourseSectionController extends Controller
             'start_time',
             'end_time',
             'credit_units',
-            'max_students'
+            'max_students',
+            'course_name_abbreviation as program'
         )
             ->where('subject_code', $request->subjectCode)
             ->where('school_year_id', $request->schoolYearId)
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
             ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
             ->with('SecondarySchedule')
             ->withCount('SubjectEnrolledStudents as student_count')
             ->get();

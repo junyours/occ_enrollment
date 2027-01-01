@@ -124,10 +124,11 @@ class SubjectsToRetake
         return YearSectionSubjects::query()
             ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
             ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
             ->where('school_year_id', $schoolYearId)
             ->whereIn('subject_id', $subjectIds)
             ->orderBy('class_code')
-            ->select(['year_section_subjects.id', 'class_code', 'subject_code', 'descriptive_title', 'day', 'start_time', 'end_time', 'credit_units', 'max_students'])
+            ->select(['year_section_subjects.id', 'class_code', 'subject_code', 'descriptive_title', 'day', 'start_time', 'end_time', 'credit_units', 'max_students', 'course_name_abbreviation as program'])
             ->with('SecondarySchedule')
             ->withCount('SubjectEnrolledStudents as student_count')
             ->get();

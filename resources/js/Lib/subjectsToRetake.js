@@ -14,7 +14,12 @@ export const GROUPS = [
 const TERMS = { 1: 'first semester', 2: 'second semester', 3: 'summer' };
 
 /** "Usually in the first semester", or nothing when their programs don't say. */
-export const usualText = (usual) => (usual.length === 0 ? '' : `Usually in the ${usual.map((id) => TERMS[id]).join(' and the ')}`);
+export function usualText(usual) {
+    if (usual.length === 0) return '';
+    if (usual.includes(1) && usual.includes(2)) return `Usually in both semesters${usual.includes(3) ? ' and the summer' : ''}`;
+
+    return `Usually in the ${usual.map((id) => TERMS[id]).join(' and the ')}`;
+}
 
 export const placesText = (places) => (places === 0 ? 'Full' : `${places} ${places === 1 ? 'place' : 'places'} left`);
 

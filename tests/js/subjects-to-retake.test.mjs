@@ -12,7 +12,7 @@ const programming = { id: 0, title: 'Programming 1', status: 'few', usual: [1], 
 const ethics = { id: 1, title: 'Ethics', status: 'later', usual: [1, 3], retaking: 2, places: 0, classes: [], students: [ana] };
 
 test('says when a subject is usually given, and what its classes have left', () => {
-    assert.deepEqual([[1, 3], [2], []].map(usualText), ['Usually in the first semester and the summer', 'Usually in the second semester', '']);
+    assert.deepEqual([[1, 3], [2], [1, 2], []].map(usualText), ['Usually in the first semester and the summer', 'Usually in the second semester', 'Usually in both semesters', '']);
     assert.deepEqual([0, 1, 9].map(placesText), ['Full', '1 place left', '9 places left']);
     assert.equal(classesText(programming), '2 classes, 1 place left');
     assert.deepEqual(classes.map(scheduleText), ['Monday and Wednesday 8:00 AM to 9:30 AM, and Friday 1:00 PM to 2:00 PM', 'No schedule yet']);

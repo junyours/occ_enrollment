@@ -13,7 +13,8 @@ test('says how many places are left', () => {
 
 test('offers the other classes that have places and fit', () => {
     const networking = { id: 50, descriptive_title: 'Networking', day: 'Monday', start_time: '08:00', end_time: '09:00', secondary_schedule: null };
-    const found = [item(1, 40), item(2, 38), item(3, 10, 'Monday'), item(4, 41, 'Tuesday')];
+    const seminar = { ...item(5, 10, 'Tuesday'), descriptive_title: 'Seminar' }; // The same code, but another subject.
+    const found = [item(1, 40), item(2, 38), item(3, 10, 'Monday'), item(4, 41, 'Tuesday'), seminar];
     const ids = (subjects) => othersWithPlaces(found[0], found, subjects).map(({ id }) => id);
 
     assert.deepEqual(ids([networking]), [2]);

@@ -26,7 +26,7 @@ function SearchSubject({ onSelect, selectedValue, searchSubjectClasses }) {
             isSelected={selectedValue === subject.value}
             isLast={index === filteredData.length - 1}
             onClick={() => {
-                searchSubjectClasses(subject.value);
+                searchSubjectClasses(subject.value, subject.label);
                 console.log(subject.value);
                 onSelect(subject)
             }}

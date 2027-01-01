@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, CircleHelp, X } from 'lucide-react'
+import { ArrowRight, CircleHelp, Pointer, X } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 import { cn } from '@/Lib/Utils'
@@ -13,6 +13,7 @@ const GAP = 12        // between the spotlight and the card
 const EDGE = 16       // the card keeps this far from the edges
 const PAD = 6         // around the spotlit element
 const CARD_WIDTH = 340
+const INTRO_WIDTH = 420
 
 const reducedMotion = () => typeof window !== 'undefined'
     && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -50,8 +51,8 @@ function bringIntoView(element) {
 
 // Where the card goes: beside the spotlight when it fits, along the top or
 // bottom edge on phones, centred when nothing is spotlit.
-function placeCard(hole, layer, height, preferred) {
-    const width = Math.min(CARD_WIDTH, layer.width - EDGE * 2)
+function placeCard(hole, layer, height, preferred, cardWidth) {
+    const width = Math.min(cardWidth, layer.width - EDGE * 2)
 
     if (!hole) {
         return { left: (layer.width - width) / 2, top: Math.max(EDGE, (layer.height - height) / 2), width }
@@ -59,9 +60,11 @@ function placeCard(hole, layer, height, preferred) {
 
     if (layer.width < 640) {
         const roomBelow = layer.height - hole.bottom
+        // Without room above it covers the end of the control, never its heading.
+        const fitsAbove = height + EDGE <= hole.top
         return {
             left: EDGE,
-            top: roomBelow >= hole.top ? layer.height - height - EDGE : EDGE,
+            top: roomBelow >= hole.top || !fitsAbove ? layer.height - height - EDGE : EDGE,
             width: layer.width - EDGE * 2,
         }
     }
@@ -86,7 +89,11 @@ function placeCard(hole, layer, height, preferred) {
 }
 
 /**
- * steps: [{ target?: CSS selector, title, body, placement?, next? }]
+ * steps: [{ target?: CSS selector, title, body, placement?, next?, isUsable?, pointAt? }]
+ * With isUsable, the buttons of the target can be used while the step shows it. A hand points
+ * at the one to click (`pointAt`, a CSS selector) for as long as it is there.
+ * The first one can be an introduction (`isIntro`, with an `icon`): it has no number, and shows
+ * only when the guide opens by itself.
  * onClose(reason): 'done' after the last step, 'skip' otherwise.
  * container: render inside this element (for example a drawer, whose focus
  * trap would block a guide drawn over the page); the page by default.
@@ -103,7 +110,11 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
 
     const step = open ? steps[index] : null
     const last = index === steps.length - 1
+    const numbered = steps.filter(({ isIntro }) => !isIntro)
+    const number = numbered.indexOf(step) + 1 // 0 on the introduction
+    const Icon = step?.icon
     const placed = Boolean(geometry)
+    const isUsable = Boolean(step?.isUsable && geometry?.hole)
 
     // Bring each step's control into view.
     useEffect(() => {
@@ -136,7 +147,10 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
                 hole.bottom = hole.top + hole.height
             }
 
-            const next = { layer: { width: layer.width, height: layer.height }, hole }
+            const button = findTarget(step.pointAt)?.getBoundingClientRect()
+            const point = button && { top: button.top - layer.top, left: button.left - layer.left, width: button.width, height: button.height }
+
+            const next = { layer: { width: layer.width, height: layer.height }, hole, point }
             const signature = JSON.stringify(next)
 
             if (signature !== previous) {
@@ -189,36 +203,47 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
             event.preventDefault()
             back()
         } else if (event.key === 'Tab') {
-            // Keep focus inside the card while the guide is open.
-            const focusable = [...cardRef.current.querySelectorAll('button:not([disabled])')]
-            const first = focusable[0]
-            const lastButton = focusable[focusable.length - 1]
+            // Keep focus inside the card, and what can be tried, while the guide is open.
+            const buttons = [cardRef.current, isUsable && findTarget(step.target)]
+                .filter(Boolean)
+                .flatMap((part) => [...part.querySelectorAll('button:not([disabled])')])
+            const from = buttons.indexOf(document.activeElement)
+            const to = from === -1 ? 0 : (from + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length
 
-            if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault()
-                lastButton.focus()
-            } else if (!event.shiftKey && document.activeElement === lastButton) {
-                event.preventDefault()
-                first.focus()
-            }
+            event.preventDefault()
+            buttons[to].focus()
         }
     }
+
+    // After something was tried, the keyboard is outside the card.
+    useEffect(() => {
+        if (!isUsable) return undefined
+
+        const onKeyOutside = (event) => {
+            if (['Tab', 'Escape'].includes(event.key) && !cardRef.current?.contains(event.target)) onKeyDown(event)
+        }
+
+        document.addEventListener('keydown', onKeyOutside, true)
+        return () => document.removeEventListener('keydown', onKeyOutside, true)
+    })
 
     if (!step) return null
 
     const hole = geometry?.hole ?? null
-    const place = geometry ? placeCard(hole, geometry.layer, cardHeight, step.placement) : null
+    const place = geometry ? placeCard(hole, geometry.layer, cardHeight, step.placement, step.isIntro ? INTRO_WIDTH : CARD_WIDTH) : null
 
     return createPortal(
         <div
             ref={layerRef}
             className={cn(
-                'pointer-events-auto inset-0 z-[70] overflow-hidden',
+                'inset-0 z-[70] overflow-hidden',
+                isUsable ? 'pointer-events-none' : 'pointer-events-auto',
                 container ? 'absolute rounded-[inherit]' : 'fixed'
             )}
         >
             {/* The dimmed screen with a hole over the spotlit control. It
-                takes every click, so only the guide's buttons respond. */}
+                takes every click, so only the guide's buttons respond, and
+                the control itself when it can be tried. */}
             <svg className="absolute inset-0 size-full" aria-hidden="true">
                 <defs>
                     <mask id={`${id}-mask`}>
@@ -229,6 +254,10 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
                     </mask>
                 </defs>
                 <rect width="100%" height="100%" fill="black" fillOpacity="0.55" mask={`url(#${id}-mask)`} />
+                {isUsable && (
+                    <path className="pointer-events-auto" fill="transparent" fillRule="evenodd"
+                        d={`M0 0H${geometry.layer.width}V${geometry.layer.height}H0Z M${hole.left} ${hole.top}H${hole.right}V${hole.bottom}H${hole.left}Z`} />
+                )}
             </svg>
 
             {hole && (
@@ -239,27 +268,38 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
                 />
             )}
 
+            {geometry?.point && (
+                <div aria-hidden="true" className="pointer-events-none absolute" style={geometry.point}>
+                    <span className="absolute -inset-1 rounded-xl ring-2 ring-primary shadow-[0_0_0_5px_hsl(var(--primary)/0.3)] motion-safe:animate-pulse" />
+                    <Pointer className="absolute left-1/2 top-full -mt-1 size-8 fill-white text-slate-900 drop-shadow-md motion-safe:animate-bounce" strokeWidth={1.5} />
+                </div>
+            )}
+
             <div
                 ref={cardRef}
                 role="dialog"
-                aria-modal="true"
+                aria-modal={isUsable ? undefined : 'true'}
                 aria-labelledby={`${id}-title`}
                 aria-describedby={`${id}-body`}
                 onKeyDown={onKeyDown}
-                className="absolute rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl motion-safe:transition-[top,left] motion-safe:duration-200"
+                className="pointer-events-auto absolute rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl motion-safe:transition-[top,left] motion-safe:duration-200"
                 style={place ? { top: place.top, left: place.left, width: place.width } : { visibility: 'hidden' }}
             >
                 <div className="flex items-start justify-between gap-3">
-                    <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-primary">
-                        {steps.length > 1 ? `Step ${index + 1} of ${steps.length}` : 'Guide'}
-                    </p>
+                    {step.isIntro ? (
+                        <span aria-hidden="true" className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary"><Icon className="size-5" /></span>
+                    ) : (
+                        <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-primary">
+                            {numbered.length > 1 ? `Step ${number} of ${numbered.length}` : 'Guide'}
+                        </p>
+                    )}
                     <Button type="button" variant="ghost" size="icon" onClick={() => onClose('skip')}
                         aria-label="Close guide" className="-mr-2 -mt-1 size-8 text-muted-foreground">
                         <X className="size-4" aria-hidden="true" />
                     </Button>
                 </div>
 
-                <h2 id={`${id}-title`} className="mt-1 text-base font-semibold leading-snug text-foreground">
+                <h2 id={`${id}-title`} className={cn('font-semibold leading-snug text-foreground', step.isIntro ? 'mt-3 text-lg' : 'mt-1 text-base')}>
                     {step.title}
                 </h2>
                 <div id={`${id}-body`} className="mt-1.5 space-y-2 text-sm leading-relaxed text-muted-foreground">
@@ -268,12 +308,12 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
 
                 <div className="mt-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-1.5" aria-hidden="true">
-                        {steps.length > 1 && steps.map((entry, position) => (
+                        {!step.isIntro && numbered.length > 1 && numbered.map((entry) => (
                             <span
                                 key={entry.title}
                                 className={cn(
                                     'h-1.5 rounded-full motion-safe:transition-all',
-                                    position === index ? 'w-4 bg-primary' : 'w-1.5 bg-muted-foreground/30'
+                                    entry === step ? 'w-4 bg-primary' : 'w-1.5 bg-muted-foreground/30'
                                 )}
                             />
                         ))}
@@ -293,7 +333,7 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
                 </div>
 
                 <p className="sr-only" aria-live="polite">
-                    {`Step ${index + 1} of ${steps.length}: ${step.title}`}
+                    {step.isIntro ? step.title : `Step ${number} of ${numbered.length}: ${step.title}`}
                 </p>
             </div>
         </div>,
@@ -301,12 +341,12 @@ export default function GuideTour({ steps, open, onClose, container = null }) {
     )
 }
 
-// The button that replays a guide; every guide uses the same one.
-export function GuideButton({ className, ...props }) {
+// The button that replays a guide; every guide uses the same one. With `compact` it is only the icon on phones.
+export function GuideButton({ compact = false, className, ...props }) {
     return (
-        <Button type="button" variant="ghost" className={cn('shrink-0 gap-2 text-muted-foreground hover:text-foreground', className)} {...props}>
+        <Button type="button" variant="ghost" className={cn('shrink-0 gap-2 text-muted-foreground hover:text-foreground', compact && 'max-sm:w-11 max-sm:px-0', className)} {...props}>
             <CircleHelp className="size-4" aria-hidden="true" />
-            Guide
+            <span className={compact ? 'max-sm:sr-only' : undefined}>Guide</span>
         </Button>
     )
 }
@@ -314,7 +354,7 @@ export function GuideButton({ className, ...props }) {
 /**
  * Runs one guide: on its own the first time `ready` turns true, and again
  * whenever `start()` is called. Steps whose control isn't on screen are
- * left out. A guide shows on its own once per person, on any device (it is
+ * left out, and so is the introduction after `start()`. A guide shows on its own once per person, on any device (it is
  * saved to their account); the Guide button replays it. Render `tour`
  * somewhere in the component.
  */
@@ -329,14 +369,16 @@ export function useGuide({ guide, steps, ready, container = null }) {
     const returnFocus = useRef(null)
     stepsRef.current = steps
 
-    const start = useCallback(() => {
-        const available = stepsRef.current().filter((step) => !step.target || findTarget(step.target))
+    const open = useCallback((withIntro) => {
+        const available = stepsRef.current()
+            .filter((step) => (withIntro || !step.isIntro) && (!step.target || findTarget(step.target)))
         if (available.length === 0) return
 
         returnFocus.current = document.activeElement
         setRun((current) => current + 1)
         setActive(available)
     }, [])
+    const start = useCallback(() => open(false), [open])
 
     const close = useCallback(() => {
         markSeen(seenKey)
@@ -351,9 +393,9 @@ export function useGuide({ guide, steps, ready, container = null }) {
         if (!ready || seen) return undefined
 
         // Let the screen settle (data, drawers sliding in) before starting.
-        const timer = window.setTimeout(start, 450)
+        const timer = window.setTimeout(() => open(true), 450)
         return () => window.clearTimeout(timer)
-    }, [ready, seen, start])
+    }, [ready, seen, open])
 
     return {
         start,

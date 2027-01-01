@@ -1,5 +1,6 @@
 // How many places a class has left, where staff pick classes for a student. Its limit is the one of
 // its section. A full class can still be added, but the page asks first (App\Services\EnrollmentCheck).
+import { sameSubject } from './sameSubject.js';
 import { readClass } from './studentNeeds.js';
 import { placesText } from './subjectsToRetake.js';
 
@@ -13,7 +14,7 @@ export const placesNote = (item) => (placesOf(item) < 0 ? `${-placesOf(item)} ov
 
 /** The other classes of the search that have places and fit beside the subjects on the page. */
 export const othersWithPlaces = (item, found, subjects) => found
-    .filter((other) => other.id !== item.id)
+    .filter((other) => other.id !== item.id && sameSubject(other, item))
     .map((other) => readClass(other, subjects.filter((subject) => !subject.isPendingRemoval)))
     .filter(({ fits }) => fits);
 

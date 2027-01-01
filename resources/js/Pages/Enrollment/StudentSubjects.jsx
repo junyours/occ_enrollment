@@ -9,6 +9,8 @@ import { AlertCircle, CirclePlus, Loader2, RefreshCw, Trash2, TriangleAlert, Und
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { isFull, shownFull } from '@/Lib/classPlaces';
 import { detectTwoScheduleConflict } from '@/Lib/ConflictUtilities';
+import { sameSubject } from '@/Lib/sameSubject';
+import { ownFirst } from '@/Lib/studentNeeds';
 import { Tabs, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import TimeTable from '../ScheduleFormats/TimeTable';
 import { Button } from '@/Components/ui/button';
@@ -191,7 +193,7 @@ export default function StudentSubjects() {
     const searchSubjectClasses = async (value) => {
         setGettingClasses(true);
         axios.post(route('subject.classes', { schoolYearId: schoolYear.id, subjectCode: value }))
-            .then(response => setSearchedClasses(response.data))
+            .then(response => setSearchedClasses(response.data.sort(ownFirst(courseName))))
             .catch(error => {
                 console.error(error);
                 setSearchedClasses([]);
@@ -261,6 +263,7 @@ export default function StudentSubjects() {
                 <StudentNeeds
                     studentIdNo={student.user_id_no}
                     schoolYearId={schoolYear.id}
+                    program={courseName}
                     subjects={currentSubjects}
                     onAdd={(classInfo) => { setEditing(true); handleStageAdd(classInfo); }}
                     onUndo={handleStageRemove}
@@ -427,7 +430,7 @@ export default function StudentSubjects() {
                                                     const conflict = mainConflict || secondConflict;
 
                                                     // Ensure we ignore subjects marked as "Pending Removal" when looking up duplicates
-                                                    const isCurrentlyEnrolled = currentSubjects.find(c => c.subject_code === classInfo.subject_code && !c.isPendingRemoval);
+                                                    const isCurrentlyEnrolled = currentSubjects.find(c => sameSubject(c, classInfo) && !c.isPendingRemoval);
 
                                                     return (
                                                         <TableRow key={classInfo.id} className={`${conflict && !isCurrentlyEnrolled ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground' : ''}`}>

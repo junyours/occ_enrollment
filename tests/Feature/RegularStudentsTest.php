@@ -249,7 +249,7 @@ class RegularStudentsTest extends TestCase
         $this->assertSame(['title' => 'Programming 1', 'status' => 'failed', 'term' => '1st sem 2026–2027', 'again' => false, 'usual' => [1]], Arr::except($needs[0], 'classes'));
         // With what the page needs to add it.
         $this->assertSame(
-            ['id' => $this->classes['2B IT101 Programming 1'], 'class_code' => 'BSIT-1B', 'subject_code' => 'IT101', 'descriptive_title' => 'Programming 1', 'day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA', 'credit_units' => 3, 'max_students' => 2, 'student_count' => 0, 'secondary_schedule' => null],
+            ['id' => $this->classes['2B IT101 Programming 1'], 'class_code' => 'BSIT-1B', 'subject_code' => 'IT101', 'descriptive_title' => 'Programming 1', 'day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA', 'credit_units' => 3, 'max_students' => 2, 'program' => 'BSIT', 'student_count' => 0, 'secondary_schedule' => null],
             $needs[0]['classes'][0],
         );
         $this->assertSame(['Ethics', 'dropped', []], [$needs[1]['title'], $needs[1]['status'], $needs[1]['classes']]);
