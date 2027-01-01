@@ -260,7 +260,7 @@ class CurriculumAudit
         })->all();
     }
 
-    /** The subject's entry in a curriculum: the same subject, or one of its codes with a similar title. */
+    /** The subject's entry in a curriculum, also when it has another code there. */
     public function entryFor(int $curriculumId, int $subjectId): ?array
     {
         $entries = $this->entries($curriculumId);
@@ -339,7 +339,7 @@ class CurriculumAudit
         return $this->keyCache[$subjectId];
     }
 
-    /** Same subject: same group, or exact code and title; with $loose, also one of its codes with a similar title. */
+    /** Same subject: same group, or exact code and title; with $loose, also one of its codes with a similar title, or the same title under another code. */
     public function sameSubject(int $a, int $b, bool $loose = true): bool
     {
         if ($a === $b || $this->key($a) === $this->key($b)) {
@@ -350,7 +350,22 @@ class CurriculumAudit
         }
         $subject = $this->subject($a);
 
-        return $this->codeAndTitleMatch($subject['code'], $subject['title'], $b);
+        return $this->names($subject['code'], $subject['title'], $b);
+    }
+
+    /** Whether a code and title (of a grade, say) name the subject: the same title, or one of its codes with a similar title. */
+    public function names(string $code, string $title, int $subjectId): bool
+    {
+        return $this->codeAndTitleMatch($code, $title, $subjectId)
+            || (!self::otherNstp($code, $this->subject($subjectId)['code']) && $this->sameTitle($title, $subjectId));
+    }
+
+    /** NSTP 1 and NSTP 2 can have the same title, so only the code tells them apart. */
+    public static function otherNstp(string $code, string $other): bool
+    {
+        [$code, $other] = [self::looseCode($code), self::looseCode($other)];
+
+        return $code !== $other && str_starts_with($code, 'NSTP') && str_starts_with($other, 'NSTP');
     }
 
     /** One of the subject's codes (its own or its group's) with a similar title. */

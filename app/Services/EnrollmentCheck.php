@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Checks the classes a student is about to be enrolled in:
  *
- * - "duplicate" (blocks): the same subject twice in the term, also under different
- *   codes (Curriculum > Same subjects);
+ * - "duplicate" (blocks): the same subject twice in the term. The title decides, since
+ *   curricula reuse codes: one title under two codes is the same subject, and one code can
+ *   be two subjects (MM108). Different titles can be joined in Curriculum > Same subjects;
  * - "passed" (warns): the student already passed the subject, under any of its codes;
  * - "prerequisite" and "standing" (warn): from the student's own curriculum, so a backlog
  *   student follows the one they started with; a subject that isn't in it uses the
@@ -35,7 +36,7 @@ class EnrollmentCheck
     private array $matches = [];
     private array $audits = [];
 
-    public function __construct(private StudentCurricula $curricula, private GradeRecords $records, private CurriculumAudit $audit)
+    public function __construct(private StudentCurricula $curricula, private GradeRecords $records, private CurriculumAudit $audit, private SubjectMatcher $matcher)
     {
     }
 
@@ -48,6 +49,7 @@ class EnrollmentCheck
     public function check(int $studentId, int $yearSectionId, array $classIds, ?array $newClassIds = null): array
     {
         $this->audit->reset();
+        $this->matcher->reset();
         $this->audits = [];
         $classIds = self::ids($classIds);
         $newClassIds = $newClassIds === null ? $classIds : array_values(array_intersect(self::ids($newClassIds), $classIds));
@@ -95,6 +97,7 @@ class EnrollmentCheck
     public function duplicates(array $classIds, array $newClassIds): array
     {
         $this->audit->reset();
+        $this->matcher->reset();
         $classes = $this->classes(self::ids($classIds));
         $messages = [];
         foreach (self::ids($newClassIds) as $classId) {
@@ -217,12 +220,11 @@ class EnrollmentCheck
         return $issues;
     }
 
-    /** The same code (as written, hyphens included), or the same subject by group or exact code and title. */
+    /** Another class in the list of the same subject. */
     private function duplicateIssue(array $class, array $classes): ?array
     {
         foreach ($classes as $other) {
-            $sameCode = CurriculumComparison::normalizeCode($other['code']) === CurriculumComparison::normalizeCode($class['code']);
-            if ($other['id'] === $class['id'] || (!$sameCode && !$this->audit->sameSubject($other['subject_id'], $class['subject_id'], false))) {
+            if ($other['id'] === $class['id'] || !$this->matcher->isSame($this->asSubject($other), $this->asSubject($class))) {
                 continue;
             }
             $message = CurriculumAudit::looseCode($other['code']) === CurriculumAudit::looseCode($class['code'])
@@ -233,6 +235,11 @@ class EnrollmentCheck
         }
 
         return null;
+    }
+
+    private function asSubject(array $class): array
+    {
+        return $this->matcher->subject($class['subject_id'], $class['code'], $class['title']);
     }
 
     /**
@@ -285,7 +292,7 @@ class EnrollmentCheck
 
         $records = array_values(array_filter($this->history, fn ($record) => !$record['transferee'] && (
             ($record['subject_id'] !== null && $this->audit->key($record['subject_id']) === $this->audit->key($subjectId))
-            || $this->audit->codeAndTitleMatch($record['code'], $record['title'], $subjectId)
+            || $this->audit->names($record['code'], $record['title'], $subjectId)
         )));
         usort($records, fn ($a, $b) => $b['order'] <=> $a['order']);
         $best = collect($records)->firstWhere('status', 'passed') ?? ($records[0] ?? null);

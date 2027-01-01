@@ -83,7 +83,12 @@ class EnrollmentCheckTest extends EnrollmentTestCase
         $issues = $this->check([$this->makeClass('Y1-now', $this->subjectId('IT101'))]);
         $this->assertSame(['Already passed (1.5, 1st sem 2024–2025).'], $this->messages($issues['IT101'], EnrollmentCheck::WARN));
 
-        // CS101 is a different code; once a program head groups it with IT101, the pass counts.
+        // Curricula reuse subjects under other codes, so the same title counts as passed.
+        $sameTitle = $this->addSubject('GE101', DB::table('subjects')->where('id', $this->subjectId('IT101'))->value('descriptive_title'));
+        $issues = $this->check([$this->makeClass('Y1-now', $sameTitle)]);
+        $this->assertSame(['Already passed as IT101 (1.5, 1st sem 2024–2025).'], $this->messages($issues['GE101'], EnrollmentCheck::WARN));
+
+        // CS101 has another title; once a program head groups it with IT101, the pass counts.
         $cs101 = $this->addSubject('CS101', 'Introduction to Computing');
         $class = $this->makeClass('Y1-now', $cs101);
         $this->assertSame([], $this->messages($this->check([$class])['CS101'], EnrollmentCheck::WARN));
@@ -139,14 +144,45 @@ class EnrollmentCheckTest extends EnrollmentTestCase
         $this->assertSame(['IT104 IT104 title is already in this list (another section).'], $this->messages($issues['IT104'], EnrollmentCheck::BLOCK));
         $this->assertSame([], $this->messages($issues['IT201'], EnrollmentCheck::BLOCK));
 
-        // Only added classes are reported, and a different code only once it's grouped.
+        // Only added classes are reported.
+        $this->assertSame([], app(EnrollmentCheck::class)->duplicates([$first, $other], [$other]));
+    }
+
+    public function test_the_title_tells_whether_it_is_the_same_subject(): void
+    {
         $check = app(EnrollmentCheck::class);
-        $this->assertSame([], $check->duplicates([$first, $other], [$other]));
-        $cs104 = $this->makeClass('Y1-now', $this->addSubject('CS104', 'IT104 title'));
-        $this->assertSame([], $check->duplicates([$first, $cs104], [$cs104]));
-        $group = DB::table('subject_groups')->insertGetId(['name' => 'IT104']);
-        DB::table('subject_group_members')->insert([['subject_group_id' => $group, 'subject_id' => $this->subjectId('IT104')], ['subject_group_id' => $group, 'subject_id' => DB::table('subjects')->where('subject_code', 'CS104')->value('id')]]);
-        $this->assertSame(['CS104 IT104 title is the same subject as IT104 IT104 title, which is already in this list.'], $check->duplicates([$first, $cs104], [$cs104]));
+        $pricing = $this->makeClass('Y1-now', $this->addSubject('MM108', 'Pricing Strategy'));
+        $refused = fn (string $code, string $title) => $check->duplicates([$pricing, $class = $this->makeClass('Y2-now', $this->addSubject($code, $title))], [$class]);
+
+        // A curriculum can use one code for two subjects, and another code for the same one.
+        $this->assertSame([], $refused('MM108', 'Seminar - Special Topics in Marketing Management'));
+        $this->assertSame(['MM110 Pricing Strategy is the same subject as MM108 Pricing Strategy, which is already in this list.'], $refused('MM110', 'Pricing Strategy'));
+        $this->assertSame(['MM108 Pricing Strategies is already in this list (another section).'], $refused('MM108', 'Pricing Strategies'));
+
+        // Two NSTP subjects can have the same title.
+        $nstp = [$this->makeClass('Y1-now', $this->addSubject('NSTP1', 'CWTS/ROTC/LTS')), $this->makeClass('Y1-now', $this->addSubject('NSTP2', 'CWTS/ROTC/LTS'))];
+        $this->assertSame([], $check->duplicates($nstp, $nstp));
+
+        // Another title is only the same subject once they are joined by hand.
+        $first = $this->addSubject('CS104', 'Programming Two');
+        $second = $this->addSubject('IT105', 'Intermediate Coding');
+        $classes = [$this->makeClass('Y1-now', $first), $this->makeClass('Y1-now', $second)];
+        $this->assertSame([], $check->duplicates($classes, [$classes[1]]));
+        $group = DB::table('subject_groups')->insertGetId(['name' => 'IT105']);
+        DB::table('subject_group_members')->insert([['subject_group_id' => $group, 'subject_id' => $first], ['subject_group_id' => $group, 'subject_id' => $second]]);
+        $this->assertSame(['IT105 Intermediate Coding is the same subject as CS104 Programming Two, which is already in this list.'], $check->duplicates($classes, [$classes[1]]));
+    }
+
+    public function test_a_subject_with_another_code_is_still_in_the_curriculum(): void
+    {
+        $notes = function (string $code, string $title) {
+            $issues = $this->check([$this->makeClass('Y2-now', $this->addSubject($code, $title))])[$code];
+
+            return array_filter($this->messages($issues, EnrollmentCheck::NOTE), fn (string $message) => str_starts_with($message, 'Not in the student'));
+        };
+
+        $this->assertSame([], $notes('CS201', 'IT201 title'));
+        $this->assertCount(1, $notes('CS202', 'Quantum Basket Weaving'));
     }
 
     // --- The student's curriculum --------------------------------------------

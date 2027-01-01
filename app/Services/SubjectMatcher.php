@@ -65,8 +65,7 @@ class SubjectMatcher
 
         $sameCode = $one['code'] !== '' && $one['code'] === $other['code'];
 
-        // NSTP 1 and NSTP 2 have the same title, so only the code tells them apart.
-        if (! $sameCode && str_starts_with($one['code'], 'NSTP') && str_starts_with($other['code'], 'NSTP')) {
+        if (CurriculumAudit::otherNstp($one['code'], $other['code'])) {
             return false;
         }
 
