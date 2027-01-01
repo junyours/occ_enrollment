@@ -3,11 +3,10 @@ import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/Components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { correction } from '@/Lib/semester';
 import CantDeleteDialog from '../../CantDeleteDialog';
 
 /** Asks before a class or its second schedule is deleted. A class with students stays, so this shows them instead. */
-function DeletionDialog({ open, setOpen, classInfo, type, section, getCLasses, forSchoolYear }) {
+function DeletionDialog({ open, setOpen, classInfo, type, section, getCLasses }) {
     const { toast } = useToast()
     const [deleting, setDeleting] = useState(false);
 
@@ -18,8 +17,8 @@ function DeletionDialog({ open, setOpen, classInfo, type, section, getCLasses, f
         setDeleting(true)
 
         const url = isSecond
-            ? route('delete-second-class', { id: classInfo.secondary_schedule.id, ...correction(forSchoolYear) })
-            : route('delete-main-class', { id: classInfo.id, ...correction(forSchoolYear) });
+            ? route('delete-second-class', { id: classInfo.secondary_schedule.id })
+            : route('delete-main-class', { id: classInfo.id });
 
         await axios.post(url)
             .then(async () => {

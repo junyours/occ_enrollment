@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { usePage, useForm } from "@inertiajs/react";
 import { cn } from "@/Lib/Utils"
-import { correction } from "@/Lib/semester";
 import { Button } from "@/Components/ui/button"
 import { SemesterNote } from "@/Components/SemesterNote";
 import { useToast } from "@/hooks/use-toast";
@@ -21,9 +20,27 @@ import YearLevelSections from "./CourseSectionPartials/YearLevelSections";
 import { useQuery } from "@tanstack/react-query";
 import SectionsDashboardSkeleton from "./Skeleton/SectionsDashboardSkeleton";
 import HistoryButtons from "@/Components/ui/HistoryButtons";
-import { CirclePause } from "lucide-react";
+import { formatDay } from "@/Pages/InstructorDashboard/dashboardUtils";
+import { CalendarClock, CirclePause, Lock } from "lucide-react";
 
-export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, allowEnrollment, viewOnly = false, forSchoolYear = false, semester, schoolYear }) {
+/** Above the sections of a semester in which nobody can be enrolled now. */
+function NotEnrolling({ status, starts }) {
+    if (status === 'preparing') return (
+        <SemesterNote icon={CalendarClock} title={`Enrollment opens on ${formatDay(starts, { weekday: undefined, month: 'long' })}`}>
+            Students can’t be enrolled until then.
+        </SemesterNote>
+    );
+
+    if (status === 'closed') return (
+        <SemesterNote icon={Lock} title="Enrollment is closed">
+            Students can’t be enrolled anymore, but you can still change the sections and schedules.
+        </SemesterNote>
+    );
+
+    return <SemesterNote icon={CirclePause} title="Enrollment is paused">Students can’t be enrolled right now.</SemesterNote>;
+}
+
+export default function EnrollmentCourseSection({ courseId, error, course, schoolYearId, enrollmentStarts, allowEnrollment, viewOnly = false, forSchoolYear = false, semester, schoolYear }) {
     const { auth } = usePage().props;
     const user = auth.user;
 
@@ -125,7 +142,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
             return;
         }
 
-        post(route('add.new.section', { schoolYearId, ...correction(forSchoolYear) }), {
+        post(route('add.new.section', { schoolYearId }), {
             onSuccess: async () => {
                 reset();
                 setIsDialogOpen(false);
@@ -150,7 +167,7 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
     };
 
     const submitEdit = (e) => {
-        post(route('edit.section', correction(forSchoolYear)), {
+        post(route('edit.section'), {
             onSuccess: async () => {
                 reset();
                 toast({
@@ -189,12 +206,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                 <PageTitle className="w-full" align="center"> {course.course_name} {course.major && ` MAJOR IN ${course.major}`}</PageTitle>
             </div>
 
-            {/* A closed semester has its own note, and the School Year page has no Enroll button. */}
-            {!allowEnrollment && !viewOnly && !forSchoolYear && (
-                <SemesterNote icon={CirclePause} title={auth.semester?.status === 'preparing' ? 'Enrollment is not open yet' : 'Enrollment is paused'}>
-                    Students can’t be enrolled right now. Everything else still works.
-                </SemesterNote>
-            )}
+            {/* The layout has a note when nothing can be changed, and the School Year page has no Enroll button. */}
+            {!allowEnrollment && !viewOnly && !forSchoolYear && <NotEnrolling status={auth.semester?.status} starts={enrollmentStarts} />}
 
             {isLoading ? (
                 <SectionsDashboardSkeleton />
@@ -237,6 +250,8 @@ export default function EnrollmentCourseSection({ courseId, error, course, schoo
                                     post={post}
                                     getEnrollmentCourseSection={refetch}
                                     sectionsLocked={sectionsLocked}
+                                    // Without scheduling, only how many students it takes can change.
+                                    canRename={sections.scheduling}
                                     showLockError={showLockError}
                                     setIsDownloading={setIsDownloading}
                                     schoolYearId={schoolYearId}

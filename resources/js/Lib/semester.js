@@ -8,7 +8,7 @@ export const semesterName = (semester) => `${semester.start_year}–${semester.e
 export const semesterTitle = (semester) => `${termName(semester)} ${semester.start_year}–${semester.end_year}`;
 
 /**
- * A closed semester can only be changed on the School Year page. The changes made there carry
- * this, so the server lets them through (app/Services/EnrollmentSemester.php).
+ * The students of a closed semester can only be moved to another section on the School Year page.
+ * The request from there carries this, so the server lets it through (app/Services/EnrollmentSemester.php).
  */
 export const correction = (forSchoolYear) => (forSchoolYear ? { correction: 1 } : {});

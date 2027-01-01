@@ -27,7 +27,7 @@ use Illuminate\Http\Request;
 
 class EnrollmentClassSchedulingController extends Controller
 {
-    public function viewRoomSchedules(EnrollmentSemester $semesters)
+    public function viewRoomSchedules(EnrollmentSemester $semesters, ScheduleLocks $locks)
     {
         $user = Auth::user();
         $schoolYear = $semesters->chosen();
@@ -36,11 +36,11 @@ class EnrollmentClassSchedulingController extends Controller
         return Inertia::render('Enrollment/ClassScheduling/RoomsSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
-            'viewOnly' => $semesters->isClosed($schoolYear),
+            'viewOnly' => $locks->isViewOnly($schoolYear, $departmentId),
         ]);
     }
 
-    public function viewFacultySchedules(EnrollmentSemester $semesters)
+    public function viewFacultySchedules(EnrollmentSemester $semesters, ScheduleLocks $locks)
     {
         $user = Auth::user();
         $schoolYear = $semesters->chosen();
@@ -49,11 +49,11 @@ class EnrollmentClassSchedulingController extends Controller
         return Inertia::render('Enrollment/ClassScheduling/FacultiesSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
-            'viewOnly' => $semesters->isClosed($schoolYear),
+            'viewOnly' => $locks->isViewOnly($schoolYear, $departmentId),
         ]);
     }
 
-    public function viewSubjectSchedules(EnrollmentSemester $semesters)
+    public function viewSubjectSchedules(EnrollmentSemester $semesters, ScheduleLocks $locks)
     {
         $user = Auth::user();
         $schoolYear = $semesters->chosen();
@@ -62,7 +62,7 @@ class EnrollmentClassSchedulingController extends Controller
         return Inertia::render('Enrollment/ClassScheduling/SubjectsSchedules', [
             'schoolYearId' => $schoolYear->id,
             'departmentId' => $departmentId,
-            'viewOnly' => $semesters->isClosed($schoolYear),
+            'viewOnly' => $locks->isViewOnly($schoolYear, $departmentId),
         ]);
     }
 
@@ -94,7 +94,7 @@ class EnrollmentClassSchedulingController extends Controller
         return response()->json($conflicts->busyTimes($schoolYearId));
     }
 
-    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
+    public function enrollmentUpdateMainClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
     {
         // Find the record by ID
         $class = YearSectionSubjects::find($request->id);
@@ -105,7 +105,6 @@ class EnrollmentClassSchedulingController extends Controller
         }
 
         $ownDepartment->guardSection($class->year_section_id);
-        $semesters->guardSection($class->year_section_id);
 
         // Update the record
         $conflicts->save($class, $locks->allowedChanges($class, [
@@ -117,7 +116,7 @@ class EnrollmentClassSchedulingController extends Controller
         ]));
     }
 
-    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
+    public function enrollmentUpdateSecondClass(Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
     {
         $class = SubjectSecondarySchedule::find($request->id);
         // Check if class exists
@@ -125,9 +124,7 @@ class EnrollmentClassSchedulingController extends Controller
             return response()->json(['message' => 'Class not found'], 404);
         }
 
-        $sectionId = YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id');
-        $ownDepartment->guardSection($sectionId);
-        $semesters->guardSection($sectionId);
+        $ownDepartment->guardSection(YearSectionSubjects::whereKey($class->year_section_subjects_id)->value('year_section_id'));
 
         // Update the record
         $conflicts->save($class, $locks->allowedChanges($class, [
@@ -142,11 +139,10 @@ class EnrollmentClassSchedulingController extends Controller
      * Saves what was changed in the week of a section, all of it or nothing. A schedule comes
      * with only the parts that changed, so what someone else saved meanwhile stays.
      */
-    public function enrollmentUpdateSection(int $yearSectionId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts, EnrollmentSemester $semesters)
+    public function enrollmentUpdateSection(int $yearSectionId, Request $request, ScheduleLocks $locks, OwnDepartment $ownDepartment, ScheduleConflicts $conflicts)
     {
         $section = YearSection::findOrFail($yearSectionId);
         $ownDepartment->guardSection($section->id);
-        $semesters->guardSection($section->id);
 
         $time = ['string', 'regex:/^(TBA|([01]\d|2[0-3]):[0-5]\d)$/'];
         $request->validate([

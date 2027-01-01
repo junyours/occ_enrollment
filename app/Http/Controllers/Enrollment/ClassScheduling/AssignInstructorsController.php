@@ -33,11 +33,12 @@ class AssignInstructorsController extends Controller
     public function view(): Response
     {
         $schoolYear = $this->semesters->chosen();
+        $departmentId = $this->departmentId();
 
         return Inertia::render('Enrollment/ClassScheduling/AssignInstructors', [
             'schoolYearId' => $schoolYear->id,
-            'departmentId' => $this->departmentId(),
-            'viewOnly' => $this->semesters->isClosed($schoolYear),
+            'departmentId' => $departmentId,
+            'viewOnly' => $this->locks->isViewOnly($schoolYear, $departmentId),
         ]);
     }
 
@@ -106,7 +107,6 @@ class AssignInstructorsController extends Controller
         }
 
         $classes->pluck('year_section_id')->unique()->each(fn ($sectionId) => $this->ownDepartment->guardSection($sectionId));
-        $this->semesters->guard($schoolYear->id);
 
         $conflicts->saveAll($schoolYear->id, array_map(fn ($change) => [
             $classes[$change['id']],

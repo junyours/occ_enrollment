@@ -1,6 +1,6 @@
 import { forwardRef, useState } from "react";
 import { Link } from "@inertiajs/react";
-import { CalendarClock, CircleCheckBig, FilePenLine, History, Presentation, Send, UserRoundX } from "lucide-react";
+import { CalendarClock, CalendarCog, CircleCheckBig, FilePenLine, History, Presentation, Send, UserRoundX } from "lucide-react";
 import { cn } from "@/Lib/Utils";
 import { semesterTitle, termName } from "@/Lib/semester";
 import { Button } from "@/Components/ui/button";
@@ -156,6 +156,19 @@ const Requests = ({ semester, teachers, oldest, today, about }) => (
     </Row>
 );
 
+/** It stays on until the registrar turns it off, so this asks for it before enrollment opens and after it ended. */
+const Scheduling = ({ semester, opens, departments, all, today, about }) => (
+    <Row
+        icon={CalendarCog}
+        tone="amber"
+        title={`Scheduling is still on for ${all ? "all departments" : new Intl.ListFormat("en", { type: "conjunction" }).format(departments)}`}
+        action={<RowButton asChild><Link href={route("school-year", { settings: semester.id })}>Open settings</Link></RowButton>}
+    >
+        {about}
+        {opens ? `Enrollment opens ${day(opens, today)}.` : "Enrollment has ended."} Program heads can still change the schedules.
+    </Row>
+);
+
 const NoTeacher = ({ classes: count, students }) => (
     <Row
         icon={Presentation}
@@ -185,7 +198,7 @@ const Unfinished = ({ classes: count, semesters, current }) => {
     );
 };
 
-const ROWS = { upload: Upload, no_dean: NoDean, deploy: Deploy, requests: Requests, no_teacher: NoTeacher, unfinished: Unfinished };
+const ROWS = { upload: Upload, no_dean: NoDean, deploy: Deploy, requests: Requests, scheduling: Scheduling, no_teacher: NoTeacher, unfinished: Unfinished };
 
 /** What only the registrar can do something about, with the button to do it. A row leaves once it is done. */
 export function Attention({ rows, semester, today, corner }) {

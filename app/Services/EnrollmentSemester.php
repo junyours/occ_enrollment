@@ -13,8 +13,11 @@ use Illuminate\Validation\ValidationException;
  * The semester that the enrollment pages show. They start on the one that is open for
  * enrollment, and people can switch to any other one in the menu.
  *
- * A closed semester can only be looked at there. Its old records are corrected on the School
- * Year page, which marks its changes with "correction" (resources/js/Lib/semester.js).
+ * Enrollment opens and closes by its dates, unless the registrar pauses it. The students of a
+ * closed semester can only be looked at there. On the School Year page they can still be moved
+ * to another section, which it marks with "correction" (resources/js/Lib/semester.js).
+ *
+ * The schedules don't follow these dates: the registrar turns scheduling on and off (ScheduleLocks).
  */
 class EnrollmentSemester
 {
@@ -70,7 +73,7 @@ class EnrollmentSemester
             'end_year' => $semester->end_year,
             'semester_id' => $semester->semester_id,
             'semester_name' => $semester->Semester?->semester_name,
-            'status' => $status === 'ongoing' && ! $semester->allow_enrollment ? 'paused' : $status,
+            'status' => $status !== 'closed' && ! $semester->allow_enrollment ? 'paused' : $status,
         ];
     }
 
@@ -79,10 +82,10 @@ class EnrollmentSemester
         return $this->status($semester) === 'closed';
     }
 
-    /** Whether students can be enrolled: not once it is closed, or while the registrar has "Allow Enrollment" off. */
+    /** Whether students can be enrolled: from the first day to the last, unless the registrar paused it. */
     public function canEnroll(SchoolYear $semester): bool
     {
-        return ! $this->isClosed($semester) && $semester->allow_enrollment;
+        return $this->status($semester) === 'ongoing' && $semester->allow_enrollment;
     }
 
     /** Stops a new enrollment, also one from a page that was opened before the registrar paused it. */

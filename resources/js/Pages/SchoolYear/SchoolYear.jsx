@@ -10,7 +10,7 @@ import DatePicker from '@/Components/DatePicker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { formatDateShort } from '@/Lib/Utils';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronUp, CircleAlert, Loader2, Pencil, Plus, Search, Settings2 } from 'lucide-react';
 import axios from 'axios';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -85,8 +85,9 @@ export default function SchoolYear() {
     const [showAll, setShowAll] = useState(false);
     const [openForm, setOpenForm] = useState(false);
     const [editingSchoolYear, setEditingSchoolYear] = useState(null);
-    const [selectedSchoolYear, setSelectedSchoolYear] = useState(null);
-    const [openSettings, setOpenSettings] = useState(false);
+    // The dashboard links to the settings of one semester.
+    const [settingsId, setSettingsId] = useState(() => canManage && Number(new URLSearchParams(window.location.search).get('settings')));
+    const [openSettings, setOpenSettings] = useState(!!settingsId);
     const [form, setForm] = useState(() => getNextSchoolYear([]));
     const [formErrors, setFormErrors] = useState({});
     const [submitting, setSubmitting] = useState(false);
@@ -106,6 +107,8 @@ export default function SchoolYear() {
     }, []);
 
     useEffect(() => { getSchoolYears(); }, [getSchoolYears]);
+    // Without it in the address, a reload or the Back button doesn't open them again.
+    useEffect(() => { if (settingsId) router.replace({ url: route('school-year', {}, false), preserveState: true }); }, []);
 
     const query = searchTerm.trim().toLowerCase().replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-');
     const filtered = schoolYears.filter((year) => `${year.start_year}-${year.end_year} ${year.semester_name} Semester ${getEnrollmentStatus(year)} ${isEnabled(year.is_current) ? 'current' : ''}`.toLowerCase().includes(query));
@@ -119,7 +122,8 @@ export default function SchoolYear() {
     }, {}));
     const visibleGroups = showAll ? groups : groups.slice(0, 3);
     const datesChanged = editingSchoolYear && (form.start_date !== editingSchoolYear.start_date || form.end_date !== editingSchoolYear.end_date);
-    const affectsActivePeriod = datesChanged && (isEnabled(editingSchoolYear.is_current) || ['Open', 'Paused'].includes(getEnrollmentStatus(editingSchoolYear)));
+    const isRunning = (year) => year.start_date <= year.status_date && year.status_date <= year.end_date;
+    const affectsActivePeriod = datesChanged && (isEnabled(editingSchoolYear.is_current) || isRunning(editingSchoolYear));
 
     const openEditor = (year = null) => {
         setEditingSchoolYear(year);
@@ -171,7 +175,7 @@ export default function SchoolYear() {
     };
 
     if (loading) return <PreLoader title="School years" />;
-    const cardProps = { canManage, onEdit: openEditor, onSettings: (year) => { setSelectedSchoolYear(year); setOpenSettings(true); } };
+    const cardProps = { canManage, onEdit: openEditor, onSettings: (year) => { setSettingsId(year.id); setOpenSettings(true); } };
 
     return (
         <div className="space-y-8">
@@ -213,7 +217,18 @@ export default function SchoolYear() {
                     </form>
                 </DialogContent>
             </Dialog>
-            {selectedSchoolYear && openSettings && <SchoolYearSettings key={selectedSchoolYear.id} schoolYearId={selectedSchoolYear.id} open={openSettings} setOpen={setOpenSettings} onUpdated={handleSettingsUpdated} />}
+            {openSettings && (
+                <SchoolYearSettings
+                    schoolYearId={settingsId}
+                    open
+                    setOpen={setOpenSettings}
+                    onUpdated={handleSettingsUpdated}
+                    onEditDates={(year) => {
+                        setOpenSettings(false);
+                        openEditor(year);
+                    }}
+                />
+            )}
         </div>
     );
 }

@@ -6,16 +6,21 @@ use App\Models\Department;
 use App\Models\ScheduleLock;
 use App\Models\SchoolYear;
 use App\Models\SubjectSecondarySchedule;
+use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
+use Closure;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The parts of the class schedules that the registrar has locked, by semester
- * and department. Only program heads are held to them: the GenEd coordinator
- * and the NSTP director save schedules through their own pages.
+ * Whether program heads can change the class schedules, by semester and department. The registrar
+ * turns scheduling on and off whenever they want, whatever the enrollment dates are. While it is
+ * on, they can still lock some parts.
  *
- * The department is the one the section's program belongs to, not the
+ * Only program heads are held to it: the GenEd coordinator and the NSTP director save schedules
+ * through their own pages. The department is the one the section's program belongs to, not the
  * program head's own.
  */
 class ScheduleLocks
@@ -37,16 +42,53 @@ class ScheduleLocks
         'instructor' => ['faculty_id'],
     ];
 
-    /** @return list<string> */
+    public function __construct(private EnrollmentSemester $semesters) {}
+
+    /** Every department with its switch and the parts that are locked while it is on. */
+    public function departments(int $schoolYearId): Collection
+    {
+        $locks = ScheduleLock::where('school_year_id', $schoolYearId)->get()->keyBy('department_id');
+
+        return Department::orderBy('id')
+            ->get(['id', 'department_name', 'department_name_abbreviation'])
+            ->map(fn (Department $department) => [
+                'id' => $department->id,
+                'name' => $department->department_name,
+                'abbreviation' => $department->department_name_abbreviation,
+                'open' => $this->isOn($locks->get($department->id)),
+                'locked_parts' => $locks->get($department->id)?->locked_parts ?? [],
+            ]);
+    }
+
+    /** The short names of the departments that have scheduling on, by the id of the semester. */
+    public function open(Collection $semesters): Collection
+    {
+        $departments = Department::orderBy('id')->pluck('department_name_abbreviation', 'id');
+        $off = ScheduleLock::whereIn('school_year_id', $semesters->pluck('id'))->get()
+            ->reject(fn (ScheduleLock $lock) => $this->isOn($lock))
+            ->groupBy('school_year_id');
+
+        return $semesters->mapWithKeys(fn (SchoolYear $semester) => [
+            $semester->id => $departments->except($off->get($semester->id)?->pluck('department_id'))->values(),
+        ]);
+    }
+
+    /** Whether scheduling is on for a department. */
+    public function isOpen(int $schoolYearId, ?int $departmentId): bool
+    {
+        return $this->isOn($this->lock($schoolYearId, $departmentId));
+    }
+
+    /**
+     * What a department's program head can't change: every part while scheduling is off.
+     *
+     * @return list<string>
+     */
     public function forDepartment(int $schoolYearId, ?int $departmentId): array
     {
-        if (! $departmentId) {
-            return [];
-        }
+        $lock = $this->lock($schoolYearId, $departmentId);
 
-        return ScheduleLock::where('school_year_id', $schoolYearId)
-            ->where('department_id', $departmentId)
-            ->first()?->locked_parts ?? [];
+        return $this->isOn($lock) ? $lock?->locked_parts ?? [] : array_keys(self::PARTS);
     }
 
     /** @return list<string> */
@@ -109,28 +151,79 @@ class ScheduleLocks
         }
     }
 
+    /**
+     * Stops a new name or size for a section. How many students it takes is part of enrolling too,
+     * so that can also change while scheduling is off, until enrollment ends.
+     */
+    public function guardEditing(YearSection $section, array $changes): void
+    {
+        if ($this->isOpen($section->school_year_id, $section->Course->department_id)) {
+            return;
+        }
+
+        $isRenamed = (string) $changes['section'] !== (string) $section->section;
+
+        if ($isRenamed || $this->semesters->isClosed($section->SchoolYear)) {
+            $this->refuse();
+        }
+    }
+
+    /**
+     * Whether a page with schedules can only be looked at. That is a closed semester, unless
+     * scheduling is on in it for this program head.
+     */
+    public function isViewOnly(SchoolYear $semester, ?int $departmentId): bool
+    {
+        return $this->semesters->isClosed($semester)
+            && ! (Auth::user()->user_role === 'program_head' && $this->isOpen($semester->id, $departmentId));
+    }
+
+    /** Turns scheduling on or off for one department, or for all of them. The locked parts are kept. */
+    public function turn(bool $on, int $schoolYearId, ?int $departmentId, ?int $userId): void
+    {
+        $this->change($schoolYearId, $departmentId, $userId, fn () => ['is_open' => $on]);
+    }
+
+    /** Turns it off for a new department in the semesters that are already closed, as it is for the others. */
+    public function turnOffPast(int $departmentId, int $userId): void
+    {
+        $this->semesters->all()
+            ->filter(fn (SchoolYear $semester) => $this->semesters->isClosed($semester))
+            ->each(fn (SchoolYear $semester) => $this->turn(false, $semester->id, $departmentId, $userId));
+    }
+
     /** Locks or unlocks parts for one department, or for all of them. */
     public function set(int $schoolYearId, ?int $departmentId, array $parts, bool $locked, ?int $userId): void
     {
-        DB::transaction(function () use ($schoolYearId, $departmentId, $parts, $locked, $userId) {
+        $this->change($schoolYearId, $departmentId, $userId, function (ScheduleLock $lock) use ($parts, $locked) {
+            $next = $locked ? [...$lock->locked_parts, ...$parts] : array_diff($lock->locked_parts, $parts);
+
+            return ['locked_parts' => array_values(array_intersect(array_keys(self::PARTS), $next))];
+        });
+    }
+
+    private function change(int $schoolYearId, ?int $departmentId, ?int $userId, Closure $changes): void
+    {
+        DB::transaction(function () use ($schoolYearId, $departmentId, $userId, $changes) {
             // One change at a time, so two quick clicks can't undo each other.
             SchoolYear::whereKey($schoolYearId)->lockForUpdate()->firstOrFail(['id']);
 
-            $departmentIds = $departmentId ? [$departmentId] : Department::pluck('id');
-
-            foreach ($departmentIds as $id) {
-                $current = $this->forDepartment($schoolYearId, $id);
-                $next = $locked ? [...$current, ...$parts] : array_diff($current, $parts);
-
-                ScheduleLock::updateOrCreate(
-                    ['school_year_id' => $schoolYearId, 'department_id' => $id],
-                    [
-                        'locked_parts' => array_values(array_intersect(array_keys(self::PARTS), $next)),
-                        'updated_by' => $userId,
-                    ],
-                );
+            foreach ($departmentId ? [$departmentId] : Department::pluck('id') as $id) {
+                $lock = ScheduleLock::firstOrNew(['school_year_id' => $schoolYearId, 'department_id' => $id]);
+                $lock->fill([...$changes($lock), 'updated_by' => $userId])->save();
             }
         });
+    }
+
+    private function lock(int $schoolYearId, ?int $departmentId): ?ScheduleLock
+    {
+        return ScheduleLock::where('school_year_id', $schoolYearId)->where('department_id', $departmentId)->first();
+    }
+
+    /** It is on until the registrar turns it off, so also for a department without a row. */
+    private function isOn(?ScheduleLock $lock): bool
+    {
+        return $lock?->is_open ?? true;
     }
 
     private function sectionOf(YearSectionSubjects|SubjectSecondarySchedule $schedule): ?int

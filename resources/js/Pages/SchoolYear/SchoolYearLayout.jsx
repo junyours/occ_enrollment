@@ -1,5 +1,7 @@
 import React from 'react'
 import { usePage, Link, Head } from '@inertiajs/react'
+import { Lock } from 'lucide-react'
+import { SemesterNote } from '@/Components/SemesterNote'
 import { PageTitle } from '@/Components/ui/PageTitle'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import {
@@ -17,7 +19,7 @@ import FacultySchedules from '../Enrollment/ClassScheduling/FacultiesSchedules'
 import SubjectsSchedules from '../Enrollment/ClassScheduling/SubjectsSchedules'
 import SubjectsList from '../Enrollment/SubjectsList'
 
-export default function SchoolYearLayout({ schoolYear, semester, courses, error, courseId, yearlevel, section, yearSectionId, courseName, hashedCourseId, studentIdNo, departmentId }) {
+export default function SchoolYearLayout({ schoolYear, semester, courses, error, courseId, yearlevel, section, yearSectionId, courseName, hashedCourseId, studentIdNo, departmentId, schedulesClosed }) {
 
     const { url: currentUrl } = usePage()
 
@@ -125,6 +127,9 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
                 <SubjectsList schoolYearId={schoolYear.id} />
             )}
 
+            {/* Nobody else ever changes them here. */}
+            {schedulesClosed && userRole === 'program_head' && <SemesterNote icon={Lock} title="Closed, view only" />}
+
             {course ? (
                 <EnrollmentCourseSection
                     error={error}
@@ -132,6 +137,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
                     course={course}
                     schoolYearId={schoolYear.id}
                     forSchoolYear={true}
+                    viewOnly={schedulesClosed}
                     semester={semester}
                     schoolYear={schoolYear}
                 />
@@ -146,7 +152,7 @@ export default function SchoolYearLayout({ schoolYear, semester, courses, error,
                     section={section}
                     yearSectionId={yearSectionId}
                     courseName={courseName}
-                    forSchoolYear={true}
+                    viewOnly={schedulesClosed}
                     schoolYearId={schoolYear.id}
                 />
             )}

@@ -149,15 +149,37 @@ class EnrollmentSemesterTest extends TestCase
         $this->threeSemesters();
         DB::table('school_years')->update(['allow_enrollment' => false]);
 
-        // Only the one within its dates is paused. The others are not open yet, or not anymore.
+        // Also one that is not open yet, because it won't open on its first day. A closed one stays closed.
         $response = $this->open('/enrollment-statistics')->assertJsonPath('props.auth.semester.status', 'paused');
-        $this->assertSame(['preparing', 'paused', 'closed'], array_column($response->json('props.auth.semesters'), 'status'));
+        $this->assertSame(['paused', 'paused', 'closed'], array_column($response->json('props.auth.semesters'), 'status'));
 
         // It stays the semester that people start on, and its sections can still be changed.
         $this->open('/enrollment/'.md5('1'))
             ->assertJsonPath('props.schoolYearId', 2)
             ->assertJsonPath('props.allowEnrollment', false)
             ->assertJsonPath('props.viewOnly', false);
+    }
+
+    public function test_enrollment_opens_and_closes_by_its_dates(): void
+    {
+        $this->threeSemesters();
+        DB::table('year_section')->insert(['id' => 3, 'school_year_id' => 3, 'course_id' => 1, 'year_level_id' => 1, 'section' => 'A']);
+        $program = '/enrollment/'.md5('1');
+
+        foreach ([
+            '2027-01-04 23:59:59' => false,
+            '2027-01-05 00:00:00' => true,
+            '2027-01-31 23:59:59' => true,
+            '2027-02-01 00:00:00' => false,
+        ] as $at => $isOpen) {
+            $this->travelTo($at);
+            $this->open("{$program}?semester=3")
+                ->assertJsonPath('props.enrollmentStarts', '2027-01-05')
+                ->assertJsonPath('props.allowEnrollment', $isOpen);
+
+            $page = $this->open("{$program}/enroll-student/First-Year?section=A&semester=3");
+            $isOpen ? $page->assertOk() : $page->assertRedirect("{$program}?semester=3");
+        }
     }
 
     public function test_the_old_address_leads_to_the_statistics(): void

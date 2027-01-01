@@ -5,10 +5,8 @@ export const SCHEDULE_PARTS = [
     { key: 'time', label: 'Time' },
     { key: 'room', label: 'Room' },
     { key: 'instructor', label: 'Instructor' },
-    { key: 'classes', label: 'Add & delete' },
+    { key: 'classes', label: 'Add and delete' },
 ];
-
-export const ALL_PARTS = SCHEDULE_PARTS.map((part) => part.key);
 
 // What the edit form can change; a second schedule keeps the class's instructor.
 const MAIN_FIELDS = ['day', 'time', 'room', 'instructor'];

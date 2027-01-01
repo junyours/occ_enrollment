@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\SchoolYear;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
@@ -18,6 +19,9 @@ class RegistrarDashboard
     /** Days before a grade upload closes that its missing grades need attention. */
     private const CLOSING_SOON = 3;
 
+    /** Days before enrollment opens that scheduling which is still on needs attention. */
+    private const OPENING_SOON = 7;
+
     /** "Coming up" looks this many days ahead, and lists this many dates. */
     private const DAYS_AHEAD = 45;
 
@@ -30,6 +34,7 @@ class RegistrarDashboard
         private EnrollmentSemester $semesters,
         private EnrollmentStatistics $statistics,
         private GradeDeployment $deployment,
+        private ScheduleLocks $locks,
     ) {}
 
     public function build(): array
@@ -56,6 +61,7 @@ class RegistrarDashboard
                 $this->noDean($departments),
                 ...$this->toDeploy($graded, $verified),
                 ...$this->requests($semesters),
+                ...$this->scheduling($semesters),
                 $this->noTeacher($current),
                 $this->unfinished($semesters),
             ])),
@@ -345,6 +351,32 @@ class RegistrarDashboard
             ->all();
     }
 
+    /**
+     * Semesters whose schedules can still change, although enrollment is about to open or has
+     * ended. While students enroll it is normal: then sections are still opened and moved.
+     */
+    private function scheduling(Collection $semesters): array
+    {
+        $soon = today()->addDays(self::OPENING_SOON)->toDateString();
+        $due = $semesters->filter(fn (SchoolYear $semester) => match ($semester->enrollmentStatus()) {
+            'scheduled' => $semester->start_date <= $soon,
+            'closed' => true,
+            default => false,
+        });
+        $open = $this->locks->open($due);
+        $departments = Department::count();
+
+        return $due->filter(fn (SchoolYear $semester) => $open[$semester->id]->isNotEmpty())
+            ->map(fn (SchoolYear $semester) => [
+                'type' => 'scheduling',
+                'semester' => $this->semesters->describe($semester),
+                'opens' => $semester->enrollmentStatus() === 'scheduled' ? $semester->start_date : null,
+                'departments' => $open[$semester->id],
+                'all' => $open[$semester->id]->count() === $departments,
+            ])
+            ->all();
+    }
+
     private function noTeacher(SchoolYear $semester): ?array
     {
         $found = $this->taughtByNobody($semester)
@@ -461,7 +493,10 @@ class RegistrarDashboard
         }
 
         foreach ($semesters as $semester) {
-            $add('enrollment_opens', $semester->id, $semester->start_date);
+            if ($semester->allow_enrollment) {
+                $add('enrollment_opens', $semester->id, $semester->start_date);
+            }
+
             $add('enrollment_closes', $semester->id, $semester->end_date);
         }
 

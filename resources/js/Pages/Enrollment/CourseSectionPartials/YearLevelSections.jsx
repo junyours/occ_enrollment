@@ -9,7 +9,6 @@ import { Badge } from "@/Components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import axios from 'axios';
 import { cn } from "@/Lib/Utils";
-import { correction } from "@/Lib/semester";
 import CantDeleteDialog from "../CantDeleteDialog";
 import {
     Users, BookOpen, UserPlus, FileStack, Pencil,
@@ -25,7 +24,7 @@ function YearLevelSections({
     yearLevel, editing, data, sectionOnChange, errors, maxStudentsOnChange,
     setEditing, reset, clearErrors, forSchoolYear = false, courseId, courseName, setData,
     submitEdit, post, getEnrollmentCourseSection, setIsDownloading,
-    schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, showLockError
+    schoolYearId, schoolYear, allowEnrollment, viewOnly, sectionsLocked, canRename, showLockError
 }) {
     const user = usePage().props.auth.user;
     const userRole = user.user_role;
@@ -36,7 +35,7 @@ function YearLevelSections({
     const [sortOrder, setSortOrder] = useState("name-asc");
 
     const deleteSection = (id) => {
-        post(route('delete.section', { id, ...correction(forSchoolYear) }), {
+        post(route('delete.section', { id }), {
             onSuccess: async () => {
                 await getEnrollmentCourseSection();
                 setSelectedSection(null);
@@ -189,7 +188,7 @@ function YearLevelSections({
                                     return (
                                         <TableRow key={section.id} className="bg-muted/30">
                                             <TableCell>
-                                                <Input onChange={sectionOnChange} name="section" className={cn("w-20", errors.section && "border-red-500")} value={data.section} />
+                                                <Input onChange={sectionOnChange} name="section" aria-label="Section name" disabled={!canRename} className={cn("w-20", errors.section && "border-red-500")} value={data.section} />
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex items-center gap-2">
@@ -267,7 +266,7 @@ function YearLevelSections({
                                 <div key={section.id} className="border rounded-lg p-4 bg-muted/20 space-y-4">
                                     <div>
                                         <label className="text-sm font-medium mb-1 block">Section Name</label>
-                                        <Input onChange={sectionOnChange} name="section" className={cn("w-full", errors.section && "border-red-500")} value={data.section} />
+                                        <Input onChange={sectionOnChange} name="section" aria-label="Section name" disabled={!canRename} className={cn("w-full", errors.section && "border-red-500")} value={data.section} />
                                     </div>
                                     <div>
                                         <label className="text-sm font-medium mb-1 block">Max Students</label>

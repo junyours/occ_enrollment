@@ -20,9 +20,9 @@ export function getEnrollmentStatus(schoolYear, today) {
     const start = schoolYear.start_date?.slice(0, 10);
     const end = schoolYear.end_date?.slice(0, 10);
     if (!isValidDate(start) || !isValidDate(end) || start > end) return 'Closed';
-    if (date < start) return 'Scheduled';
     if (date > end) return 'Closed';
-    return isEnabled(schoolYear.allow_enrollment) ? 'Open' : 'Paused';
+    if (!isEnabled(schoolYear.allow_enrollment)) return 'Paused';
+    return date < start ? 'Scheduled' : 'Open';
 }
 
 export const getEnrollmentStatusClass = (status) => ({

@@ -9,6 +9,7 @@ use App\Http\Middleware\LogAuthenticatedUserActivity;
 use App\Models\User;
 use App\Services\ScheduleConflicts;
 use App\Services\ScheduleLocks;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -61,8 +62,9 @@ class ScheduleLocksTest extends TestCase
         $this->partialMock(ScheduleConflicts::class, fn ($mock) => $mock->shouldReceive('clashOf')->andReturnNull());
 
         $this->createTables();
-        // The real migration, so the test also covers its table.
+        // The real migrations, so the tests also cover the table. The second one turns scheduling off in the past semester.
         (require database_path('migrations/2026_12_24_100000_create_schedule_locks_table.php'))->up();
+        $this->switchMigration()->up();
 
         $this->head = $this->person('program_head', 1);
         $this->registrar = $this->person('registrar');
@@ -210,9 +212,10 @@ class ScheduleLocksTest extends TestCase
         $otherDepartment = $this->schedule(2);
         $otherSemester = $this->schedule(1, [], self::PAST_SCHOOL_YEAR);
 
+        $this->turn(true, 1, self::PAST_SCHOOL_YEAR);
+
         $this->saveMain($locked, self::PARTS['day'])->assertSessionHasErrors('schedule_lock');
-        // That semester is closed, so this is a correction from the School Year page.
-        $this->saveMain($otherSemester, [...self::PARTS['day'], 'correction' => 1])->assertSessionHasNoErrors();
+        $this->saveMain($otherSemester, self::PARTS['day'])->assertSessionHasNoErrors();
         $this->post(route('get.enrollment.course.section', [md5('1'), self::SCHOOL_YEAR]))
             ->assertJsonPath('locked_parts', array_keys(ScheduleLocks::PARTS))
             ->assertJsonPath('year_levels.0.year_section.0.section', 'A');
@@ -224,26 +227,156 @@ class ScheduleLocksTest extends TestCase
         $this->post(route('get.enrollment.course.section', [md5('2'), self::SCHOOL_YEAR]))->assertJsonPath('locked_parts', []);
     }
 
-    public function test_a_closed_semester_only_takes_corrections(): void
+    public function test_the_switch_decides_whatever_the_enrollment_dates_are(): void
     {
-        $class = $this->schedule(1);
-        $second = $this->secondSchedule($class);
-        DB::table('school_years')->where('id', self::SCHOOL_YEAR)->update(['end_date' => now()->subDay()->toDateString()]);
-        $before = $this->scheduleRows();
-
-        foreach ($this->scheduleActions($class, $second) as $name => $action) {
-            $refusal = $action()->exception;
-            $this->assertInstanceOf(ValidationException::class, $refusal, $name);
-            $this->assertSame(['schedule_lock' => ['This semester is closed, so it can only be viewed. Nothing was saved.']], $refusal->errors(), $name);
-            $this->assertEquals($before, $this->scheduleRows(), $name);
-        }
-
-        // The School Year page marks its changes.
-        foreach ($this->scheduleActions($class, $second, ['correction' => 1]) as $name => $action) {
-            $this->assertNull($action()->exception, $name);
-            $this->assertNotEquals($before, $this->scheduleRows(), $name);
+        foreach (['before enrollment opens' => [3, 9], 'while it is open' => [-3, 3], 'after it ended' => [-9, -3]] as $when => [$starts, $ends]) {
+            $this->enrollment($starts, $ends);
+            $class = $this->schedule(1);
+            $second = $this->secondSchedule($class);
             $before = $this->scheduleRows();
+
+            $this->turn(false);
+            foreach ($this->scheduleActions($class, $second) as $name => $action) {
+                $refusal = $action()->exception;
+                $this->assertInstanceOf(ValidationException::class, $refusal, "{$name} {$when}");
+                $this->assertSame(['schedule_lock' => ['This cannot be changed right now. Nothing was saved.']], $refusal->errors(), "{$name} {$when}");
+                $this->assertEquals($before, $this->scheduleRows(), "{$name} {$when}");
+            }
+            // The mark that lets students be moved in a closed semester does nothing here.
+            $this->postJson(route('delete-main-class', [$class, 'correction' => 1]))->assertJsonValidationErrors('schedule_lock');
+
+            $this->turn(true);
+            foreach ($this->scheduleActions($class, $second) as $name => $action) {
+                $this->assertNull($action()->exception, "{$name} {$when}");
+                $this->assertNotEquals($before, $this->scheduleRows(), "{$name} {$when}");
+                $before = $this->scheduleRows();
+            }
         }
+    }
+
+    public function test_the_size_of_a_section_can_change_without_scheduling_until_enrollment_ends(): void
+    {
+        $section = $this->sectionOf($this->schedule(1));
+        $save = fn (string $name, int $size) => $this->post(route('edit.section'), ['id' => $section, 'section' => $name, 'max_students' => $size]);
+        $saved = fn () => (array) DB::table('year_section')->where('id', $section)->first(['section', 'max_students']);
+        $this->turn(false);
+
+        foreach ([60 => [3, 9], 70 => [-3, 3]] as $size => [$starts, $ends]) {
+            $this->enrollment($starts, $ends);
+            $save('A', $size)->assertSessionHasNoErrors();
+            $save('B', 99)->assertSessionHasErrors('schedule_lock');
+            $this->assertSame(['section' => 'A', 'max_students' => $size], $saved());
+        }
+
+        $this->enrollment(-9, -3);
+        $save('A', 80)->assertSessionHasErrors('schedule_lock');
+        $this->assertSame(['section' => 'A', 'max_students' => 70], $saved());
+
+        $this->turn(true);
+        $save('B', 80)->assertSessionHasNoErrors();
+        $this->assertSame(['section' => 'B', 'max_students' => 80], $saved());
+    }
+
+    public function test_the_pages_of_a_closed_semester_are_view_only_while_scheduling_is_off(): void
+    {
+        $this->schedule(1);
+        $this->schedule(1, [], self::PAST_SCHOOL_YEAR);
+        $viewOnly = fn (int $semester) => [
+            $this->open(route('enrollment.view', [md5('1'), 'semester' => $semester]))->json('props.viewOnly'),
+            $this->open(route('enrollment.view.class', [md5('1'), 'First-Year', 'section' => 'A', 'semester' => $semester]))->json('props.viewOnly'),
+        ];
+        $rooms = fn (int $semester) => $this->open(route('enrollment.room-schedules', ['semester' => $semester]))->json('props.viewOnly');
+        $schoolYearPages = fn (string $year, string $term) => [
+            $this->open(route('school-year.course.view', [$year, $term, md5('1')]))->json('props.schedulesClosed'),
+            $this->open(route('school-year.view.class', [$year, $term, md5('1'), 'First-Year', 'section' => 'A']))->json('props.schedulesClosed'),
+        ];
+
+        $this->assertSame([true, true], $viewOnly(self::PAST_SCHOOL_YEAR));
+        $this->assertTrue($rooms(self::PAST_SCHOOL_YEAR));
+        $this->assertSame([true, true], $schoolYearPages('2019-2020', 'Second'));
+
+        $this->turn(true, 1, self::PAST_SCHOOL_YEAR);
+        $this->assertSame([false, false], $viewOnly(self::PAST_SCHOOL_YEAR));
+        $this->assertFalse($rooms(self::PAST_SCHOOL_YEAR));
+        $this->assertSame([false, false], $schoolYearPages('2019-2020', 'Second'));
+
+        // While enrollment is open or still to come, the locked parts are grey instead.
+        $this->turn(false);
+        $this->assertSame([false, false], $viewOnly(self::SCHOOL_YEAR));
+        $this->assertFalse($rooms(self::SCHOOL_YEAR));
+        $this->assertSame([false, false], $schoolYearPages('2026-2027', 'First'));
+        $this->postJson(route('get.enrollment.course.section', [md5('1'), self::SCHOOL_YEAR]))
+            ->assertJsonPath('scheduling', false)
+            ->assertJsonPath('locked_parts', array_keys(ScheduleLocks::PARTS));
+
+        // The others never change a schedule, so a closed semester stays view only for them.
+        foreach ([$this->registrar, $this->person('evaluator', 1)] as $other) {
+            $this->actingAs($other);
+            $this->assertSame([true, true], $viewOnly(self::PAST_SCHOOL_YEAR));
+        }
+    }
+
+    public function test_the_registrar_turns_scheduling_on_and_off_by_department_or_all_at_once(): void
+    {
+        $this->actingAs($this->registrar);
+        $this->getJson($this->locksUrl())->assertOk()->assertJsonPath('departments.*.open', [true, true]);
+        $this->getJson($this->locksUrl(self::PAST_SCHOOL_YEAR))->assertJsonPath('departments.*.open', [false, false]);
+
+        $this->setLock(1, ['day'], true);
+        $this->setScheduling(1, false)->assertJsonPath('departments.*.open', [false, true]);
+        $this->setScheduling(null, false)->assertJsonPath('departments.*.open', [false, false]);
+        $this->assertDatabaseHas('schedule_locks', ['school_year_id' => self::SCHOOL_YEAR, 'department_id' => 2, 'updated_by' => $this->registrar->id]);
+
+        // The locked parts are still there when it is turned on again, and can change in between.
+        $this->setLock(1, ['room'], true)->assertJsonPath('departments.*.open', [false, false]);
+        $this->setScheduling(null, true)
+            ->assertJsonPath('departments.*.open', [true, true])
+            ->assertJsonPath('departments.*.locked_parts', [['day', 'room'], []]);
+
+        $this->getJson($this->locksUrl(self::PAST_SCHOOL_YEAR))->assertJsonPath('departments.*.open', [false, false]);
+    }
+
+    public function test_a_new_department_starts_with_scheduling_off_in_past_semesters(): void
+    {
+        $this->actingAs($this->registrar);
+        $this->post(route('department.add.department'), ['department_name' => 'Nursing', 'department_name_abbreviation' => 'CN'])->assertSuccessful();
+
+        $this->getJson($this->locksUrl())->assertJsonPath('departments.*.open', [true, true, true]);
+        $this->getJson($this->locksUrl(self::PAST_SCHOOL_YEAR))->assertJsonPath('departments.*.open', [false, false, false]);
+    }
+
+    public function test_the_migration_keeps_what_was_locked_and_turns_it_off_in_past_semesters(): void
+    {
+        $everything = array_keys(ScheduleLocks::PARTS);
+        $migration = $this->switchMigration();
+        $migration->down();
+        DB::table('schedule_locks')->delete();
+        DB::table('schedule_locks')->insert([
+            ['school_year_id' => self::SCHOOL_YEAR, 'department_id' => 1, 'locked_parts' => json_encode($everything)],
+            ['school_year_id' => self::SCHOOL_YEAR, 'department_id' => 2, 'locked_parts' => '["day","room"]'],
+            ['school_year_id' => self::PAST_SCHOOL_YEAR, 'department_id' => 1, 'locked_parts' => '["time"]'],
+        ]);
+        DB::table('school_years')->update(['allow_enrollment' => false]);
+        DB::table('school_years')->insert([
+            'id' => 3, 'semester_id' => 2, 'start_year' => 2026, 'end_year' => 2027, 'allow_enrollment' => false,
+            'start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(9)->toDateString(),
+        ]);
+
+        $migration->up();
+
+        $rows = fn () => DB::table('schedule_locks')->orderBy('school_year_id')->orderBy('department_id')->get()
+            ->map(fn ($lock) => [$lock->school_year_id, $lock->department_id, (bool) ($lock->is_open ?? true), json_decode($lock->locked_parts)])->all();
+        $this->assertSame([
+            [self::SCHOOL_YEAR, 1, false, []],
+            [self::SCHOOL_YEAR, 2, true, ['day', 'room']],
+            [self::PAST_SCHOOL_YEAR, 1, false, ['time']],
+            [self::PAST_SCHOOL_YEAR, 2, false, []],
+        ], $rows());
+        // The semester to come opens by itself. One that is paused within its dates stays paused.
+        $this->assertSame([1 => 0, 2 => 0, 3 => 1], DB::table('school_years')->orderBy('id')->pluck('allow_enrollment', 'id')->all());
+
+        $migration->down();
+        $this->assertSame([$everything, ['day', 'room'], $everything, $everything], array_column($rows(), 3));
     }
 
     public function test_a_program_head_cannot_change_another_departments_schedules(): void
@@ -348,17 +481,20 @@ class ScheduleLocksTest extends TestCase
             ->assertJsonPath('departments.1.locked_parts', ['day', 'time', 'instructor', 'classes'])
             ->assertJsonPath('departments.0.locked_parts', array_keys(ScheduleLocks::PARTS));
 
-        $this->assertDatabaseCount('schedule_locks', 2);
+        $this->assertSame(2, DB::table('schedule_locks')->where('school_year_id', self::SCHOOL_YEAR)->count());
         $this->assertDatabaseHas('schedule_locks', ['department_id' => 2, 'updated_by' => $this->registrar->id]);
         $this->getJson($this->locksUrl(self::PAST_SCHOOL_YEAR))->assertJsonPath('departments.*.locked_parts', [[], []]);
     }
 
     public function test_only_the_registrar_can_change_the_locks(): void
     {
+        $before = DB::table('schedule_locks')->get();
+
         foreach (['program_head', 'evaluator', 'faculty', 'student'] as $role) {
             $this->actingAs($this->person($role));
             $this->getJson($this->locksUrl())->assertForbidden();
             $this->setLock(1, ['day'], false, 403);
+            $this->setScheduling(1, false, 403);
         }
 
         $this->actingAs($this->registrar);
@@ -367,7 +503,33 @@ class ScheduleLocksTest extends TestCase
         $this->setLock(99, ['day'], true, 422);
         $this->patchJson($this->locksUrl(), ['parts' => ['day'], 'locked' => true])->assertJsonValidationErrors('department_id');
         $this->patchJson($this->locksUrl(99), ['department_id' => 1, 'parts' => ['day'], 'locked' => true])->assertNotFound();
-        $this->assertDatabaseCount('schedule_locks', 0);
+        $this->setScheduling(99, false, 422);
+        $this->patchJson(route('school-year.scheduling', self::SCHOOL_YEAR), ['on' => false])->assertJsonValidationErrors('department_id');
+        $this->patchJson(route('school-year.scheduling', self::SCHOOL_YEAR), ['department_id' => 1])->assertJsonValidationErrors('on');
+        $this->patchJson(route('school-year.scheduling', 99), ['department_id' => 1, 'on' => false])->assertNotFound();
+        $this->assertEquals($before, DB::table('schedule_locks')->get());
+    }
+
+    private function switchMigration(): Migration
+    {
+        return require database_path('migrations/2027_01_01_100000_add_scheduling_switch_to_schedule_locks.php');
+    }
+
+    /** Moves the enrollment dates of the semester: days from today. */
+    private function enrollment(int $starts, int $ends): void
+    {
+        DB::table('school_years')->where('id', self::SCHOOL_YEAR)
+            ->update(['start_date' => now()->addDays($starts)->toDateString(), 'end_date' => now()->addDays($ends)->toDateString()]);
+    }
+
+    private function turn(bool $on, ?int $departmentId = 1, int $schoolYearId = self::SCHOOL_YEAR): void
+    {
+        app(ScheduleLocks::class)->turn($on, $schoolYearId, $departmentId, $this->registrar->id);
+    }
+
+    private function setScheduling(?int $departmentId, bool $on, int $status = 200): TestResponse
+    {
+        return $this->patchJson(route('school-year.scheduling', self::SCHOOL_YEAR), ['department_id' => $departmentId, 'on' => $on])->assertStatus($status);
     }
 
     private function lock(array $parts, ?int $departmentId = 1): void
@@ -411,9 +573,9 @@ class ScheduleLocksTest extends TestCase
     }
 
     /** Saves the week of a class's section. */
-    private function saveSection(int $classId, array $schedules, array $query = []): TestResponse
+    private function saveSection(int $classId, array $schedules): TestResponse
     {
-        return $this->postJson(route('enrollment.update.section', [$this->sectionOf($classId), ...$query]), ['schedules' => $schedules]);
+        return $this->postJson(route('enrollment.update.section', $this->sectionOf($classId)), ['schedules' => $schedules]);
     }
 
     private function withoutInstructor(array $values): array
@@ -465,23 +627,23 @@ class ScheduleLocksTest extends TestCase
     }
 
     /** Everything a program head can do to a class and its section, deleting last. */
-    private function scheduleActions(int $class, int $second, array $query = []): array
+    private function scheduleActions(int $class, int $second): array
     {
         $section = $this->sectionOf($class);
 
         return [
-            'edit class' => fn () => $this->saveMain($class, [...self::PARTS['day'], ...$query]),
-            'edit second schedule' => fn () => $this->saveSecond($second, [...self::PARTS['day'], ...$query]),
-            'edit week' => fn () => $this->saveSection($class, [['type' => 'main', 'id' => $class, ...self::PARTS['room']]], $query),
-            'edit section' => fn () => $this->post(route('edit.section', $query), ['id' => $section, 'section' => 'Z', 'max_students' => 1]),
-            'add subject' => fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101', ...$query])),
-            'add second schedule' => fn () => $this->postJson(route('add-second-class', [$class, ...$query])),
-            'add section' => fn () => $this->post(route('add.new.section', [self::SCHOOL_YEAR, ...$query]), [
+            'edit class' => fn () => $this->saveMain($class, self::PARTS['day']),
+            'edit second schedule' => fn () => $this->saveSecond($second, self::PARTS['day']),
+            'edit week' => fn () => $this->saveSection($class, [['type' => 'main', 'id' => $class, ...self::PARTS['room']]]),
+            'edit section' => fn () => $this->post(route('edit.section'), ['id' => $section, 'section' => 'Z', 'max_students' => 1]),
+            'add subject' => fn () => $this->postJson(route('class.add.subject', [$section, 'NEW101'])),
+            'add second schedule' => fn () => $this->postJson(route('add-second-class', $class)),
+            'add section' => fn () => $this->post(route('add.new.section', self::SCHOOL_YEAR), [
                 'course_id' => md5('1'), 'year_level_id' => 1, 'section' => 'B', 'max_students' => 50,
             ]),
-            'delete second schedule' => fn () => $this->postJson(route('delete-second-class', [$second, ...$query])),
-            'delete class' => fn () => $this->postJson(route('delete-main-class', [$class, ...$query])),
-            'delete section' => fn () => $this->postJson(route('delete.section', [$section, ...$query])),
+            'delete second schedule' => fn () => $this->postJson(route('delete-second-class', $second)),
+            'delete class' => fn () => $this->postJson(route('delete-main-class', $class)),
+            'delete section' => fn () => $this->postJson(route('delete.section', $section)),
         ];
     }
 
@@ -537,6 +699,7 @@ class ScheduleLocksTest extends TestCase
             $table->integer('end_year');
             $table->date('start_date');
             $table->date('end_date');
+            $table->boolean('allow_enrollment')->default(true);
             $table->timestamps();
         });
         Schema::create('year_level', function (Blueprint $table) {

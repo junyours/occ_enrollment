@@ -3,11 +3,10 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { correction } from '@/Lib/semester';
 import { useForm } from '@inertiajs/react';
 import React, { useState } from 'react'
 
-function AddSubjectDialog({ yearSectionId, getCLasses, forSchoolYear }) {
+function AddSubjectDialog({ yearSectionId, getCLasses }) {
     const { toast } = useToast()
 
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -17,7 +16,7 @@ function AddSubjectDialog({ yearSectionId, getCLasses, forSchoolYear }) {
     const [openDialog, setOpenDialog] = useState(false);
 
     const addSubject = async () => {
-        await post(route('class.add.subject', { yearSectionId, subjectCode: data.subject_code, ...correction(forSchoolYear) }), {
+        await post(route('class.add.subject', { yearSectionId, subjectCode: data.subject_code }), {
             onSuccess: async () => {
                 reset();
                 await getCLasses();

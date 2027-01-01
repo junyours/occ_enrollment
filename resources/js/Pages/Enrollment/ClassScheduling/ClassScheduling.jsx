@@ -13,9 +13,8 @@ import ScheduleForm from '@/Components/ScheduleForm/ScheduleForm';
 import SectionPlanner from '@/Components/ScheduleForm/SectionPlanner';
 import { listItem } from '@/Components/ScheduleForm/scheduleRows';
 import { canEditSchedule } from '@/Lib/scheduleLocks';
-import { correction } from '@/Lib/semester';
 
-export default function ClassScheduling({ yearSectionId, courseName, yearlevel, section, viewOnly = false, forSchoolYear = false }) {
+export default function ClassScheduling({ yearSectionId, courseName, yearlevel, section, viewOnly = false }) {
     const userRole = usePage().props.auth.user.user_role;
 
     const [isDownloading, setIsDownloading] = useState(false);
@@ -62,7 +61,6 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
             </div>
             <ClassList
                 viewOnly={viewOnly}
-                forSchoolYear={forSchoolYear}
                 locked={locked}
                 scheduleType={scheduleType}
                 isDownloading={isDownloading}
@@ -99,7 +97,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                     }}
                     schoolYearId={schedule.school_year_id}
                     {...lists}
-                    saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class', correction(forSchoolYear))}
+                    saveUrl={route(isSecond ? 'enrollment.update.second.class' : 'enrollment.update.main.class')}
                     locked={locked}
                     keepsInstructor={isSecond}
                     usualLength={!isSecond && editedClass.subject.laboratory_hours ? 120 : 180}
@@ -134,7 +132,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                     section={yearSectionId}
                     schoolYearId={schedule.school_year_id}
                     {...lists}
-                    saveUrl={route('enrollment.update.section', { yearSectionId, ...correction(forSchoolYear) })}
+                    saveUrl={route('enrollment.update.section', { yearSectionId })}
                     locked={locked}
                     onSaved={refetch}
                     onClose={() => setIsPlanning(false)}
@@ -142,7 +140,7 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
             )}
 
             {(!edited && !viewOnly && !locked.includes('classes')) && (
-                <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} forSchoolYear={forSchoolYear} />
+                <AddSubjectDialog yearSectionId={yearSectionId} getCLasses={refetch} />
             )}
 
             <DeletionDialog
@@ -151,7 +149,6 @@ export default function ClassScheduling({ yearSectionId, courseName, yearlevel, 
                 {...toDelete}
                 section={`${courseName}-${yearlevel}${section}`}
                 getCLasses={refetch}
-                forSchoolYear={forSchoolYear}
             />
         </div >
     )

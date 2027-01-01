@@ -59,7 +59,7 @@ class SchoolYear extends Model
         return $this->hasMany(Evaluation::class);
     }
 
-    /** Where enrollment stands: closed, scheduled, open, or paused (within its dates, but switched off). */
+    /** Where enrollment stands: closed, paused (by the registrar, also before its first day), scheduled or open. */
     public function enrollmentStatus(): string
     {
         // Compare date-only values in the school's timezone, including the ending day.
@@ -69,8 +69,9 @@ class SchoolYear extends Model
 
         return match (true) {
             ! $start || ! $end || $start > $end || $today > $end => 'closed',
+            ! $this->allow_enrollment => 'paused',
             $today < $start => 'scheduled',
-            default => $this->allow_enrollment ? 'open' : 'paused',
+            default => 'open',
         };
     }
 

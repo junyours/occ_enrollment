@@ -121,29 +121,32 @@ class StudentPagesDepartmentTest extends TestCase
         }
     }
 
-    public function test_a_paused_enrollment_stops_new_enrollments_only(): void
+    public function test_only_new_enrollments_stop_while_it_is_paused_or_before_its_first_day(): void
     {
         $sections = "/enrollment/{$this->hash(1)}?semester=1";
+        $open = ['allow_enrollment' => true, 'start_date' => now()->toDateString()];
 
-        foreach (['registrar', 'program_head', 'evaluator'] as $role) {
-            $this->actingAs($this->person($role, 1));
-            $actions = $this->actions(self::OWN);
+        foreach ([['allow_enrollment' => false], ['start_date' => now()->addDay()->toDateString()]] as $stopped) {
+            foreach (['registrar', 'program_head', 'evaluator'] as $role) {
+                $this->actingAs($this->person($role, 1));
+                $actions = $this->actions(self::OWN);
 
-            DB::table('school_years')->update(['allow_enrollment' => false]);
-            $before = $this->rows();
+                DB::table('school_years')->update([...$open, ...$stopped]);
+                $before = $this->rows();
 
-            // The same request as from a page that was open before the pause.
-            $actions['enroll']()->assertJsonPath('message', 'Enrollment is not open right now. The student was not enrolled.')->assertUnprocessable();
-            $this->assertEquals($before, $this->rows(), $role);
-            $actions['enroll page']()->assertRedirect($sections);
-            $this->open($sections)->assertJsonPath('props.allowEnrollment', false)->assertJsonPath('props.viewOnly', false);
+                // The same request as from a page that was open before the pause.
+                $actions['enroll']()->assertJsonPath('message', 'Enrollment is not open right now. The student was not enrolled.')->assertUnprocessable();
+                $this->assertEquals($before, $this->rows(), $role);
+                $actions['enroll page']()->assertRedirect($sections);
+                $this->open($sections)->assertJsonPath('props.allowEnrollment', false)->assertJsonPath('props.viewOnly', false);
 
-            unset($actions['enroll'], $actions['enroll page']);
-            $this->assertWork($actions, $role);
+                unset($actions['enroll'], $actions['enroll page']);
+                $this->assertWork($actions, $role);
 
-            DB::table('school_years')->update(['allow_enrollment' => true]);
-            $this->open($sections)->assertJsonPath('props.allowEnrollment', true);
-            $this->assertAllWork(self::OWN, $role);
+                DB::table('school_years')->update($open);
+                $this->open($sections)->assertJsonPath('props.allowEnrollment', true);
+                $this->assertAllWork(self::OWN, $role);
+            }
         }
     }
 

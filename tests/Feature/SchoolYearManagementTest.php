@@ -90,7 +90,9 @@ class SchoolYearManagementTest extends TestCase
         $cases = [
             ['2026-10-01', '2026-10-31', 1, 'open'],
             ['2026-10-01', '2026-10-31', 0, 'paused'],
-            ['2026-11-20', '2026-12-20', 0, 'scheduled'],
+            ['2026-11-20', '2026-12-20', 1, 'scheduled'],
+            ['2026-11-20', '2026-12-20', 0, 'paused'],
+            ['2026-10-01', '2026-10-27', 0, 'closed'],
             ['2026-10-01', '2026-10-27', 1, 'closed'],
             ['2026-10-28', '2026-10-28', 1, 'open'],
         ];
@@ -139,8 +141,9 @@ class SchoolYearManagementTest extends TestCase
         $this->postJson('/__test/school-years', $this->payload([
             'end_year' => 2028, 'is_current' => 1,
         ]))->assertOk();
+        // Its enrollment opens by itself, without another step.
         $this->assertDatabaseHas('school_years', [
-            'start_year' => 2026, 'end_year' => 2028, 'is_current' => 0,
+            'start_year' => 2026, 'end_year' => 2028, 'is_current' => 0, 'allow_enrollment' => 1,
         ]);
     }
 

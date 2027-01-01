@@ -187,13 +187,19 @@ class AssignInstructorsTest extends TestCase
         $this->assertSame($before, $this->instructors());
     }
 
-    public function test_a_closed_semester_can_only_be_viewed(): void
+    public function test_it_follows_the_scheduling_switch_also_in_a_closed_semester(): void
     {
         $class = $this->schedule($this->subject('Ethics'), 1, 1, 'A', [], self::FIRST);
+        $locks = app(ScheduleLocks::class);
 
-        $this->subjects(self::FIRST)->assertOk()->assertJsonCount(1, 'subjects');
+        $locks->turn(false, self::FIRST, 1, null);
+        $this->subjects(self::FIRST)->assertOk()->assertJsonCount(1, 'subjects')->assertJsonPath('locked', true);
         $this->save([$class => self::RAMOS], self::FIRST)->assertJsonValidationErrors('schedule_lock');
         $this->assertSame([$class => null], $this->instructors());
+
+        $locks->turn(true, self::FIRST, 1, null);
+        $this->save([$class => self::RAMOS], self::FIRST)->assertOk();
+        $this->assertSame([$class => self::RAMOS], $this->instructors());
     }
 
     public function test_locked_instructors_can_not_be_changed(): void
@@ -322,6 +328,7 @@ class AssignInstructorsTest extends TestCase
             $table->id();
             $table->foreignId('school_year_id')->constrained('school_years');
             $table->foreignId('department_id')->constrained('department');
+            $table->boolean('is_open')->default(true);
             $table->json('locked_parts');
             $table->unsignedBigInteger('updated_by')->nullable();
             $table->timestamps();

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
+use App\Services\ScheduleLocks;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,11 @@ class RegistrarDashboardTest extends TestCase
 
         $this->travelTo('2026-10-12 09:00:00');
         $this->actingAs($this->person('registrar'));
+
+        // Turns scheduling off in these three, because their enrollment has ended.
+        foreach (['2026_12_24_100000_create_schedule_locks_table', '2027_01_01_100000_add_scheduling_switch_to_schedule_locks'] as $migration) {
+            (require database_path("migrations/{$migration}.php"))->up();
+        }
     }
 
     public function test_nothing_waits_on_a_quiet_day(): void
@@ -217,6 +223,41 @@ class RegistrarDashboardTest extends TestCase
         ], array_map(fn ($row) => $this->pick($row, 'program', 'year', 'code', 'title', 'type', 'department', 'students'), $list));
     }
 
+    public function test_scheduling_that_is_still_on_needs_attention_around_enrollment(): void
+    {
+        $this->semester(self::SECOND, 2026, 2, '2026-10-20', '2026-11-26');
+        $locks = app(ScheduleLocks::class);
+        $row = function (string $day) {
+            $this->travelTo("{$day} 09:00:00");
+            $row = $this->only('scheduling', $this->dashboard());
+
+            return $row ? $this->pick($row, 'semester.id', 'opens', 'departments', 'all') : null;
+        };
+
+        // From a week before the first day.
+        $this->assertNull($row('2026-10-12'));
+        $this->assertSame([self::SECOND, '2026-10-20', ['CBA', 'CIT'], true], $row('2026-10-13'));
+        $locks->turn(false, self::SECOND, self::COMPUTING, null);
+        $this->assertSame([self::SECOND, '2026-10-20', ['CBA'], false], $row('2026-10-19'));
+
+        // One that is paused doesn't open then.
+        DB::table('school_years')->where('id', self::SECOND)->update(['allow_enrollment' => false]);
+        $this->assertNull($row('2026-10-19'));
+        DB::table('school_years')->where('id', self::SECOND)->update(['allow_enrollment' => true]);
+
+        // Not while students enroll: then sections are still opened and moved.
+        $this->assertNull($row('2026-10-20'));
+        $this->assertNull($row('2026-11-26'));
+        $this->assertSame([self::SECOND, null, ['CBA'], false], $row('2026-11-27'));
+
+        $locks->turn(false, self::SECOND, null, null);
+        $this->assertNull($row('2026-11-27'));
+
+        // Also an old one that was opened for a correction.
+        $locks->turn(true, self::LAST_SUMMER, self::COMPUTING, null);
+        $this->assertSame([self::LAST_SUMMER, null, ['CIT'], false], $row('2026-11-27'));
+    }
+
     public function test_classes_of_past_semesters_that_are_not_finished_need_attention(): void
     {
         $done = ['midterm_status' => 'deployed', 'final_status' => 'deployed'];
@@ -354,6 +395,10 @@ class RegistrarDashboardTest extends TestCase
         $this->assertCount(5, $dates());
         DB::table('evaluation')->update(['deleted_at' => now()]);
         $this->assertCount(4, $dates());
+
+        // A paused one doesn't open by itself.
+        DB::table('school_years')->where('id', self::SECOND)->update(['allow_enrollment' => false]);
+        $this->assertSame(['final_upload_opens', 'final_upload_closes', 'enrollment_closes'], array_column($this->dashboard()['coming_up'], 'what'));
     }
 
     public function test_a_new_sis_without_a_current_semester_still_opens(): void

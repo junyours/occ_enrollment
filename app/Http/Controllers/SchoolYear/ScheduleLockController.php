@@ -3,34 +3,46 @@
 namespace App\Http\Controllers\SchoolYear;
 
 use App\Http\Controllers\Controller;
-use App\Models\Department;
-use App\Models\ScheduleLock;
 use App\Models\SchoolYear;
 use App\Services\ScheduleLocks;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** The registrar's locks on what program heads can change in a semester's schedules. */
+/** Where the registrar turns a semester's scheduling on and off, and locks some parts of it. */
 class ScheduleLockController extends Controller
 {
-    public function index(int $schoolYearId)
+    public function __construct(private ScheduleLocks $locks) {}
+
+    public function index(int $schoolYearId): JsonResponse
     {
         SchoolYear::findOrFail($schoolYearId, ['id']);
 
-        return response()->json(['departments' => $this->departments($schoolYearId)]);
+        return $this->departments($schoolYearId);
     }
 
-    public function update(int $schoolYearId, Request $request, ScheduleLocks $locks)
+    public function turn(int $schoolYearId, Request $request): JsonResponse
     {
         $validated = $request->validate([
-            // Empty means every department.
-            'department_id' => ['present', 'nullable', 'integer', Rule::exists('department', 'id')],
+            'department_id' => $this->department(),
+            'on' => ['required', 'boolean'],
+        ]);
+
+        $this->locks->turn((bool) $validated['on'], $schoolYearId, $validated['department_id'], $request->user()->id);
+
+        return $this->departments($schoolYearId);
+    }
+
+    public function update(int $schoolYearId, Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'department_id' => $this->department(),
             'parts' => ['required', 'array'],
             'parts.*' => ['required', 'string', Rule::in(array_keys(ScheduleLocks::PARTS))],
             'locked' => ['required', 'boolean'],
         ]);
 
-        $locks->set(
+        $this->locks->set(
             $schoolYearId,
             $validated['department_id'],
             $validated['parts'],
@@ -38,20 +50,17 @@ class ScheduleLockController extends Controller
             $request->user()->id,
         );
 
-        return response()->json(['departments' => $this->departments($schoolYearId)]);
+        return $this->departments($schoolYearId);
     }
 
-    private function departments(int $schoolYearId)
+    /** Empty means every department. */
+    private function department(): array
     {
-        $locks = ScheduleLock::where('school_year_id', $schoolYearId)->get()->keyBy('department_id');
+        return ['present', 'nullable', 'integer', Rule::exists('department', 'id')];
+    }
 
-        return Department::orderBy('id')
-            ->get(['id', 'department_name', 'department_name_abbreviation'])
-            ->map(fn ($department) => [
-                'id' => $department->id,
-                'name' => $department->department_name,
-                'abbreviation' => $department->department_name_abbreviation,
-                'locked_parts' => $locks->get($department->id)?->locked_parts ?? [],
-            ]);
+    private function departments(int $schoolYearId): JsonResponse
+    {
+        return response()->json(['departments' => $this->locks->departments($schoolYearId)]);
     }
 }

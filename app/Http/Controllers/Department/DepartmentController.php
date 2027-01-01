@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Services\ScheduleLocks;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class DepartmentController extends Controller
@@ -73,12 +75,16 @@ class DepartmentController extends Controller
             ]);
     }
 
-    public function addDepartment(Request $request)
+    public function addDepartment(Request $request, ScheduleLocks $locks)
     {
-        Department::create([
-            'department_name' => $request->department_name,
-            'department_name_abbreviation' => $request->department_name_abbreviation,
-        ]);
+        DB::transaction(function () use ($request, $locks) {
+            $department = Department::create([
+                'department_name' => $request->department_name,
+                'department_name_abbreviation' => $request->department_name_abbreviation,
+            ]);
+
+            $locks->turnOffPast($department->id, $request->user()->id);
+        });
     }
 
     public function getDepartments()

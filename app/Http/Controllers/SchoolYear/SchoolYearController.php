@@ -16,6 +16,7 @@ use App\Models\YearLevel;
 use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\OwnDepartment;
+use App\Services\ScheduleLocks;
 use App\Services\StudentCityCounts;
 use Carbon\Carbon;
 use DateTime;
@@ -203,7 +204,8 @@ class SchoolYearController extends Controller
     public function addSchoolYear(Request $request)
     {
         $validated = $this->validateSchoolYear($request);
-        SchoolYear::create($validated + ['is_current' => 0]);
+        // Enrollment opens by itself on its first day, so it isn't paused.
+        SchoolYear::create($validated + ['is_current' => 0, 'allow_enrollment' => 1]);
 
         return response()->json(['message' => 'success'], 200);
     }
@@ -230,7 +232,7 @@ class SchoolYearController extends Controller
         );
     }
 
-    public function viewCourse($schoolyear, $semester, $hashedCourseId, OwnDepartment $ownDepartment)
+    public function viewCourse($schoolyear, $semester, $hashedCourseId, OwnDepartment $ownDepartment, ScheduleLocks $locks)
     {
         $course = DB::table('course')
             ->where(DB::raw('MD5(id)'), '=', $hashedCourseId)
@@ -248,11 +250,12 @@ class SchoolYearController extends Controller
                 'courses' => $this->courses(),
                 'schoolYear' => $schoolYear,
                 'semester' => $semester,
+                'schedulesClosed' => $course && $locks->isViewOnly($schoolYear, $course->department_id),
             ]
         );
     }
 
-    public function viewClass($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment)
+    public function viewClass($schoolyear, $semester, $hashedCourseId, $yearlevel, Request $request, OwnDepartment $ownDepartment, ScheduleLocks $locks)
     {
         $schoolYear = $this->schoolYear($schoolyear, $semester);
 
@@ -290,6 +293,7 @@ class SchoolYearController extends Controller
                 'section' => $section,
                 'yearSectionId' => $yearSection->id,
                 'courseName' => $course->course_name_abbreviation,
+                'schedulesClosed' => $locks->isViewOnly($schoolYear, $course->department_id),
             ]
         );
     }
