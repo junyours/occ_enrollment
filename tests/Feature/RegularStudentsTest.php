@@ -15,7 +15,8 @@ use Tests\TestCase;
 
 /**
  * The Regular Students page: who is regular, who has a failed or dropped subject, and the others.
- * And Subjects to Take Again: what those need, and whether a semester has a class for them.
+ * And Subjects to Take Again: what those need, and whether a semester has a class for them, also
+ * for one student on their own subjects page and while enrolling them.
  */
 class RegularStudentsTest extends TestCase
 {
@@ -232,6 +233,90 @@ class RegularStudentsTest extends TestCase
             $this->actingAs($this->staff($role));
             $this->assertContains($this->retakes()->assertDontSee('Mine')->status(), [403, 404], $role);
         }
+    }
+
+    public function test_one_student_sees_what_they_need_with_the_classes_of_the_semester(): void
+    {
+        $good = ['IT102 Programming 2' => [null, null], 'GE2 Art Appreciation' => [null, null]];
+        $student = $this->enroll('Needs', $good);
+        $this->take($student, self::BEFORE, ['1A IT101 Programming 1' => [5.0, 5.0], '1A GE1 Ethics' => [0, null]]);
+        $fine = $this->enroll('Fine', $good);
+        $this->earlier($fine, 'IT101 Programming 1', [2.0, 2.0]);
+        DB::table('curriculum_term')->update(['semester_id' => 1]);
+
+        $needs = $this->needs($student)->assertOk()->assertJsonCount(2)->json();
+
+        $this->assertSame(['title' => 'Programming 1', 'status' => 'failed', 'term' => '1st sem 2026–2027', 'again' => false, 'usual' => [1]], Arr::except($needs[0], 'classes'));
+        // With what the page needs to add it.
+        $this->assertSame(
+            ['id' => $this->classes['2B IT101 Programming 1'], 'class_code' => 'BSIT-1B', 'subject_code' => 'IT101', 'descriptive_title' => 'Programming 1', 'day' => 'TBA', 'start_time' => 'TBA', 'end_time' => 'TBA', 'credit_units' => 3, 'max_students' => 2, 'student_count' => 0, 'secondary_schedule' => null],
+            $needs[0]['classes'][0],
+        );
+        $this->assertSame(['Ethics', 'dropped', []], [$needs[1]['title'], $needs[1]['status'], $needs[1]['classes']]);
+        $this->needs($fine)->assertOk()->assertExactJson([]);
+        // Nothing came before the first semester.
+        $this->needs($student, self::BEFORE)->assertOk()->assertExactJson([]);
+    }
+
+    public function test_they_are_also_shown_before_the_student_is_enrolled(): void
+    {
+        $student = $this->person('student', 'NotYet')->id;
+        $this->earlier($student, 'IT101 Programming 1', [5.0, 5.0]);
+        $section = DB::table('year_section')->where('school_year_id', self::NOW)->where('section', 'A')->value('id');
+
+        $this->needs($student)->assertUnprocessable();
+        $this->needs($student, section: $section)->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.title', 'Programming 1')->assertJsonPath('0.classes.0.class_code', 'BSIT-1B');
+
+        // Another program that doesn't have the subject.
+        $course = DB::table('course')->insertGetId(['department_id' => 1, 'course_name' => 'CS', 'course_name_abbreviation' => 'BSCS']);
+        $curriculum = DB::table('curriculum')->insertGetId(['course_id' => $course]);
+        $term = DB::table('curriculum_term')->insertGetId(['curriculum_id' => $curriculum]);
+        DB::table('curriculum_term_subjects')->insert(['curriculum_term_id' => $term, 'subject_id' => $this->subject('GE1 Ethics')]);
+        $other = DB::table('year_section')->insertGetId(['school_year_id' => self::NOW, 'course_id' => $course, 'year_level_id' => 1, 'section' => 'A']);
+        $this->needs($student, section: $other)->assertOk()->assertExactJson([]);
+
+        $this->actingAs($this->staff('evaluator', 2));
+        $this->needs($student, section: $section)->assertForbidden();
+    }
+
+    public function test_one_that_was_taken_again_waits_for_its_grade(): void
+    {
+        DB::table('school_years')->insert(['semester_id' => 1, 'start_year' => 2027, 'end_year' => 2028]);
+        DB::table('year_section')->insert(['school_year_id' => 3, 'course_id' => self::BSIT, 'year_level_id' => 2, 'section' => 'A']);
+        $student = $this->enroll('Waits', ['IT102 Programming 2' => [2.0, 2.0]], ['2B IT101 Programming 1' => [3.0, 5.0]]);
+        $this->earlier($student, 'IT101 Programming 1', [5.0, 5.0]);
+        $this->take($student, 3, []);
+        // The instructor is still typing it, so it doesn't count yet.
+        DB::table('grade_submissions')->insert(['year_section_subjects_id' => $this->classes['2B IT101 Programming 1'], 'midterm_status' => 'deployed', 'final_status' => 'draft']);
+
+        $this->needs($student, 3)->assertOk()->assertJsonCount(1)->assertJsonPath('0.again', true)->assertJsonPath('0.term', '1st sem 2026–2027');
+
+        DB::table('grade_submissions')->update(['final_status' => 'submitted']);
+        $this->needs($student, 3)->assertOk()->assertJsonPath('0.again', false)->assertJsonPath('0.term', '2nd sem 2026–2027');
+    }
+
+    public function test_the_needs_of_a_student_are_only_for_those_who_can_open_their_subjects(): void
+    {
+        $student = $this->enroll('Private', ['IT102 Programming 2' => [null, null]]);
+
+        foreach (['evaluator', 'registrar'] as $role) {
+            $this->actingAs($this->staff($role));
+            $this->needs($student)->assertOk();
+        }
+        foreach (['program_head', 'evaluator'] as $role) {
+            $this->actingAs($this->staff($role, 2));
+            $this->needs($student)->assertForbidden();
+        }
+        $this->actingAs(User::findOrFail($student));
+        $this->assertContains($this->needs($student)->status(), [403, 404]);
+    }
+
+    private function needs(int $student, int $semester = self::NOW, ?int $section = null): TestResponse
+    {
+        return $this->postJson(route('enrollment.student-retakes'), [
+            'student_id_no' => DB::table('users')->where('id', $student)->value('user_id_no'), ...($section ? ['year_section_id' => $section] : ['school_year_id' => $semester]),
+        ]);
     }
 
     private function retakes(int $semester = self::NOW): TestResponse

@@ -82,6 +82,38 @@ class StudentStanding
         return ['waiting' => $waiting, 'students' => $listed->values()];
     }
 
+    /**
+     * What one student failed or dropped before a semester and hasn't passed yet, if the program
+     * they take in it has the subject. The same as their "open" subjects in ofSemester().
+     */
+    public function openBefore(SchoolYear $semester, int $studentId, int $courseId): array
+    {
+        $this->matcher->reset();
+
+        $last = SchoolYear::query()
+            ->whereIn('id', DB::table('year_section')->join('enrolled_students', 'enrolled_students.year_section_id', '=', 'year_section.id')->where('student_id', $studentId)->select('school_year_id'))
+            ->get()
+            ->filter(fn (SchoolYear $other) => self::order($other) < self::order($semester))
+            ->sortBy(self::order(...))
+            ->last();
+        $results = $this->grades->forStudents([$studentId], $last?->id ?? $semester->id)[$studentId];
+        $matches = $this->approvedMatches(collect([$studentId]))[$studentId] ?? collect();
+        $classes = $last ? $this->taken($last->id, null, $studentId)->first() : null;
+        $needed = $this->subjectsOfProgram($courseId);
+        $open = $this->notPassedYet($this->earlier($results, $matches, self::order($last ?? $semester)), $classes ?? collect(), $needed);
+
+        // Those of the last semester all count, unless the student was in another program then.
+        if ($last && $needed && ! $this->wasInProgram($studentId, $last->id, $courseId)) {
+            $open = array_values(array_filter($open, fn (array $subject) => $this->matcher->isIn($needed, $this->matcher->subject($subject['subject_id'], $subject['code'], $subject['title']))));
+        }
+
+        return array_map(
+            // A subject of that last semester has no term yet.
+            fn (array $subject) => [...$subject, 'term' => $subject['term'] ?? GradeRecords::termName($last->start_year, $last->semester_id)],
+            $open,
+        );
+    }
+
     /** Puts semesters in order of time. */
     public static function order(SchoolYear $semester): int
     {
@@ -89,7 +121,7 @@ class StudentStanding
     }
 
     /** What each enrolled student takes this semester, by the id of their enrollment, with the result so far. */
-    private function taken(int $schoolYearId, ?Collection $departmentIds): Collection
+    private function taken(int $schoolYearId, ?Collection $departmentIds, ?int $studentId = null): Collection
     {
         return DB::table('student_subjects')
             ->join('enrolled_students as enrolled', 'enrolled.id', '=', 'student_subjects.enrolled_students_id')
@@ -100,6 +132,7 @@ class StudentStanding
             ->leftJoin('grade_submissions as submission', 'submission.year_section_subjects_id', '=', 'class.id')
             ->where('own.school_year_id', $schoolYearId)
             ->when($departmentIds !== null, fn ($query) => $query->whereIn('course.department_id', $departmentIds))
+            ->when($studentId !== null, fn ($query) => $query->where('enrolled.student_id', $studentId))
             ->orderBy('student_subjects.id')
             ->get([
                 'enrolled.id as student', 'enrolled.year_section_id as own_section', 'class.id as class', 'class.year_section_id as class_section', 'class.class_code',
@@ -124,6 +157,16 @@ class StudentStanding
             ->unique('class')
             ->groupBy('own_section')
             ->map(fn (Collection $classes) => $classes->pluck('title', 'class'));
+    }
+
+    private function wasInProgram(int $studentId, int $schoolYearId, int $courseId): bool
+    {
+        return DB::table('enrolled_students')
+            ->join('year_section', 'year_section.id', '=', 'enrolled_students.year_section_id')
+            ->where('student_id', $studentId)
+            ->where('school_year_id', $schoolYearId)
+            ->where('course_id', $courseId)
+            ->exists();
     }
 
     /** Every subject in the program's curricula, or null when it has none to go by. */

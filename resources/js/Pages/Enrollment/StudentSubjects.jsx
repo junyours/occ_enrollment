@@ -14,12 +14,13 @@ import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/Components/ui/tooltip';
 import SearchSubject from './SearchSubject';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FeedbackModal } from '@/Components/FeedbackModalProvider';
 import StudentSubjectsViewSkeleton from './Skeleton/StudentSubjectsViewSkeleton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { useToast } from '@/hooks/use-toast';
 import { ChecksSummary, ClassIssues, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { StudentNeeds } from './StudentNeeds';
 import { SaveSubjectsDialog, SubjectHistoryButton } from './SubjectChanges';
 
 // One empty list for while there are no subjects yet: a new one on every draw would make the page draw itself again and again.
@@ -62,6 +63,7 @@ export default function StudentSubjects() {
 
     // Prerequisites, subjects already passed and the same subject twice, for the classes being added.
     const { toast } = useToast();
+    const queryClient = useQueryClient();
     const check = useEnrollmentCheck({
         studentIdNo: student.user_id_no,
         schoolYearId: schoolYear.id,
@@ -125,6 +127,8 @@ export default function StudentSubjects() {
             await axios.post(route('enrollment.save.staged-subjects'), payload)
 
             await refetch();
+            // Its classes have other places left now.
+            queryClient.invalidateQueries({ queryKey: ['student-retakes', schoolYear.id] });
 
             setEditing(false);
             setStagedAdds([]);
@@ -246,6 +250,16 @@ export default function StudentSubjects() {
                     )}
                 </div>
             </div>
+
+            {!viewOnly && (
+                <StudentNeeds
+                    studentIdNo={student.user_id_no}
+                    schoolYearId={schoolYear.id}
+                    subjects={currentSubjects}
+                    onAdd={(classInfo) => { setEditing(true); handleStageAdd(classInfo); }}
+                    onUndo={handleStageRemove}
+                />
+            )}
 
             <Card>
                 <CardHeader className="flex flex-row gap-2 mb-2">

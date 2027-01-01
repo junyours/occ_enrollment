@@ -71,6 +71,8 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::post('/enrollment/subject-removals', [SubjectChangeController::class, 'removals'])->name('enrollment.subject-removals');
     // Prerequisites, already passed and the same subject twice (App\Services\EnrollmentCheck).
     Route::post('/enrollment/check-classes', [EnrollmentCheckController::class, 'check'])->name('enrollment.check');
+    // What the student failed or dropped before, with the classes to take it again in (App\Services\SubjectsToRetake).
+    Route::post('/enrollment/student-retakes', [EnrollmentCheckController::class, 'retakes'])->name('enrollment.student-retakes');
     Route::post('/enrollment/student-curriculum', [EnrollmentCheckController::class, 'setCurriculum'])->name('enrollment.student-curriculum');
     Route::post('/enrollment/student-status', [EnrollmentCheckController::class, 'studentStatus'])->name('enrollment.student-status');
     // Student Grades, by curriculum: grades laid over the student's curriculum, and grades matched by hand.

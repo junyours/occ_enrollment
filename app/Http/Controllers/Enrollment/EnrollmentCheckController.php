@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Enrollment;
 
 use App\Http\Controllers\Controller;
 use App\Models\Faculty;
+use App\Models\SchoolYear;
 use App\Services\EnrollmentCheck;
 use App\Services\OwnDepartment;
 use App\Services\StudentCurricula;
 use App\Services\StudentTypes;
+use App\Services\SubjectsToRetake;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The checks shown on the Enroll Student and Student Subjects pages (prerequisites,
- * already passed, the same subject twice), and the curriculum a student follows.
+ * already passed, the same subject twice), what the student needs to take again, and the
+ * curriculum a student follows.
  */
 class EnrollmentCheckController extends Controller
 {
@@ -41,6 +44,26 @@ class EnrollmentCheckController extends Controller
         $result['can_change_curriculum'] = $this->canChangeCurriculum($request, $result['program']['id']);
 
         return response()->json($result);
+    }
+
+    /**
+     * What the student failed or dropped before and hasn't passed yet, with the classes of the
+     * semester: for the section they are about to be enrolled in, or else the one they are in.
+     */
+    public function retakes(Request $request, SubjectsToRetake $subjects, OwnDepartment $ownDepartment)
+    {
+        $validated = Validator::make($request->all(), [
+            'student_id_no' => ['required', 'string', 'max:255'],
+            'year_section_id' => ['nullable', 'integer', 'exists:year_section,id', 'required_without:school_year_id'],
+            'school_year_id' => ['nullable', 'integer', 'required_without:year_section_id'],
+        ])->validate();
+
+        $studentId = $this->studentId($validated['student_id_no']);
+        $sectionId = (int) ($validated['year_section_id'] ?? $this->sectionFor($studentId, (int) $validated['school_year_id']));
+        $ownDepartment->guardStudentsOfSection($sectionId);
+        $section = DB::table('year_section')->where('id', $sectionId)->first(['school_year_id', 'course_id']);
+
+        return response()->json($subjects->forStudent(SchoolYear::findOrFail($section->school_year_id), $studentId, (int) $section->course_id));
     }
 
     /** Sets the curriculum a student follows in a program; null goes back to working it out. */

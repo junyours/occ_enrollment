@@ -21,6 +21,7 @@ import SearchSubject from './SearchSubject';
 import StudentEnrollmentSkeleton from './Skeleton/StudentEnrollmentSkeleton';
 import HistoryButtons from '@/Components/ui/HistoryButtons';
 import { ChecksSummary, ClassIssues, ConfirmIssuesDialog, StudentCurriculumLine, firstBlock, useEnrollmentCheck } from './EnrollmentChecks';
+import { StudentNeeds } from './StudentNeeds';
 
 export default function EnrollStudent({ yearSectionId, courseName, yearlevel, section, schoolYear, departmentId }) {
 
@@ -107,6 +108,9 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
     const studentRequest = useRef(0);
     const handleStudentSelect = async (student) => {
         const request = ++studentRequest.current;
+
+        // What was added for the student before to take again is not for the next one.
+        if (studentInfo.id !== student?.id) setClasses(prev => prev.filter(cls => !cls.isPendingAdd));
         setStudentAlreadyEnrrolled(false);
         setSuggestedType(null);
 
@@ -366,6 +370,16 @@ export default function EnrollStudent({ yearSectionId, courseName, yearlevel, se
                     </div>
                 </CardContent>
             </Card>
+            {studentInfo.id && !studentAlreadyEnrrolled && !loadingStudent && (
+                <StudentNeeds
+                    studentIdNo={studentInfo.user_id_no}
+                    schoolYearId={schoolYear.id}
+                    yearSectionId={yearSectionId}
+                    subjects={classes}
+                    onAdd={(classInfo) => setClasses(prev => [...prev, { ...classInfo, students_count: classInfo.student_count, isPendingAdd: true }])}
+                    onUndo={(classInfo) => removeSubject(classInfo.id)}
+                />
+            )}
             <Card>
                 <CardHeader>
                     <CardTitle className='text-3xl flex justify-between'>

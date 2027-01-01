@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SchoolYear;
+use App\Models\YearSectionSubjects;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -81,6 +82,55 @@ class SubjectsToRetake
             'sections' => $this->sections($semester->id, $departmentIds),
             'subjects' => $subjects,
         ];
+    }
+
+    /**
+     * What one student needs, for their subjects page, each with every class of it in the
+     * semester. Without classes when they took it again and that grade is not out yet.
+     */
+    public function forStudent(SchoolYear $semester, int $studentId, int $courseId): Collection
+    {
+        $program = DB::table('course')->where('id', $courseId)->value('course_name_abbreviation');
+        $open = $this->standing->openBefore($semester, $studentId, $courseId);
+
+        if ($open === []) {
+            return collect();
+        }
+
+        $this->matcher->reset();
+        $terms = $this->termsOfPrograms(collect([$program]));
+        $offered = DB::table('year_section_subjects as class')
+            ->join('year_section as section', 'section.id', '=', 'class.year_section_id')
+            ->join('subjects', 'subjects.id', '=', 'class.subject_id')
+            ->where('section.school_year_id', $semester->id)
+            ->distinct()
+            ->get(['subjects.id', 'subject_code', 'descriptive_title'])
+            ->map(fn (object $row) => $this->matcher->subject((int) $row->id, $row->subject_code, $row->descriptive_title));
+
+        return collect($open)->map(function (array $open) use ($semester, $program, $terms, $offered) {
+            $subject = $this->matcher->subject($open['subject_id'], $open['code'], $open['title']);
+
+            return [
+                ...collect($open)->only('title', 'status', 'term', 'again'),
+                'usual' => $this->usualTerms(['subject' => $subject, 'programs' => [$program => true]], $terms),
+                'classes' => $this->classesToAdd($semester->id, $offered->filter(fn (array $other) => $this->matcher->isSame($subject, $other))->pluck('subject_id')),
+            ];
+        });
+    }
+
+    /** As the subjects page adds them: the same columns as its search, with the size of the section. */
+    private function classesToAdd(int $schoolYearId, Collection $subjectIds): Collection
+    {
+        return YearSectionSubjects::query()
+            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
+            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
+            ->where('school_year_id', $schoolYearId)
+            ->whereIn('subject_id', $subjectIds)
+            ->orderBy('class_code')
+            ->select(['year_section_subjects.id', 'class_code', 'subject_code', 'descriptive_title', 'day', 'start_time', 'end_time', 'credit_units', 'max_students'])
+            ->with('SecondarySchedule')
+            ->withCount('SubjectEnrolledStudents as student_count')
+            ->get();
     }
 
     private function semesterBefore(SchoolYear $semester): ?SchoolYear
