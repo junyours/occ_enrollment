@@ -28,8 +28,8 @@ export const useSchoolYearStore = create((set, get) => ({
     isInitialized: false,
     isLoaded: false,
 
-    // Initialize school years (fetches and sets up defaults)
-    initializeSchoolYears: async () => {
+    // Initialize school years (fetches and sets up defaults). startOn: the id to open on, if any.
+    initializeSchoolYears: async (startOn) => {
         // Don't fetch if already loaded
         if (get().schoolYears.length > 0) {
             return;
@@ -39,7 +39,7 @@ export const useSchoolYearStore = create((set, get) => ({
             const response = await axios.post('/school-years-data');
             const data = response.data;
 
-            get().initializeWithData(data);
+            get().initializeWithData(data, startOn);
             set({ isLoaded: true });
         } catch (error) {
             console.error('Error initializing school years:', error);
@@ -48,7 +48,7 @@ export const useSchoolYearStore = create((set, get) => ({
     },
 
     // Initialize with data from query
-    initializeWithData: (data) => {
+    initializeWithData: (data, startOn) => {
         set({ schoolYears: data, isLoaded: true });
 
         const currentState = get();
@@ -69,8 +69,8 @@ export const useSchoolYearStore = create((set, get) => ({
             }
         }
 
-        // Find default (current or latest)
-        let defaultYear = data.find(sy => sy.is_current === 1);
+        // Find default (the one to open on, current or latest)
+        let defaultYear = data.find(sy => sy.id === startOn) ?? data.find(sy => sy.is_current === 1);
 
         if (!defaultYear && data.length > 0) {
             const sorted = [...data].sort((a, b) => {

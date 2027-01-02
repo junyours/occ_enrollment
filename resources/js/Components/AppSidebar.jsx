@@ -6,9 +6,12 @@ import {
     SidebarHeader,
 } from "@/Components/ui/sidebar"
 import { NavEnrollment } from "./NavEnrollment"
+import { useSchoolYearStart } from "./SchoolYearSwitch"
 import { SidebarSeasonArt } from "./Season/SeasonArt"
 
 export function AppSidebar({ ...props }) {
+    useSchoolYearStart();
+
     return (
         <Sidebar collapsible="icon" expandOnHover {...props}>
             {/* The season's picture, behind the menu (relative: the menu paints over it). */}

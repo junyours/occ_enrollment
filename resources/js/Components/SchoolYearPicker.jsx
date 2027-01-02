@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Calendar } from 'luc
 import { useSchoolYearStore } from './useSchoolYearStore';
 import { motion } from 'framer-motion';
 
-function SchoolYearPicker({ layout = 'horizontal', popupClassName, onOpenChange }) {
+function SchoolYearPicker({ layout = 'horizontal' }) {
     const {
         schoolYears,
         selectedSchoolYear,
@@ -142,17 +142,17 @@ function SchoolYearPicker({ layout = 'horizontal', popupClassName, onOpenChange 
                 <CardContent className='p-0'>
                     <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-1">
                         <div className="min-w-0">
-                            <Select value={selectedSchoolYear} onValueChange={handleSchoolYearChange} onOpenChange={onOpenChange}>
+                            <Select value={selectedSchoolYear} onValueChange={handleSchoolYearChange}>
                                 <SelectTrigger aria-label="School year"><SelectValue placeholder="Select School Year" /></SelectTrigger>
-                                <SelectContent className={popupClassName}>
+                                <SelectContent>
                                     {uniqueSchoolYears.map(year => <SelectItem key={year} value={year}>{year}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="min-w-0">
-                            <Select value={selectedSemester} onValueChange={handleSemesterChange} onOpenChange={onOpenChange}>
+                            <Select value={selectedSemester} onValueChange={handleSemesterChange}>
                                 <SelectTrigger aria-label="Semester"><SelectValue placeholder="Select Semester" /></SelectTrigger>
-                                <SelectContent className={popupClassName}>
+                                <SelectContent>
                                     {allSemesters.map(sem => (
                                         <SelectItem key={sem} value={sem} disabled={!availableSemesters.includes(sem)}>{sem}</SelectItem>
                                     ))}

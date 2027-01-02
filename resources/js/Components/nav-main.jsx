@@ -10,17 +10,8 @@ import {
     useSidebar,
 } from "@/Components/ui/sidebar";
 import { NavGroupTabs } from "./NavGroupTabs";
-import SchoolYearPicker from "./SchoolYearPicker";
+import { SchoolYearSwitch, followsSchoolYear } from "./SchoolYearSwitch";
 import { MENU_CONFIG } from "@/Components/Config/menuConfig";
-
-const SCHOOL_YEAR_ROLES = new Set([
-    "gened_coordinator",
-    "nstp_director",
-    "cwts_evaluator",
-    "rotc_evaluator",
-    "lts_evaluator",
-    "academic_dean",
-]);
 
 const MAINTAINER_SECTION = {
     label: "Developer",
@@ -104,7 +95,7 @@ function NavSection({ section, pathname, expanded, collapsible, line, onNavigate
 export function NavMain() {
     const { props, url } = usePage();
     const { user, courses = [] } = props.auth;
-    const { setOpenMobile, expanded, setPopupOpen } = useSidebar();
+    const { setOpenMobile, expanded } = useSidebar();
     const menuConfigForRole = MENU_CONFIG[user.user_role];
     const roleSections = typeof menuConfigForRole === "function"
         ? menuConfigForRole(courses)
@@ -120,15 +111,7 @@ export function NavMain() {
 
     return (
         <SidebarGroup className={expanded ? "gap-5" : "gap-4"}>
-            {SCHOOL_YEAR_ROLES.has(user.user_role) && expanded && (
-                <div className="px-3 pb-1">
-                    <SchoolYearPicker
-                        layout="horizontal-select-only"
-                        popupClassName="z-[70]"
-                        onOpenChange={setPopupOpen}
-                    />
-                </div>
-            )}
+            {expanded && followsSchoolYear(user) && <SchoolYearSwitch />}
 
             {menuSections.map((section, index) => (
                 <NavSection
