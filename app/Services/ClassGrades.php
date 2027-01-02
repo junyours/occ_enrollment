@@ -45,7 +45,7 @@ class ClassGrades
 
         return [
             // Who checks submitted grades.
-            'reviewer' => $kind === 'nstp' ? 'NSTP director' : 'program head',
+            'reviewer' => $kind === 'nstp' ? 'NSTP director' : OwnDepartment::checkerName($teacher->user_role),
             'periods' => $periods,
             'students' => $this->students($kind, $id)
                 ->leftJoin('user_information as ui', 'ui.user_id', '=', 'u.id')

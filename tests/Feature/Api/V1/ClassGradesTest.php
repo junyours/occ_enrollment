@@ -41,6 +41,15 @@ class ClassGradesTest extends TestCase
         $this->seedSchool();
     }
 
+    public function test_the_sheet_names_who_checks_the_grades_of_this_teacher(): void
+    {
+        foreach (['faculty' => 'program head', 'evaluator' => 'program head', 'gened_faculty' => 'GenEd coordinator', 'nstp_faculty' => 'NSTP director'] as $role => $reviewer) {
+            $this->ana->update(['user_role' => $role]);
+
+            $this->as($this->ana->fresh())->getJson($this->path())->assertOk()->assertJsonPath('reviewer', $reviewer);
+        }
+    }
+
     public function test_the_sheet_has_every_student_and_what_can_be_done_with_each_period(): void
     {
         DB::table('student_subjects')->where('id', $this->takes['juan'])->update(['midterm_grade' => 1.75, 'dropped' => true]);

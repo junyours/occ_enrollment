@@ -207,7 +207,7 @@ Each grading period goes through these steps:
 | `status` | Meaning | Next |
 |---|---|---|
 | `draft` | The teacher is entering grades | Submit |
-| `submitted` | Waiting for the reviewer (here: the program head, or the NSTP director) | The reviewer verifies or sends back, or the teacher unsubmits |
+| `submitted` | Waiting for the reviewer (the program head, the GenEd coordinator or the NSTP director) | The reviewer verifies or sends back, or the teacher unsubmits |
 | `rejected` | Sent back, with a reason. The teacher can change the grades at any time. | Submit again |
 | `verified` | Checked, waiting for the registrar | The registrar releases them |
 | `deployed` | Released: students can see them | Only with [a change request](#changing-released-grades) |
@@ -309,7 +309,7 @@ Verifying, sending back, releasing and approving happen on the website, not in t
 
 | Field | Meaning |
 |---|---|
-| `reviewer` | Who checks the grades, as the app says it: "Submit to the program head" |
+| `reviewer` | Who checks the grades, for a sentence like "The program head checks them next": `program head`, or `GenEd coordinator` or `NSTP director` for a teacher of theirs. An NSTP section always has `NSTP director`. |
 | `periods.midterm`, `periods.final` | Each period with the fields below |
 | `status` | One of the five steps above |
 | `submitted_at`, `verified_at`, `released_at` | Or `null` |

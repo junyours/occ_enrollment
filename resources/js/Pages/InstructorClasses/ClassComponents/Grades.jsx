@@ -5,6 +5,7 @@ import { Download, Printer, Upload, Cloud, CloudUpload, AlertCircle } from 'luci
 import axios from 'axios'
 import GradesStudentList from './GradePartials/GradesStudentList'
 import { router, usePage } from '@inertiajs/react'
+import { gradeChecker } from '@/Lib/gradeChecker'
 import { useReactToPrint } from 'react-to-print'
 import GradeSignatories from './GradePartials/GradeSignatories'
 import GradeHeader from './GradePartials/GradeHeader'
@@ -489,7 +490,7 @@ function Grades({
         grades,
         upload: confirm && schoolYear.grade_upload?.[confirm.type],
         status: confirm && data?.[`${confirm.type}_status`],
-        reviewer: 'program head',
+        reviewer: gradeChecker(user.user_role),
     })
 
     return (

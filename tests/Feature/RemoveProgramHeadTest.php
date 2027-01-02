@@ -257,6 +257,27 @@ class RemoveProgramHeadTest extends TestCase
             ->assertOk()->assertExactJson(['title' => 'Dean']);
     }
 
+    public function test_the_grade_sheet_names_the_dean_of_the_instructors_own_department(): void
+    {
+        // A BSIT class of CIT, taught by someone from CBA: their own dean verifies the grades.
+        DB::table('year_section')->insert(['id' => 1, 'course_id' => 1]);
+        $teacher = $this->user('faculty', self::CBA, 'Tessa', 'Torres');
+        DB::table('year_section_subjects')->insert(['id' => 1, 'year_section_id' => 1, 'faculty_id' => $teacher->id]);
+
+        $this->actingAs($teacher)->postJson('/program-head-name/1')->assertOk()->assertJsonPath('last_name', 'Bautista');
+
+        // Without a dean there the line stays empty. CIT's dean never saw these grades.
+        $this->cbaHead->update(['user_role' => 'faculty']);
+        $this->postJson('/program-head-name/1')->assertOk()->assertExactJson(['title' => 'Dean']);
+
+        // The same for an instructor without a department, even when a dean has none either.
+        $this->user('program_head', null, 'Nobody', 'Special');
+        DB::table('faculty')->where('faculty_id', $teacher->id)->update(['department_id' => null]);
+        $this->postJson('/program-head-name/1')->assertOk()->assertExactJson(['title' => 'Dean']);
+
+        $this->postJson('/program-head-name/99')->assertNotFound();
+    }
+
     public function test_the_grade_sheet_names_the_office_the_instructor_belongs_to(): void
     {
         DB::table('year_section')->insert(['id' => 1, 'course_id' => 1]);

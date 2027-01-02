@@ -1236,14 +1236,12 @@ class GradeController extends Controller
         return $this->undeployGradesFor((int) $yearSectionSubjectsId, 'final');
     }
 
-    /** The "Checked by" name of the grade sheet: the office the instructor belongs to, or else the dean of the class's program. */
+    /** The "Checked by" name of the grade sheet: who verifies this instructor's grades (see OwnDepartment), whatever the class's program is. */
     public function programHeadName($yearSectionSubjectsId)
     {
         $class = YearSectionSubjects::where('year_section_subjects.id', '=', $yearSectionSubjectsId)
-            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
-            ->join('course', 'course.id', '=', 'year_section.course_id')
             ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
-            ->first(['department_id', 'user_role']);
+            ->firstOrFail(['year_section_subjects.faculty_id', 'user_role']);
 
         $role = OwnDepartment::checkerOf($class->user_role);
 
@@ -1251,7 +1249,7 @@ class GradeController extends Controller
             ->where('user_role', '=', $role)
             ->when($role === 'program_head', fn ($query) => $query
                 ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
-                ->where('department_id', '=', $class->department_id))
+                ->whereIn('department_id', Faculty::select('department_id')->where('faculty_id', '=', $class->faculty_id)))
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
             ->first();
 

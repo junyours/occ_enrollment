@@ -196,7 +196,7 @@ export function SubmissionBar({ children }) {
 /**
  * What to ask before a grade action. confirm: { action: 'submit' | 'unsubmit'
  * | 'cancel-request', type }; grades: rows with midterm_grade/final_grade;
- * reviewer: who checks submitted grades ("program head", "NSTP director").
+ * reviewer: who checks submitted grades (see Lib/gradeChecker.js).
  */
 export function gradeConfirmText({ confirm, grades, upload, status, reviewer }) {
     if (!confirm) return null
@@ -236,7 +236,7 @@ export function gradeConfirmText({ confirm, grades, upload, status, reviewer }) 
 
     return {
         title: 'Cancel your edit request?',
-        body: [`The ${reviewer} won’t review your ${name} grade correction. You can send a new request later.`],
+        body: [`The registrar won’t review your ${name} grade correction. You can send a new request later.`],
         confirm: 'Cancel request',
         keep: 'Keep request',
         destructive: true,

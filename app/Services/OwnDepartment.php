@@ -30,7 +30,7 @@ class OwnDepartment
 
     /** Everyone who checks grades, each those of their own instructors. */
     private const CHECKERS = [
-        'program_head' => 'program head of their department',
+        'program_head' => 'program head',
         'gened_coordinator' => 'GenEd coordinator',
         'nstp_director' => 'NSTP director',
     ];
@@ -97,7 +97,9 @@ class OwnDepartment
         $checker = self::checkerOf(User::whereKey($instructorId)->value('user_role'));
 
         if ($checker !== $role) {
-            throw new AuthorizationException('The grades of this instructor go to the '.self::CHECKERS[$checker].'.');
+            $name = self::CHECKERS[$checker].($checker === 'program_head' ? ' of their department' : '');
+
+            throw new AuthorizationException("The grades of this instructor go to the {$name}.");
         }
 
         // The GenEd coordinator and the NSTP director have no department.
@@ -112,6 +114,12 @@ class OwnDepartment
     public static function checkerOf(?string $instructorRole): string
     {
         return self::OFFICES[$instructorRole] ?? 'program_head';
+    }
+
+    /** The same in words, for the messages to the instructor: "The ... checks them next." */
+    public static function checkerName(?string $instructorRole): string
+    {
+        return self::CHECKERS[self::checkerOf($instructorRole)];
     }
 
     /** The same, by class. One that no longer exists is left to the action itself. */
