@@ -76,10 +76,7 @@ class MisController extends Controller
                 'users.first_login_at',
                 'users.created_at'
             )
-            // By the highest ID of the person's own rows: asking for the newest date would read all of them.
-            ->addSelect(['last_seen_at' => UserLog::select('created_at')->where('id', UserLog::from('user_logs as own')
-                ->selectRaw('max(own.id)')->whereColumn('own.user_id', 'users.id'))])
-            ->withCasts(['first_login_at' => 'datetime', 'last_seen_at' => 'datetime'])
+            ->withCasts(['first_login_at' => 'datetime'])
             ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
             ->when($request->role && $request->role !== 'all', function ($query, $role) use ($request) {
                 $query->where('users.user_role', $request->role);
@@ -133,12 +130,19 @@ class MisController extends Controller
             ->orderByRaw('COALESCE(user_information.last_name, users.user_id_no)')
             ->orderBy('users.created_at', 'desc')
             ->whereNotIn('users.user_role', self::HIDDEN_ROLES)
-            ->paginate(10)
-            ->through(fn (User $user) => [
-                ...Arr::except($user->toArray(), ['active', 'password_change']),
-                'can_sign_in' => ! SignInSwitch::isOff($user),
-                'must_change_password' => $user->requiresPasswordChange(),
-            ]);
+            ->paginate(10);
+
+        // Only for the people on this page: as part of the list it was looked up for everybody first.
+        // And by their highest ID, because asking for the newest date would read all of their rows.
+        $lastSeen = UserLog::whereIn('id', UserLog::selectRaw('max(id)')->whereIn('user_id', $users->modelKeys())->groupBy('user_id')->pluck('max(id)'))
+            ->pluck('created_at', 'user_id');
+
+        $users->through(fn (User $user) => [
+            ...Arr::except($user->toArray(), ['active', 'password_change']),
+            'can_sign_in' => ! SignInSwitch::isOff($user),
+            'must_change_password' => $user->requiresPasswordChange(),
+            'last_seen_at' => $lastSeen[$user->id] ?? null,
+        ]);
 
         $users->appends($request->query());
 
