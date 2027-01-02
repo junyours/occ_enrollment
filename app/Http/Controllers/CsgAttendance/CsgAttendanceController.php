@@ -4,6 +4,7 @@ namespace App\Http\Controllers\CsgAttendance;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\SignInSwitch;
 use App\Services\WrongPasswords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,10 @@ class CsgAttendanceController extends Controller
             $wrongPasswords->add($request->ip());
 
             return response()->json(['message' => 'The provided credentials are incorrect.'], 422);
+        }
+
+        if (SignInSwitch::isOff($user)) {
+            return SignInSwitch::refusal();
         }
 
         if (!in_array($user->user_role, ['student'])) {

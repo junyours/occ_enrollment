@@ -7,6 +7,7 @@ use App\Mail\PasswordResetMail;
 use App\Models\User;
 use App\Services\PasswordRecoverySession;
 use App\Services\PasswordResetOtp;
+use App\Services\SignInSwitch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -57,6 +58,10 @@ class PasswordResetLinkController extends Controller
             return redirect()->route('password.request')->withErrors([
                 'user_id_no' => 'We could not find an account with a registered email. Check your ID or contact MIS for help.',
             ]);
+        }
+
+        if (SignInSwitch::isOff($user)) {
+            return redirect()->route('password.request')->withErrors(['user_id_no' => SignInSwitch::MESSAGE]);
         }
 
         $this->recovery->select($request, $user);

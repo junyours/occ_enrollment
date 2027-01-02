@@ -22,13 +22,21 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->api(append: [\App\Http\Middleware\EnsurePasswordChanged::class]);
+        $middleware->api(append: [
+            \App\Http\Middleware\EnsureAccountCanSignIn::class,
+            \App\Http\Middleware\EnsurePasswordChanged::class,
+        ]);
         $middleware->appendToPriorityList(
             \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \App\Http\Middleware\EnsureAccountCanSignIn::class,
+        );
+        $middleware->appendToPriorityList(
+            \App\Http\Middleware\EnsureAccountCanSignIn::class,
             \App\Http\Middleware\EnsurePasswordChanged::class,
         );
 
         $middleware->web(append: [
+            \App\Http\Middleware\EnsureAccountCanSignIn::class,
             \App\Http\Middleware\EnsurePasswordChanged::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\LogNstpDirectorActivity::class,

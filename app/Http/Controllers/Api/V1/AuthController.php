@@ -7,6 +7,7 @@ use App\Http\Controllers\InstructorDashboardController;
 use App\Models\User;
 use App\Services\AccountPasswordChange;
 use App\Services\AppAccount;
+use App\Services\SignInSwitch;
 use App\Services\WrongPasswords;
 use App\Support\AppMaintenance;
 use App\Support\PersonName;
@@ -47,6 +48,10 @@ class AuthController extends Controller
             throw ValidationException::withMessages([
                 'user_id_no' => 'Your ID number or password is incorrect.',
             ]);
+        }
+
+        if (SignInSwitch::isOff($user)) {
+            return SignInSwitch::refusal();
         }
 
         if (self::roleOf($user) === null) {

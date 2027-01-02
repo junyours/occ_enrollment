@@ -9,6 +9,7 @@ use App\Http\Middleware\LogAuthenticatedUserActivity;
 use App\Models\User;
 use App\Models\UserInformation;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
@@ -52,7 +53,9 @@ class MisUsersPageTest extends TestCase
             $table->string('email')->nullable();
             $table->string('password');
             $table->boolean('password_change')->default(true);
+            $table->timestamp('temporary_password_at')->nullable();
             $table->boolean('active')->default(true);
+            $table->timestamp('first_login_at')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });
@@ -68,6 +71,12 @@ class MisUsersPageTest extends TestCase
                 $table->string($column)->nullable();
             }
             $table->timestamps();
+        });
+
+        Schema::create('user_logs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->timestamp('created_at')->nullable();
         });
 
         $this->mis = $this->person('mis');
@@ -122,6 +131,28 @@ class MisUsersPageTest extends TestCase
 
         $this->save($user, ['post_nominals' => null])->assertSessionHasNoErrors();
         $this->assertNull($user->fresh()->information->post_nominals);
+    }
+
+    public function test_the_list_says_how_signing_in_stands(): void
+    {
+        $new = $this->person('student');
+        $given = $this->person('faculty');
+        $given->forceFill(['password_change' => false, 'temporary_password_at' => '2027-01-02 10:00:00', 'created_at' => '2024-08-01 08:00:00'])->save();
+        $off = $this->person('registrar');
+        $off->forceFill(['active' => false, 'first_login_at' => '2026-06-01 08:00:00'])->save();
+        foreach ([[$given, '2026-12-01 08:00:00'], [$off, '2026-12-03 08:00:00'], [$given, '2026-12-02 08:00:00']] as [$person, $date]) {
+            DB::table('user_logs')->insert(['user_id' => $person->id, 'created_at' => $date]);
+        }
+
+        $rows = collect($this->rows())->keyBy('id');
+        $utc = fn (string $date) => Carbon::parse($date, config('app.timezone'))->toISOString();
+
+        $this->assertSame([true, false, null, null, null], $this->signingIn($rows[$new->id]));
+        $this->assertSame([true, true, $utc('2027-01-02 10:00:00'), null, $utc('2026-12-02 08:00:00')], $this->signingIn($rows[$given->id]));
+        $this->assertSame([false, false, null, $utc('2026-06-01 08:00:00'), $utc('2026-12-03 08:00:00')], $this->signingIn($rows[$off->id]));
+        foreach (['password', 'active', 'password_change'] as $private) {
+            $this->assertArrayNotHasKey($private, $rows[$given->id]);
+        }
     }
 
     public function test_changing_the_email_updates_both_copies(): void
@@ -252,6 +283,8 @@ class MisUsersPageTest extends TestCase
             $this->actingAs($this->person($role));
             $this->save($user, ['zip_code' => '9016'])->assertForbidden();
             $this->add('NEW-3', 'faculty', 'password123')->assertForbidden();
+            $this->postJson("/mis/users/{$user->id}/temporary-password")->assertForbidden();
+            $this->patchJson("/mis/users/{$user->id}/sign-in", ['can_sign_in' => false])->assertForbidden();
         }
 
         $this->assertNull($user->fresh()->information->zip_code);
@@ -300,6 +333,11 @@ class MisUsersPageTest extends TestCase
             'user_id_no' => $number, 'user_role' => $role,
             'password' => $password, 'password_confirmation' => $password,
         ]);
+    }
+
+    private function signingIn(array $row): array
+    {
+        return array_map(fn ($field) => $row[$field], ['can_sign_in', 'must_change_password', 'temporary_password_at', 'first_login_at', 'last_seen_at']);
     }
 
     private function rows(array $query = []): array

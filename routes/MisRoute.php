@@ -11,6 +11,8 @@ Route::middleware(['auth', 'maintenance', 'mis'])->group(function () {
     Route::get('/mis-users', [MisController::class, 'users'])->name('mis-users');
     Route::post('/mis/users', [MisController::class, 'store'])->name('mis-users.store');
     Route::put('/mis/users/{id}', [MisController::class, 'update'])->name('mis-users.update');
+    Route::post('/mis/users/{id}/temporary-password', [MisController::class, 'temporaryPassword'])->name('mis-users.temporary-password');
+    Route::patch('/mis/users/{id}/sign-in', [MisController::class, 'signIn'])->name('mis-users.sign-in');
 
     // "Continue with SIS-OCC": school apps that sign people in through the SIS.
     Route::prefix('mis/connected-apps')->name('mis.oauth-apps.')->controller(OAuthAppController::class)->group(function () {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\InstructorDashboardController;
 use App\Models\User;
+use App\Services\SignInSwitch;
 use App\Services\WrongPasswords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -49,6 +50,10 @@ class AuthController extends Controller
             $wrongPasswords->add($request->ip());
 
             return response()->json(['message' => 'The provided credentials are incorrect.'], 422);
+        }
+
+        if (SignInSwitch::isOff($user)) {
+            return SignInSwitch::refusal();
         }
 
         // Students and every teaching role (the same roles as the instructor dashboard).

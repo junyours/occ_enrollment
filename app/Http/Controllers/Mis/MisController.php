@@ -5,6 +5,10 @@ namespace App\Http\Controllers\Mis;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserInformation;
+use App\Models\UserLog;
+use App\Services\AccountPasswordChange;
+use App\Services\SignInSwitch;
+use App\Services\TemporaryPassword;
 use App\Support\PersonName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -65,8 +69,17 @@ class MisController extends Controller
                 'users.email',
                 'user_information.email_address as profile_email',
                 'user_information.present_address',
-                'user_information.zip_code'
+                'user_information.zip_code',
+                'users.active',
+                'users.password_change',
+                'users.temporary_password_at',
+                'users.first_login_at',
+                'users.created_at'
             )
+            // By the highest ID of the person's own rows: asking for the newest date would read all of them.
+            ->addSelect(['last_seen_at' => UserLog::select('created_at')->where('id', UserLog::from('user_logs as own')
+                ->selectRaw('max(own.id)')->whereColumn('own.user_id', 'users.id'))])
+            ->withCasts(['first_login_at' => 'datetime', 'last_seen_at' => 'datetime'])
             ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
             ->when($request->role && $request->role !== 'all', function ($query, $role) use ($request) {
                 $query->where('users.user_role', $request->role);
@@ -120,7 +133,12 @@ class MisController extends Controller
             ->orderByRaw('COALESCE(user_information.last_name, users.user_id_no)')
             ->orderBy('users.created_at', 'desc')
             ->whereNotIn('users.user_role', self::HIDDEN_ROLES)
-            ->paginate(10);
+            ->paginate(10)
+            ->through(fn (User $user) => [
+                ...Arr::except($user->toArray(), ['active', 'password_change']),
+                'can_sign_in' => ! SignInSwitch::isOff($user),
+                'must_change_password' => $user->requiresPasswordChange(),
+            ]);
 
         $users->appends($request->query());
 
@@ -157,9 +175,7 @@ class MisController extends Controller
 
     public function update(Request $request, $id)
     {
-        // Accounts the list hides cannot be changed by calling this address directly either.
-        $user = User::with('information')->whereNotIn('user_role', self::HIDDEN_ROLES)->find($id);
-        abort_unless($user, 404, 'User not found.');
+        $user = $this->account($id);
 
         // A profile cannot be stored without a name. An account that has no profile yet can still
         // get its ID number or email fixed.
@@ -219,5 +235,35 @@ class MisController extends Controller
         return redirect()
             ->back(fallback: route('mis-users'))
             ->with('success', 'User updated successfully.');
+    }
+
+    /** Gives a temporary password, in the answer only, and signs the person out everywhere. */
+    public function temporaryPassword(Request $request, AccountPasswordChange $passwords, $id)
+    {
+        $user = $this->account($id);
+        $password = TemporaryPassword::make();
+        $passwords->change($request, $user, $password, ['password_change' => false, 'temporary_password_at' => now()]);
+
+        return response()
+            ->json(['password' => $password, 'temporary_password_at' => $user->temporary_password_at->toISOString()])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function signIn(Request $request, $id)
+    {
+        $validated = $request->validate(['can_sign_in' => ['required', 'boolean']]);
+        $user = $this->account($id);
+        SignInSwitch::turn($user, (bool) $validated['can_sign_in']);
+
+        return response()->json(['can_sign_in' => ! SignInSwitch::isOff($user)]);
+    }
+
+    /** Accounts the list hides cannot be changed by calling these addresses directly either. */
+    private function account($id): User
+    {
+        $user = User::with('information')->whereNotIn('user_role', self::HIDDEN_ROLES)->find($id);
+        abort_unless($user, 404, 'User not found.');
+
+        return $user;
     }
 }

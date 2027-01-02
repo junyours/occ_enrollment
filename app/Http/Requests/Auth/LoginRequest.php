@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Services\SignInSwitch;
 use App\Services\WrongPasswords;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
@@ -56,8 +57,17 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        // User exists, now check password
-        if (! Auth::attempt($this->only('user_id_no', 'password'), $this->boolean('remember'))) {
+        // User exists, now check password. Only who knows it is told that the account is switched off.
+        $isOff = false;
+        $signedIn = Auth::attemptWhen($this->only('user_id_no', 'password'), function (User $user) use (&$isOff) {
+            return ! ($isOff = SignInSwitch::isOff($user));
+        }, $this->boolean('remember'));
+
+        if ($isOff) {
+            throw ValidationException::withMessages(['user_id_no' => SignInSwitch::MESSAGE]);
+        }
+
+        if (! $signedIn) {
             $this->countWrongTry();
 
             throw ValidationException::withMessages([

@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Log;
 use App\Services\AccountPasswordChange;
 use App\Services\FinalRating;
 use App\Services\NstpActivityLog;
+use App\Services\SignInSwitch;
 use App\Services\StudentSchedules;
 use App\Support\PersonName;
 
@@ -1778,11 +1779,8 @@ class ComponentController extends Controller
         ]);
 
         DB::transaction(function () use ($validated) {
-            $user = $this->lockNstpFaculty((int) $validated['id']);
-            DB::table('users')->where('id', $user->id)->update([
-                'active' => (bool) $validated['value'],
-                'updated_at' => now(),
-            ]);
+            $user = User::findOrFail($this->lockNstpFaculty((int) $validated['id'])->id);
+            SignInSwitch::turn($user, (bool) $validated['value']);
         }, 3);
 
         $user = User::find($validated['id']);
@@ -2124,8 +2122,7 @@ class ComponentController extends Controller
     {
         $user = $this->nstpEvaluator($request->id);
 
-        $user->active = !$user->active;
-        $user->save();
+        SignInSwitch::turn($user, !$user->active);
 
         $status = $user->active ? 'activated' : 'deactivated';
         $this->activity->record("nstp_evaluators.{$status}", $user, "{$status} the account of {$this->activity->person($user)}");

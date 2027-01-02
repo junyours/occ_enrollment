@@ -34,6 +34,10 @@ class User extends Authenticatable
         'updated_at'
     ];
 
+    protected $casts = [
+        'temporary_password_at' => 'datetime',
+    ];
+
     public function activityLogIdentity(): array
     {
         $information = $this->relationLoaded('information')

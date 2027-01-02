@@ -2,8 +2,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import React from 'react'
 import { Button } from '@/Components/ui/button'
 import UserRoleBadge from '@/Components/ui/UserRoleBadge'
+import SwitchedOffBadge from './SwitchedOffBadge'
 
-function UsersTable({ users, setSelectedUser }) {
+function UsersTable({ users, onShow }) {
     return (
         <div className="border rounded-lg">
             <Table>
@@ -38,7 +39,10 @@ function UsersTable({ users, setSelectedUser }) {
                                     {user.email || <span className="text-gray-400 italic">No email</span>}
                                 </TableCell>
                                 <TableCell>
-                                    <UserRoleBadge role={user.user_role}/>
+                                    <span className="flex items-center gap-2">
+                                        <UserRoleBadge role={user.user_role}/>
+                                        {!user.can_sign_in && <SwitchedOffBadge />}
+                                    </span>
                                 </TableCell>
                                 <TableCell>
                                     {user.contact_number || <span className="text-gray-400 italic">No contact</span>}
@@ -47,7 +51,7 @@ function UsersTable({ users, setSelectedUser }) {
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={() => setSelectedUser(user)}
+                                        onClick={() => onShow(user)}
                                     >
                                         View Details
                                     </Button>

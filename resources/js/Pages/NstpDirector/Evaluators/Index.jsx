@@ -169,6 +169,7 @@ export default function Index({ search }) {
                             </TableBody>
                         </Table>
                     </Card>
+                    <p className="text-sm text-muted-foreground">Inactive evaluators cannot sign in.</p>
                 </CardContent>
                 <CardFooter>
                     <PaginationPages data={data} />

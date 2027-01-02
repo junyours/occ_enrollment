@@ -150,6 +150,7 @@ export default function Index({ search = "" }) {
                         </TableBody>
                     </Table>
                 </div>
+                <p className="text-sm text-muted-foreground">Inactive faculty cannot sign in, and cannot be chosen for a section.</p>
             </CardContent>
             {data && (
                 <CardFooter><PaginationPages data={data} /></CardFooter>

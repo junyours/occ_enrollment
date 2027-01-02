@@ -7,6 +7,7 @@ use App\Mail\PasswordResetMail;
 use App\Models\User;
 use App\Services\PasswordRecoverySession;
 use App\Services\PasswordResetOtp;
+use App\Services\SignInSwitch;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,10 @@ class PasswordResetController extends Controller
             throw ValidationException::withMessages([
                 'user_id_no' => 'We could not find an account with a registered email. Check your ID or contact MIS for help.',
             ]);
+        }
+
+        if (SignInSwitch::isOff($user)) {
+            throw ValidationException::withMessages(['user_id_no' => SignInSwitch::MESSAGE]);
         }
 
         $ticket = $this->saveTicket(null, ['user_id' => $user->id, 'request_id' => null, 'verified_request_id' => null]);

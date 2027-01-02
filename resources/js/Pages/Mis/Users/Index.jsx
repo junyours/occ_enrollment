@@ -11,7 +11,7 @@ import {
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import UserDetails from './UserDetails';
+import UserPanel from './UserPanel';
 import UsersTable from './UsersTable';
 import AddUserDialog from './AddUserDialog';
 import { userRoles } from '@/Lib/Utils';
@@ -19,7 +19,8 @@ import PaginationPages from '@/Components/ui/PaginationPages';
 import SearchBar from '@/Components/ui/SearchBar';
 
 export default function Index({ users, filters }) {
-    const [selectedUser, setSelectedUser] = useState(null);
+    // The person in the panel. They stay in it while it slides out.
+    const [shown, setShown] = useState({ person: null, open: false, count: 0 });
     const [showAddDialog, setShowAddDialog] = useState(false);
     const [search, setSearch] = useState(filters.search || '');
     const [searchField, setSearchField] = useState(filters.searchField || 'all');
@@ -133,11 +134,13 @@ export default function Index({ users, filters }) {
             </div>
 
             {/* Users */}
-            <UsersTable users={users} setSelectedUser={setSelectedUser} />
+            <UsersTable users={users} onShow={(person) => setShown(({ count }) => ({ person, open: true, count: count + 1 }))} />
 
             <PaginationPages data={users} />
 
-            <UserDetails selectedUser={selectedUser} setSelectedUser={setSelectedUser} />
+            {shown.person && (
+                <UserPanel key={shown.count} person={shown.person} open={shown.open} onClose={() => setShown((current) => ({ ...current, open: false }))} />
+            )}
             <AddUserDialog open={showAddDialog} onOpenChange={setShowAddDialog} />
         </div>
     );

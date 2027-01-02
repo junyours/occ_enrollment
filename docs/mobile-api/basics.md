@@ -112,6 +112,7 @@ What the app does with each status:
 | Status | `code` | Meaning | What the app does |
 |---|---|---|---|
 | 401 | | The token doesn't work | Signs out and shows the sign-in screen |
+| 401 | `ACCOUNT_SWITCHED_OFF` | The MIS switched the account off | The same. End the token too. |
 | 403 | `ROLE_NOT_ALLOWED` | Not a student or teacher (anymore) | The same. End the token too. |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | They must choose a new password first | Opens the new password screen |
 | 403 | | They may not do this | Shows the `message` |

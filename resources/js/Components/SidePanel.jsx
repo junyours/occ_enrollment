@@ -12,8 +12,9 @@ import { cn } from '@/Lib/Utils';
  * - `trigger`: the button that opens it, if the panel has one of its own.
  * - `onOpenChange`: gives back `false` to stay open, for example while something is not saved.
  * - `badge`: beside the title.
+ * - `start`: before the title, such as somebody's initials.
  */
-export function SidePanel({ open, onOpenChange, trigger, title, badge, description, className, children }) {
+export function SidePanel({ open, onOpenChange, trigger, start, title, badge, description, className, children }) {
     const isMobile = useIsMobile();
     const body = useRef(null);
     const lastFocused = useRef(null);
@@ -69,12 +70,15 @@ export function SidePanel({ open, onOpenChange, trigger, title, badge, descripti
                 className={cn('data-[swipe-axis=y]:h-[92dvh] data-[swipe-axis=y]:max-h-[92dvh]', className)}
             >
                 <DrawerHeader className="flex-row items-start justify-between gap-3 border-b px-5 pb-4 pt-4 text-left group-data-[swipe-axis=y]/drawer-popup:text-left sm:px-6">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2.5">
-                            <DrawerTitle className="text-xl font-semibold">{title}</DrawerTitle>
-                            {badge}
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        {start}
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2.5">
+                                <DrawerTitle className="text-xl font-semibold">{title}</DrawerTitle>
+                                {badge}
+                            </div>
+                            <DrawerDescription>{description}</DrawerDescription>
                         </div>
-                        <DrawerDescription>{description}</DrawerDescription>
                     </div>
                     <DrawerClose render={<Button type="button" variant="ghost" size="icon" aria-label="Close" className="-mr-2 shrink-0" />}>
                         <X className="size-4" aria-hidden="true" />
