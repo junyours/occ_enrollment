@@ -44,10 +44,20 @@ class SchoolYearManagementTest extends TestCase
             $table->boolean('is_current')->default(false);
             $table->boolean('allow_enrollment')->default(false);
             $table->json('allowed_enrollment_roles')->nullable();
-            $table->boolean('evaluating')->default(false);
-            $table->boolean('allow_upload_midterm')->default(false);
-            $table->boolean('allow_upload_final')->default(false);
+            foreach (SchoolYear::GRADE_PERIODS as $period) {
+                $table->dateTime("{$period}_upload_opens_at")->nullable();
+                $table->dateTime("{$period}_upload_closes_at")->nullable();
+            }
             $table->timestamps();
+        });
+        Schema::create('evaluation', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('school_year_id')->unique();
+            $table->date('start_date');
+            $table->date('end_date');
+            $table->string('status')->default('pending');
+            $table->timestamps();
+            $table->softDeletes();
         });
         DB::table('semesters')->insert([
             ['id' => 1, 'semester_name' => 'First'],
@@ -62,14 +72,7 @@ class SchoolYearManagementTest extends TestCase
         Route::post('/__test/school-years/{id}', [SchoolYearController::class, 'getSchoolYear']);
         Route::patch('/__test/school-years/{id}', [SchoolYearController::class, 'editSchoolYear']);
         Route::patch('/__test/current/{schoolYearId}', [SchoolYearController::class, 'updateIsCurrent']);
-        foreach ([
-            'allow_enrollment' => 'updateAllowEnrollment',
-            'evaluating' => 'updateEvaluating',
-            'allow_upload_midterm' => 'updateAllowUploadMidterm',
-            'allow_upload_final' => 'updateAllowUploadFinal',
-        ] as $field => $method) {
-            Route::patch('/__test/'.$field.'/{schoolYearId}', [SchoolYearController::class, $method]);
-        }
+        Route::patch('/__test/allow_enrollment/{schoolYearId}', [SchoolYearController::class, 'updateAllowEnrollment']);
     }
 
     private function period(array $attributes = []): SchoolYear
@@ -120,20 +123,38 @@ class SchoolYearManagementTest extends TestCase
             ->assertOk()->assertJsonPath('status_date', '2026-10-29')
             ->assertJsonPath('enrollment_status', 'open');
     }
-    public function test_list_includes_independent_permissions_and_the_same_status_as_details(): void
+
+    public function test_list_has_the_same_status_and_grade_upload_as_the_details(): void
     {
         $period = $this->period([
-            'allow_enrollment' => 0, 'evaluating' => 1,
-            'allow_upload_midterm' => 1, 'allow_upload_final' => 0,
+            'allow_enrollment' => 0,
+            'midterm_upload_opens_at' => '2026-10-20 08:00:00', 'midterm_upload_closes_at' => '2026-10-30 17:00:00',
         ]);
-        $this->postJson('/__test/school-years/list')
-            ->assertOk()->assertJsonPath('0.id', $period->id)
-            ->assertJsonPath('0.enrollment_status', 'paused')
-            ->assertJsonPath('0.status_date', '2026-10-28')
-            ->assertJsonPath('0.allow_enrollment', 0)
-            ->assertJsonPath('0.evaluating', 1)
-            ->assertJsonPath('0.allow_upload_midterm', 1)
-            ->assertJsonPath('0.allow_upload_final', 0);
+
+        foreach ([$this->postJson('/__test/school-years/list')->json('0'), $this->postJson('/__test/school-years/'.$period->id)->json()] as $row) {
+            $this->assertSame([$period->id, 'paused', '2026-10-28', 0], [$row['id'], $row['enrollment_status'], $row['status_date'], $row['allow_enrollment']]);
+            $this->assertSame(['open', 'not_set'], array_column($row['grade_upload'], 'status'));
+            $this->assertArrayNotHasKey('midterm_upload_opens_at', $row);
+        }
+    }
+
+    public function test_a_semester_comes_with_the_evaluation_that_the_guidance_office_set(): void
+    {
+        $with = $this->period();
+        $without = $this->period(['semester_id' => 2]);
+        $deleted = $this->period(['semester_id' => 3]);
+        $evaluation = ['status' => 'active', 'start_date' => '2026-10-20', 'end_date' => '2026-10-30'];
+        DB::table('evaluation')->insert([
+            ['school_year_id' => $with->id, 'deleted_at' => null, ...$evaluation],
+            ['school_year_id' => $deleted->id, 'deleted_at' => '2026-10-21 08:00:00', ...$evaluation],
+        ]);
+
+        $list = collect($this->postJson('/__test/school-years/list')->assertOk()->json())->keyBy('id');
+        $this->assertSame($evaluation, $list[$with->id]['evaluation']);
+        $this->assertNull($list[$without->id]['evaluation']);
+        $this->assertNull($list[$deleted->id]['evaluation']);
+        $this->assertArrayNotHasKey('evaluations', $list[$with->id]);
+        $this->postJson('/__test/school-years/'.$with->id)->assertOk()->assertJsonPath('evaluation', $evaluation);
     }
 
     public function test_new_semesters_allow_an_editable_ending_year_and_cannot_inject_current_status(): void
@@ -183,7 +204,7 @@ class SchoolYearManagementTest extends TestCase
         $other = $this->period(['semester_id' => 2]);
         $this->patchJson('/__test/school-years/'.$other->id, $this->payload([
             'semester_id' => 2, 'start_date' => '2026-10-02', 'is_current' => 1,
-        ]))->assertOk();
+        ]))->assertOk()->assertJsonPath('schoolYear.start_date', '2026-10-02')->assertJsonPath('schoolYear.semester_name', 'Second');
         $this->assertDatabaseHas('school_years', ['id' => $other->id, 'start_date' => '2026-10-02', 'is_current' => 0]);
         $this->assertDatabaseHas('school_years', ['id' => $current->id, 'is_current' => 1]);
     }
@@ -218,21 +239,16 @@ class SchoolYearManagementTest extends TestCase
         $this->assertDatabaseHas('school_years', ['id' => $current->id, 'is_current' => 1]);
     }
 
-    public function test_switches_validate_booleans_and_keep_permissions_independent(): void
+    public function test_pausing_enrollment_takes_only_yes_or_no(): void
     {
         $period = $this->period();
-        foreach (['allow_enrollment', 'evaluating', 'allow_upload_midterm', 'allow_upload_final'] as $field) {
-            $this->patchJson('/__test/'.$field.'/'.$period->id, ['value' => 'invalid'])
-                ->assertUnprocessable()->assertJsonValidationErrors('value');
-            $this->patchJson('/__test/'.$field.'/'.$period->id, ['value' => 1])
-                ->assertOk()->assertJsonPath('schoolYear.'.$field, 1);
-            $this->patchJson('/__test/'.$field.'/'.$period->id, ['value' => 0])
-                ->assertOk()->assertJsonPath('schoolYear.'.$field, 0);
-        }
-        $this->assertDatabaseHas('school_years', [
-            'id' => $period->id, 'is_current' => 0, 'allow_enrollment' => 0,
-            'evaluating' => 0, 'allow_upload_midterm' => 0, 'allow_upload_final' => 0,
-        ]);
+        $this->patchJson('/__test/allow_enrollment/'.$period->id, ['value' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->patchJson('/__test/allow_enrollment/'.$period->id, ['value' => 1])
+            ->assertOk()->assertJsonPath('schoolYear.allow_enrollment', 1);
+        $this->patchJson('/__test/allow_enrollment/'.$period->id, ['value' => 0])
+            ->assertOk()->assertJsonPath('schoolYear.allow_enrollment', 0);
+        $this->assertDatabaseHas('school_years', ['id' => $period->id, 'is_current' => 0, 'allow_enrollment' => 0]);
     }
 
     public function test_enrollment_response_updates_open_and_paused_without_changing_current(): void

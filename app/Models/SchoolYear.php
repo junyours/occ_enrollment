@@ -24,7 +24,6 @@ class SchoolYear extends Model
         'is_current',
         'allow_enrollment',
         'allowed_enrollment_roles',
-        'evaluating',
         'midterm_upload_opens_at',
         'midterm_upload_closes_at',
         'final_upload_opens_at',

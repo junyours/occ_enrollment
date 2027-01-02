@@ -162,7 +162,7 @@ const Scheduling = ({ semester, opens, departments, all, today, about }) => (
         icon={CalendarCog}
         tone="amber"
         title={`Scheduling is still on for ${all ? "all departments" : new Intl.ListFormat("en", { type: "conjunction" }).format(departments)}`}
-        action={<RowButton asChild><Link href={route("school-year", { settings: semester.id })}>Open settings</Link></RowButton>}
+        action={<RowButton asChild><Link href={route("school-year", { open: "scheduling", settings: semester.id })}>Open settings</Link></RowButton>}
     >
         {about}
         {opens ? `Enrollment opens ${day(opens, today)}.` : "Enrollment has ended."} Program heads can still change the schedules.

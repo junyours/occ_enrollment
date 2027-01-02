@@ -431,10 +431,7 @@ class RegistrarDashboard
     /** How far the next semester is: its sections beside those of a semester like it, and its teachers. */
     private function next(Collection $semesters, SchoolYear $next): array
     {
-        // The Second Semester goes on with the sections of the First. The others start anew each year.
-        $like = $semesters->first(fn (SchoolYear $semester) => (int) $next->semester_id === 2
-            ? (int) $semester->semester_id === 1 && $semester->start_year === $next->start_year
-            : $semester->semester_id === $next->semester_id && $semester->start_year === $next->start_year - 1);
+        $like = $this->semesters->like($semesters, $next);
 
         $sections = DB::table('year_section as section')
             ->join('course', 'course.id', '=', 'section.course_id')

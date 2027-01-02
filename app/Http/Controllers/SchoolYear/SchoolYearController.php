@@ -17,6 +17,7 @@ use App\Models\YearSection;
 use App\Models\YearSectionSubjects;
 use App\Services\OwnDepartment;
 use App\Services\ScheduleLocks;
+use App\Services\SemesterReadiness;
 use App\Services\StudentCityCounts;
 use Carbon\Carbon;
 use DateTime;
@@ -58,7 +59,6 @@ class SchoolYearController extends Controller
             'is_current',
             'allow_enrollment',
             'allowed_enrollment_roles',
-            'evaluating',
             'midterm_upload_opens_at',
             'midterm_upload_closes_at',
             'final_upload_opens_at',
@@ -86,11 +86,14 @@ class SchoolYearController extends Controller
         // Grade upload opens and closes on dates set on the registrar's
         // Grade Submission page.
         $schoolYear->setAttribute('grade_upload', $schoolYear->gradeUploadWindows());
+        // The guidance office sets the student evaluation, at most one for each semester.
+        $schoolYear->setAttribute('evaluation', $schoolYear->evaluations->first()?->only(['status', 'start_date', 'end_date']));
         $schoolYear->makeHidden([
             'midterm_upload_opens_at',
             'midterm_upload_closes_at',
             'final_upload_opens_at',
             'final_upload_closes_at',
+            'evaluations',
         ]);
 
         return $schoolYear;
@@ -116,21 +119,17 @@ class SchoolYearController extends Controller
         ]);
     }
 
+    /** What is not ready yet in a semester that becomes the current one. */
+    public function readiness(int $schoolYearId, SemesterReadiness $readiness)
+    {
+        return response()->json($readiness->of(SchoolYear::findOrFail($schoolYearId)));
+    }
+
     public function updateAllowEnrollment($schoolYearId, Request $request)
-    {
-        return $this->updateSchoolYearPermission($schoolYearId, $request, 'allow_enrollment');
-    }
-
-    public function updateEvaluating($schoolYearId, Request $request)
-    {
-        return $this->updateSchoolYearPermission($schoolYearId, $request, 'evaluating');
-    }
-
-    private function updateSchoolYearPermission($schoolYearId, Request $request, string $field)
     {
         $validated = $request->validate(['value' => ['required', 'boolean']]);
         $schoolYear = SchoolYear::findOrFail($schoolYearId);
-        $schoolYear->update([$field => (int) (bool) $validated['value']]);
+        $schoolYear->update(['allow_enrollment' => (int) (bool) $validated['value']]);
 
         return response()->json([
             'message' => 'Updated successfully.',
@@ -149,7 +148,6 @@ class SchoolYearController extends Controller
             'end_date',
             'is_current',
             'allow_enrollment',
-            'evaluating',
             'midterm_upload_opens_at',
             'midterm_upload_closes_at',
             'final_upload_opens_at',
@@ -160,6 +158,7 @@ class SchoolYearController extends Controller
             ->orderBy('start_year', 'desc')
             ->orderBy('end_year', 'desc')
             ->orderBy('semester_id', 'desc')
+            ->with('evaluations')
             ->get()
             ->map(fn (SchoolYear $schoolYear) => $this->withEnrollmentStatus($schoolYear));
 
@@ -216,7 +215,7 @@ class SchoolYearController extends Controller
         $validated = $this->validateSchoolYear($request, $schoolYear);
         $schoolYear->update($validated);
 
-        return response()->json(['message' => 'success'], 200);
+        return response()->json(['message' => 'success', 'schoolYear' => $this->schoolYearSettings($id)]);
     }
     public function viewSchoolYear($schoolyear, $semester)
     {

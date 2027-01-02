@@ -36,7 +36,8 @@ export function useGradeUpload(schoolYearId) {
 
 const toValue = ({ date, time }) => (date ? `${date}T${time || '00:00'}` : null)
 
-function detail(upload, timeZone) {
+/** Where a period's upload stands, in a sentence. */
+export function uploadDetail(upload, timeZone) {
     const when = (iso) => formatWhen(iso, timeZone)
 
     switch (upload.status) {
@@ -95,7 +96,7 @@ export function UploadDialog({ open, onOpenChange, schoolYearId, period, upload,
             <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-xl">
                 <DialogHeader className="text-left">
                     <DialogTitle>{label} grade upload</DialogTitle>
-                    <DialogDescription>{detail(upload, timeZone)} Times are in Philippine time.</DialogDescription>
+                    <DialogDescription>{uploadDetail(upload, timeZone)} Times are in Philippine time.</DialogDescription>
                 </DialogHeader>
 
                 <form
@@ -131,7 +132,12 @@ export function UploadDialog({ open, onOpenChange, schoolYearId, period, upload,
     )
 }
 
-const workingDays = (days) => `${days} working day${days === 1 ? '' : 's'}`
+/** "Automatic, 14 working days after verifying (default)" */
+export function midtermDeployText({ days, is_default: isDefault }) {
+    const when = days === 0 ? 'Right away when verified' : `Automatic, ${days} working day${days === 1 ? '' : 's'} after verifying`
+
+    return isDefault ? `${when} (default)` : when
+}
 
 function MidtermDeployDialog({ open, onOpenChange, schoolYearId, setting }) {
     const client = useQueryClient()
@@ -196,20 +202,38 @@ function MidtermDeployDialog({ open, onOpenChange, schoolYearId, setting }) {
     )
 }
 
-/** When verified midterm grades deploy themselves, and "Set days" to change it. */
-function MidtermDeployLine({ schoolYearId, setting }) {
+/** "Set days", for when verified midterm grades deploy themselves. */
+export function MidtermDeployButton({ schoolYearId, setting }) {
     const [editing, setEditing] = useState(false)
 
     return (
-        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
-            <span className="text-sm font-semibold">Midterm deployment</span>
-            <span className="min-w-0 text-sm text-muted-foreground">
-                {setting.days === 0 ? 'Right away when verified' : `Automatic, ${workingDays(setting.days)} after verifying`}
-                {setting.is_default && ' (default)'}
-            </span>
+        <>
             <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>Set days</Button>
             <MidtermDeployDialog open={editing} onOpenChange={setEditing} schoolYearId={schoolYearId} setting={setting} />
-        </div>
+        </>
+    )
+}
+
+/** The buttons for one period, and under them who was given more time. `data` is from useGradeUpload. */
+export function GradeUploadControls({ schoolYearId, period, data }) {
+    const [editing, setEditing] = useState(false)
+    const [giving, setGiving] = useState(false)
+    const upload = data.periods[period]
+    const shared = { schoolYearId, period, upload, timeZone: data.time_zone }
+    const given = data.more_time?.[period] ?? []
+    // Before there is a closing date, nobody needs more time.
+    const canGive = Boolean(upload.closes_at) && ['open', 'closed'].includes(upload.status)
+
+    return (
+        <>
+            <div className="ml-auto flex gap-2">
+                {canGive && <Button type="button" size="sm" variant="outline" onClick={() => setGiving(true)}>Give more time</Button>}
+                <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Set dates</Button>
+            </div>
+            <MoreTimeDialog open={giving} onOpenChange={setGiving} given={given} {...shared} />
+            <UploadDialog open={editing} onOpenChange={setEditing} {...shared} />
+            {given.length > 0 && <MoreTimeList key={period} given={given} {...shared} />}
+        </>
     )
 }
 
@@ -219,13 +243,8 @@ function MidtermDeployLine({ schoolYearId, setting }) {
  * while it's open; there are no switches. Some of them can be given more time.
  */
 export default function GradeUploadPanel({ schoolYearId, period, query }) {
-    const [editing, setEditing] = useState(false)
-    const [giving, setGiving] = useState(false)
-    const timeZone = query.data?.time_zone ?? 'Asia/Manila'
     const upload = query.data?.periods?.[period]
-    const moreTime = { schoolYearId, period, upload, timeZone, given: query.data?.more_time?.[period] ?? [] }
-    // Before there is a closing date, nobody needs more time.
-    const canGive = Boolean(upload?.closes_at) && ['open', 'closed'].includes(upload.status)
+    const deploy = period === 'midterm' && query.data?.midterm_deploy
 
     return (
         <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3">
@@ -244,22 +263,15 @@ export default function GradeUploadPanel({ schoolYearId, period, query }) {
             ) : (
                 <>
                     <Badge variant="outline" className={cn('font-medium', TONE[upload.status])}>{BADGE[upload.status]}</Badge>
-                    <span className="min-w-0 text-sm text-muted-foreground">{detail(upload, timeZone)}</span>
-                    <div className="ml-auto flex gap-2">
-                        {canGive && <Button type="button" size="sm" variant="outline" onClick={() => setGiving(true)}>Give more time</Button>}
-                        <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Set dates</Button>
-                    </div>
-                    <MoreTimeDialog open={giving} onOpenChange={setGiving} {...moreTime} />
-                    <UploadDialog
-                        open={editing}
-                        onOpenChange={setEditing}
-                        schoolYearId={schoolYearId}
-                        period={period}
-                        upload={upload}
-                        timeZone={timeZone}
-                    />
-                    {moreTime.given.length > 0 && <MoreTimeList key={period} {...moreTime} />}
-                    {period === 'midterm' && query.data.midterm_deploy && <MidtermDeployLine schoolYearId={schoolYearId} setting={query.data.midterm_deploy} />}
+                    <span className="min-w-0 text-sm text-muted-foreground">{uploadDetail(upload, query.data.time_zone)}</span>
+                    <GradeUploadControls schoolYearId={schoolYearId} period={period} data={query.data} />
+                    {deploy && (
+                        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
+                            <span className="text-sm font-semibold">Midterm deployment</span>
+                            <span className="min-w-0 text-sm text-muted-foreground">{midtermDeployText(deploy)}</span>
+                            <MidtermDeployButton schoolYearId={schoolYearId} setting={deploy} />
+                        </div>
+                    )}
                 </>
             )}
         </div>

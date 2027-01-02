@@ -5,7 +5,6 @@ import { cn } from '@/Lib/Utils';
 import axios from 'axios';
 import { ChevronRight, Lock, LockOpen } from 'lucide-react';
 import { useId, useRef } from 'react';
-import { SettingsSection } from './SettingsSection';
 
 function Department({ department, onTurn, onLock }) {
     const { name, open, locked_parts: locked } = department;
@@ -64,6 +63,17 @@ function Department({ department, onTurn, onLock }) {
     );
 }
 
+/** The line about it: how many departments can change their schedules. */
+export function schedulingSummary(departments) {
+    const on = departments.filter(({ open }) => open).length;
+
+    if (departments.length === 0) return { text: 'There are no departments yet' };
+    if (on === 0) return { text: 'Program heads can only look at the schedules', tone: 'Closed', label: 'All off' };
+    if (on === departments.length) return { text: 'Program heads can change the schedules', tone: 'Open', label: 'All on' };
+
+    return { text: `${on} of ${departments.length} departments can change their schedules`, tone: 'Scheduled', label: `${on} of ${departments.length} on` };
+}
+
 /** Whether program heads can change the semester's schedules: a switch for each department, and one for all of them. */
 export function SchedulingSettings({ schoolYearId, departments, setDepartments, save, reload }) {
     const changes = useRef(0);
@@ -96,37 +106,28 @@ export function SchedulingSettings({ schoolYearId, departments, setDepartments, 
         () => axios.patch(route('school-year.schedule-locks.update', { schoolYearId }), { department_id: departmentId, parts: [part], locked }),
     );
 
-    const state = on === 0 ? 'All off' : isMixed ? `${on} of ${departments.length} on` : 'All on';
-
     return (
-        <SettingsSection
-            title="Scheduling"
-            text={departments.length > 0 ? 'Program heads can change the schedules while it is on.' : 'There are no departments yet.'}
-            aside={departments.length > 1 && (
-                <div className="flex shrink-0 items-center gap-2.5 pr-4 pt-0.5">
-                    <span className="text-[13px] text-muted-foreground">{state}</span>
+        <ul className="divide-y rounded-lg border bg-card">
+            {departments.length > 1 && (
+                <li className="flex items-center justify-between gap-4 rounded-t-lg bg-muted/50 px-4 py-2.5">
+                    <p className="text-sm font-medium">All departments</p>
                     <Switch
-                        aria-label={`Scheduling for all departments. ${state}`}
+                        aria-label={`Scheduling for all departments. ${schedulingSummary(departments).label}`}
                         checked={on === departments.length}
                         onCheckedChange={(open) => turn(null, open)}
                         // Some are on and some are off: in the middle. The next press turns all of them on.
                         className={cn(isMixed && 'data-[state=unchecked]:bg-primary/50 [&>span]:!translate-x-2')}
                     />
-                </div>
+                </li>
             )}
-        >
-            {departments.length > 0 && (
-                <ul className="mt-3 divide-y rounded-lg border bg-card">
-                    {departments.map((department) => (
-                        <Department
-                            key={department.id}
-                            department={department}
-                            onTurn={(open) => turn(department.id, open)}
-                            onLock={(part, locked) => lock(department.id, part, locked)}
-                        />
-                    ))}
-                </ul>
-            )}
-        </SettingsSection>
+            {departments.map((department) => (
+                <Department
+                    key={department.id}
+                    department={department}
+                    onTurn={(open) => turn(department.id, open)}
+                    onLock={(part, locked) => lock(department.id, part, locked)}
+                />
+            ))}
+        </ul>
     );
 }

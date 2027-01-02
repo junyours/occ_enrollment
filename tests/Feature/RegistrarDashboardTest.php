@@ -394,6 +394,38 @@ class RegistrarDashboardTest extends TestCase
         $this->assertSame([6, null], $this->pick($this->dashboard()['next'], 'id', 'like'));
     }
 
+    public function test_the_settings_say_what_is_not_ready_in_a_semester(): void
+    {
+        $this->semester(self::SECOND, 2026, 2, '2026-12-01', '2027-01-31');
+        $ready = fn (int $id = self::SECOND) => $this->getJson("/api/school-year/{$id}/readiness")->assertOk()->json();
+        $this->section(self::FIRST);
+        $this->assertSame([self::FIRST, 0, 1, 0, 0, 0], $this->pick($ready(), 'like.id', 'sections', 'sections_before', 'classes', 'timed', 'with_teacher'));
+
+        $made = $this->section(self::SECOND);
+        $done = $this->class(self::SECOND, null, section: $made);
+        $this->class(self::SECOND, null, section: $made, taught: false);
+        $noDay = $this->class(self::SECOND, null, section: $made);
+        $noTime = $this->class(self::SECOND, null, section: $made, subject: 2);
+        DB::table('year_section_subjects')->where('id', $noDay)->update(['day' => 'TBA']);
+        DB::table('year_section_subjects')->where('id', $noTime)->update(['start_time' => 'TBA']);
+        // NSTP has schedules of its own.
+        $this->class(self::SECOND, null, section: $made, taught: false, subject: 3);
+        $this->assertSame([1, 4, 2, 3], $this->pick($ready(), 'sections', 'classes', 'timed', 'with_teacher'));
+
+        // A class with a second schedule is one class, and needs a time for both.
+        DB::table('subject_secondary_schedule')->insert(['year_section_subjects_id' => $done, 'day' => 'Friday', 'start_time' => '07:30', 'end_time' => '09:00']);
+        $this->assertSame([4, 2], $this->pick($ready(), 'classes', 'timed'));
+        DB::table('subject_secondary_schedule')->update(['day' => 'TBA']);
+        $this->assertSame([4, 1, 3], $this->pick($ready(), 'classes', 'timed', 'with_teacher'));
+
+        // Nothing to compare the first semester of a new SIS with.
+        $this->assertSame([null, null], $this->pick($ready(self::LAST_SECOND), 'like', 'sections_before'));
+
+        $this->getJson('/api/school-year/99/readiness')->assertNotFound();
+        $this->actingAs($this->person('program_head', self::BUSINESS));
+        $this->getJson('/api/school-year/'.self::SECOND.'/readiness')->assertForbidden();
+    }
+
     public function test_it_lists_the_dates_that_are_near(): void
     {
         $this->semester(self::SECOND, 2026, 2, '2026-10-20', '2026-11-26');

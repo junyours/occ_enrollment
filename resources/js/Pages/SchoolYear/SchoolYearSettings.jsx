@@ -1,69 +1,90 @@
-import { Badge } from '@/Components/ui/badge';
+import { Accordion } from '@/Components/ui/accordion';
 import { Button } from '@/Components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/Components/ui/drawer';
 import { Skeleton } from '@/Components/ui/skeleton';
-import { Switch } from '@/Components/ui/switch';
-import { semesterName } from '@/Lib/semester';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { termName } from '@/Lib/semester';
+import { useGradeUpload } from '@/Pages/Grades/GradeUploadPanel';
+import { router } from '@inertiajs/react';
+import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { Check, Loader2, Settings2 } from 'lucide-react';
+import { CalendarCog, Check, Flag, Loader2, MessageSquareHeart, Upload, UserRoundPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
 import { EnrollmentSettings } from './EnrollmentSettings';
-import { SchedulingSettings } from './SchedulingSettings';
-import { SettingsSection } from './SettingsSection';
-import { gradeUploadDetail, gradeUploadLabel, isEnabled } from './schoolYearUtils';
+import { GradeUploadSettings } from './GradeUploadSettings';
+import { MakeCurrent } from './MakeCurrent';
+import { SchedulingSettings, schedulingSummary } from './SchedulingSettings';
+import { SettingsRow, StateBadge } from './SettingsRow';
+import { compareSemesters, evaluationSummary, formatDate, getEnrollmentStatus, gradeUploadSummary, isEnabled, readinessChecks } from './schoolYearUtils';
+import { TryAgain } from './TryAgain';
 
-// Grade upload opens and closes on dates set on the Grade Submission page.
-const gradeUploads = [
-    { period: 'midterm', label: 'Midterm' },
-    { period: 'final', label: 'Final' },
-];
+function readinessSummary(checks) {
+    if (!checks) return { text: 'See what is ready first' };
+    const waiting = checks.filter(({ ok }) => !ok).length;
 
-const GREEN = 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
+    return waiting === 0
+        ? { text: 'Everything is ready', tone: 'Open', label: 'Ready' }
+        : { text: `${waiting} of ${checks.length} things are not ready yet`, tone: 'Paused', label: 'Not ready' };
+}
 
-const SettingsSkeleton = () => (
-    <div className="divide-y" role="status" aria-label="Loading the settings">
-        {[0, 3, 1, 0].map((rows, index) => (
-            <div key={index} className="py-5">
-                <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3.5 w-60 max-w-full" /></div>
-                    <Skeleton className="h-5 w-16 rounded-full" />
-                </div>
-                {rows > 0 && <Skeleton className="mt-4 w-full rounded-lg" style={{ height: `${rows * 4.5}rem` }} />}
-            </div>
-        ))}
-    </div>
-);
-
-function SchoolYearSettings({ schoolYearId, open, setOpen, onUpdated, onEditDates }) {
-    const [schoolYear, setSchoolYear] = useState(null);
-    const [departments, setDepartments] = useState([]);
-    const [loadError, setLoadError] = useState('');
+/**
+ * Everything the registrar sets for one semester, in a drawer: each setting is a line that says how
+ * it stands, and opens to change it. `line` is the one to open first.
+ */
+export default function SchoolYearSettings({ schoolYear, current, open, line, onClose, onUpdated }) {
+    const { id } = schoolYear;
+    const isCurrent = isEnabled(schoolYear.is_current);
+    const [opened, setOpened] = useState(line ?? (isCurrent || (current && compareSemesters(schoolYear, current) < 0) ? 'enrollment' : 'current'));
+    const [departments, setDepartments] = useState(null);
+    const [loadError, setLoadError] = useState(false);
     const [loads, setLoads] = useState(0);
     const [waiting, setWaiting] = useState(0);
     const [saved, setSaved] = useState(false);
     const [saveError, setSaveError] = useState('');
+    // The enrollment dates while they are not saved, or null.
+    const [newDates, setNewDates] = useState(null);
     const queue = useRef(Promise.resolve());
+    const settings = useRef(null);
+    const isMobile = useIsMobile();
+    // Starts closed, because a drawer that is open from its first moment doesn't slide in.
+    const [hasStarted, setHasStarted] = useState(false);
+    useEffect(() => setHasStarted(true), []);
 
+    // The card that opened it can be from a while ago.
     useEffect(() => {
         const controller = new AbortController();
         const options = { signal: controller.signal };
-        setLoadError('');
+        setLoadError(false);
 
         Promise.all([
-            axios.post(route('get.school-year', { id: schoolYearId }), {}, options),
-            axios.get(route('school-year.schedule-locks', { schoolYearId }), options),
+            axios.post(route('get.school-year', { id }), {}, options),
+            axios.get(route('school-year.schedule-locks', { schoolYearId: id }), options),
         ])
             .then(([year, scheduling]) => {
-                setSchoolYear(year.data);
+                onUpdated(year.data);
                 setDepartments(scheduling.data.departments);
             })
-            .catch((error) => {
-                if (!controller.signal.aborted) setLoadError(error.response?.data?.message || 'The settings could not be loaded. Please try again.');
+            .catch(() => {
+                if (!controller.signal.aborted) setLoadError(true);
             });
 
         return () => controller.abort();
-    }, [schoolYearId, loads]);
+    }, [id, loads, onUpdated]);
+
+    const upload = useGradeUpload(id);
+    const uploads = upload.data?.periods ?? schoolYear.grade_upload;
+    // So the card shows it too.
+    useEffect(() => {
+        if (upload.data) onUpdated({ id, grade_upload: upload.data.periods });
+    }, [id, upload.data, onUpdated]);
+
+    const readiness = useQuery({
+        queryKey: ['semester-readiness', id],
+        queryFn: async ({ signal }) => (await axios.get(route('school-year.readiness', { schoolYearId: id }), { signal })).data,
+        enabled: open && !isCurrent,
+        staleTime: 0,
+    });
+    const checks = readiness.data && readinessChecks({ ...readiness.data, likeName: readiness.data.like && `${termName(readiness.data.like)} ${readiness.data.like.start_year}–${readiness.data.like.end_year}` }, uploads);
 
     const reload = () => setLoads((count) => count + 1);
 
@@ -88,93 +109,170 @@ function SchoolYearSettings({ schoolYearId, open, setOpen, onUpdated, onEditDate
         return queue.current;
     };
 
-    const set = async (field, enabled) => {
-        setSchoolYear((current) => ({ ...current, [field]: enabled ? 1 : 0, enrollment_status: undefined }));
+    const pause = async (paused) => {
+        onUpdated({ id, allow_enrollment: paused ? 0 : 1, enrollment_status: undefined });
 
-        const data = await save(() => axios.patch(`/school-year/${field}/${schoolYearId}`, { value: enabled ? 1 : 0 }));
-        if (!data) return reload();
-        setSchoolYear((current) => ({ ...current, ...data.schoolYear }));
+        const data = await save(() => axios.patch(`/school-year/allow_enrollment/${id}`, { value: paused ? 0 : 1 }));
+        if (data) onUpdated(data.schoolYear);
+        else reload();
+    };
+
+    const changeDates = (change) => {
+        const dates = { start_date: schoolYear.start_date, end_date: schoolYear.end_date, ...newDates, ...change };
+        setNewDates(dates.start_date === schoolYear.start_date && dates.end_date === schoolYear.end_date ? null : dates);
+        setSaveError('');
+    };
+
+    const saveDates = async () => {
+        const { semester_id, start_year, end_year } = schoolYear;
+        const data = await save(() => axios.patch(route('edit.school-year', { id }), { semester_id, start_year, end_year, ...newDates }));
+        if (!data) return;
         onUpdated(data.schoolYear);
+        setNewDates(null);
+    };
+
+    const makeCurrent = async () => {
+        const data = await save(() => axios.patch(`/school-year/is_current/${id}`, { value: 1 }));
+        if (!data) return;
+        onUpdated(data.schoolYear);
+        setOpened('enrollment');
     };
 
     const isSaving = waiting > 0;
-    const close = (event) => { if (isSaving) event.preventDefault(); };
-    const isCurrent = isEnabled(schoolYear?.is_current);
+
+    // Says whether it could close.
+    const close = () => {
+        if (isSaving) return false;
+        if (newDates) {
+            setOpened('enrollment');
+            setSaveError('Save the new enrollment dates first, or cancel them.');
+            return false;
+        }
+        // The menu shows the semesters too.
+        if (saved) router.reload({ only: ['auth'] });
+        onClose();
+        return true;
+    };
+
+    // The windows and calendars that open from here lie on top of the drawer, not inside it. Closing
+    // one of them must not close the drawer too. A click that closes one has already done so when the
+    // drawer hears of it, so this looks when the mouse goes down.
+    const pressedWithAnother = useRef(false);
+    const lastFocused = useRef(null);
+    useEffect(() => {
+        if (!open) return undefined;
+        const look = () => {
+            pressedWithAnother.current = Boolean(document.querySelector(
+                '[data-radix-popper-content-wrapper], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+            ));
+        };
+        // Their focus is lost when they close, and Tab would go on in the page behind the drawer.
+        const goBack = (event) => {
+            if (event.key !== 'Tab' || document.activeElement !== document.body) return;
+            event.preventDefault();
+            (lastFocused.current?.isConnected ? lastFocused.current : settings.current)?.focus();
+        };
+        document.addEventListener('pointerdown', look, true);
+        document.addEventListener('keydown', goBack, true);
+
+        return () => {
+            document.removeEventListener('pointerdown', look, true);
+            document.removeEventListener('keydown', goBack, true);
+        };
+    }, [open]);
+    const isForAnother = ({ reason, event }) => (
+        reason === 'focus-out'
+        || (reason === 'escape-key' && event.defaultPrevented)
+        || (reason === 'outside-press' && pressedWithAnother.current)
+    );
+
+    const currentLine = !isCurrent && (
+        <SettingsRow value="current" icon={Flag} title="Make it current" {...readinessSummary(checks)}>
+            <MakeCurrent schoolYear={schoolYear} current={current} checks={checks} query={readiness} onConfirm={makeCurrent} />
+        </SettingsRow>
+    );
+    const isComing = !current || compareSemesters(schoolYear, current) > 0;
+    const status = getEnrollmentStatus(schoolYear);
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!isSaving) setOpen(next); }}>
-            <DialogContent
-                className="flex max-h-[90dvh] w-[calc(100%_-_2rem)] flex-col gap-0 p-0 sm:max-w-[540px]"
-                onEscapeKeyDown={close}
-                onPointerDownOutside={close}
+        <Drawer
+            open={open && hasStarted}
+            swipeDirection={isMobile ? 'down' : 'right'}
+            showSwipeHandle={isMobile}
+            onOpenChange={(next, details) => { if (!next && (isForAnother(details) || !close())) details.cancel(); }}
+        >
+            <DrawerContent
+                // Starts on the settings themselves, or the Close button would be ringed right away.
+                initialFocus={settings}
+                className="data-[swipe-axis=y]:h-[92dvh] data-[swipe-axis=y]:max-h-[92dvh] data-[swipe-axis=x]:sm:w-[37.5rem]"
             >
-                <DialogHeader className="border-b px-6 py-5">
-                    <DialogTitle className="flex items-center gap-2 text-xl max-sm:justify-center">
-                        <Settings2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                        Semester Settings
-                    </DialogTitle>
-                    <DialogDescription>{schoolYear ? semesterName(schoolYear) : 'Loading…'}</DialogDescription>
-                </DialogHeader>
-
-                <div className="min-h-0 flex-1 overflow-y-auto px-6">
-                    {loadError ? (
-                        <div className="my-5 space-y-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-                            <p className="text-sm text-destructive" role="alert">{loadError}</p>
-                            <Button type="button" variant="outline" size="sm" onClick={reload}>Try Again</Button>
+                <DrawerHeader className="flex-row items-start justify-between gap-3 border-b px-6 pb-4 pt-4 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2.5">
+                            <DrawerTitle className="text-xl font-semibold">{termName(schoolYear)}</DrawerTitle>
+                            {isCurrent && <StateBadge tone="Open">Current</StateBadge>}
                         </div>
-                    ) : !schoolYear ? <SettingsSkeleton /> : (
-                        <div className="divide-y">
-                            <SettingsSection
-                                title="Current semester"
-                                text={isCurrent ? 'The active term, whatever the enrollment dates are.' : 'Making it current replaces the one that is current now.'}
-                                aside={isCurrent
-                                    ? <Badge variant="outline" className={GREEN}>Current</Badge>
-                                    : <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => set('is_current', true)}>Make it current</Button>}
-                            />
-                            <SchedulingSettings schoolYearId={schoolYearId} departments={departments} setDepartments={setDepartments} save={save} reload={reload} />
-                            <EnrollmentSettings schoolYear={schoolYear} onPause={(paused) => set('allow_enrollment', !paused)} onEditDates={() => onEditDates(schoolYear)} />
-                            <SettingsSection
-                                title="Student evaluation"
-                                text="Enable student evaluation."
-                                aside={<Switch aria-label="Student evaluation" className="mt-0.5" checked={isEnabled(schoolYear.evaluating)} onCheckedChange={(checked) => set('evaluating', checked)} />}
-                            />
-                            <SettingsSection
-                                title="Grade upload"
-                                text="Opens and closes on the dates set on the Grade Submission page."
-                                aside={<Button asChild size="sm" variant="outline" className="shrink-0"><Link href={route('verified-grades')}>Set dates</Link></Button>}
-                            >
-                                <ul className="mt-3 divide-y rounded-lg border bg-card">
-                                    {gradeUploads.map(({ period, label }) => {
-                                        const upload = schoolYear.grade_upload?.[period];
+                        <DrawerDescription>Settings for school year {schoolYear.start_year}–{schoolYear.end_year}</DrawerDescription>
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Close" disabled={isSaving} onClick={close} className="-mr-2 shrink-0">
+                        <X className="size-4" aria-hidden="true" />
+                    </Button>
+                </DrawerHeader>
 
-                                        return (
-                                            <li key={period} className="flex items-center justify-between gap-4 px-4 py-3">
-                                                <div>
-                                                    <p className="text-sm font-medium">{label}</p>
-                                                    <p className="text-[13px] leading-5 text-muted-foreground">{gradeUploadDetail(upload)}</p>
-                                                </div>
-                                                <Badge variant="outline" className={upload?.status === 'open' ? GREEN : 'text-muted-foreground'}>{gradeUploadLabel(upload)}</Badge>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            </SettingsSection>
-                        </div>
-                    )}
+                <div
+                    ref={settings}
+                    tabIndex={-1}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none"
+                    onFocus={({ target }) => { if (settings.current.contains(target)) lastFocused.current = target; }}
+                >
+                    <Accordion type="single" collapsible value={opened} onValueChange={setOpened}>
+                        {/* First for the semester that comes next, and last for one that is over. */}
+                        {isComing && currentLine}
+                        <SettingsRow
+                            value="enrollment"
+                            icon={UserRoundPlus}
+                            title="Enrollment"
+                            text={`${formatDate(schoolYear.start_date)} – ${formatDate(schoolYear.end_date)}`}
+                            tone={newDates ? 'Paused' : status}
+                            label={newDates ? 'Not saved yet' : status}
+                        >
+                            <EnrollmentSettings
+                                schoolYear={schoolYear}
+                                newDates={newDates}
+                                onChange={changeDates}
+                                onSave={saveDates}
+                                onCancel={() => { setNewDates(null); setSaveError(''); }}
+                                onPause={pause}
+                            />
+                        </SettingsRow>
+                        <SettingsRow value="scheduling" icon={CalendarCog} title="Scheduling" {...(departments ? schedulingSummary(departments) : { text: 'Whether program heads can change the schedules' })}>
+                            {departments ? (
+                                <SchedulingSettings schoolYearId={id} departments={departments} setDepartments={setDepartments} save={save} reload={reload} />
+                            ) : loadError ? (
+                                <TryAgain onClick={reload}>The departments could not be loaded.</TryAgain>
+                            ) : (
+                                <div role="status" aria-label="Loading the departments"><Skeleton className="h-64 w-full rounded-lg" /></div>
+                            )}
+                        </SettingsRow>
+                        <SettingsRow value="grades" icon={Upload} title="Grade upload" {...gradeUploadSummary(uploads)}>
+                            <GradeUploadSettings schoolYear={schoolYear} query={upload} />
+                        </SettingsRow>
+                        <SettingsRow icon={MessageSquareHeart} title="Student evaluation" {...evaluationSummary(schoolYear)} />
+                        {!isComing && currentLine}
+                    </Accordion>
                 </div>
 
-                <DialogFooter className="flex-row items-center justify-between gap-3 border-t px-6 py-4 sm:justify-between">
-                    <div className="min-w-0 flex-1 text-xs text-muted-foreground" role="status">
-                        {isSaving ? <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Saving…</span>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-t px-6 py-3">
+                    <div className="min-w-0 flex-1 text-[13px] text-muted-foreground" role="status">
+                        {isSaving ? <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" aria-hidden="true" />Saving…</span>
                             : saveError ? <span className="text-destructive">{saveError}</span>
-                                : saved ? <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"><Check className="h-3.5 w-3.5" aria-hidden="true" />Saved</span>
-                                    : 'Changes save immediately.'}
+                                : newDates ? 'The new enrollment dates are not saved yet.'
+                                    : saved ? <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"><Check className="size-3.5" aria-hidden="true" />Saved</span>
+                                        : 'Changes save immediately.'}
                     </div>
-                    <Button type="button" variant="outline" disabled={isSaving} onClick={() => setOpen(false)}>Done</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    <Button type="button" variant="outline" disabled={isSaving} onClick={close}>Done</Button>
+                </div>
+            </DrawerContent>
+        </Drawer>
     );
 }
-
-export default SchoolYearSettings;

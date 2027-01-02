@@ -12,7 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * When teachers can upload midterm and final grades, per school year. The
- * registrar sets the opening and closing times on the Grade Submission page;
+ * registrar sets the opening and closing times on the Grade Submission page
+ * or in the semester's settings on the School Year page;
  * "Open now" and "Close now" just fill them in. Times are school time.
  */
 class GradeUploadController extends Controller

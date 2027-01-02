@@ -150,6 +150,17 @@ class EnrollmentSemester
             ?? $semesters->first();
     }
 
+    /**
+     * The one to compare a semester with. The Second Semester goes on with the sections of the
+     * First; the others start anew each year.
+     */
+    public function like(Collection $semesters, SchoolYear $semester): ?SchoolYear
+    {
+        return $semesters->first(fn (SchoolYear $other) => (int) $semester->semester_id === 2
+            ? (int) $other->semester_id === 1 && $other->start_year === $semester->start_year
+            : $other->semester_id === $semester->semester_id && $other->start_year === $semester->start_year - 1);
+    }
+
     /** Only the people who can open the School Year page can correct a closed semester. */
     private function isCorrection(): bool
     {
