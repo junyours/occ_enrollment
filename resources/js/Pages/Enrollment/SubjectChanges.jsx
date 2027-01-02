@@ -3,8 +3,8 @@ import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Ban, History, Minus, Plus, RefreshCw, TriangleAlert, UserMinus } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/Components/ui/alert-dialog";
+import { SidePanel } from "@/Components/SidePanel";
 import { Button } from "@/Components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/Components/ui/sheet";
 import { Skeleton } from "@/Components/ui/skeleton";
 import { userRoles } from "@/Lib/UsersUtility";
 import { cn } from "@/Lib/Utils";
@@ -195,15 +195,14 @@ export function SubjectHistoryButton({ studentIdNo, studentName, schoolYearId })
     });
 
     return (
-        <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-                <Button variant="outline" className="h-auto shrink-0 max-sm:w-14 max-sm:px-0"><History aria-hidden="true" /><span className="max-sm:sr-only">History</span></Button>
-            </SheetTrigger>
-            <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
-                <SheetHeader>
-                    <SheetTitle>Subject history</SheetTitle>
-                    <SheetDescription>Changes to {studentName}'s subjects this semester, newest first.</SheetDescription>
-                </SheetHeader>
+        <SidePanel
+            open={open}
+            onOpenChange={setOpen}
+            trigger={<Button variant="outline" className="h-auto shrink-0 max-sm:w-14 max-sm:px-0"><History aria-hidden="true" /><span className="max-sm:sr-only">History</span></Button>}
+            title="Subject history"
+            description={`Changes to ${studentName}'s subjects this semester, newest first.`}
+        >
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
                 {isError && !isFetching ? (
                     <TryAgain onClick={() => refetch()}>We couldn't load the history.</TryAgain>
                 ) : !changes ? (
@@ -225,7 +224,7 @@ export function SubjectHistoryButton({ studentIdNo, studentName, schoolYearId })
                 ) : (
                     <ol className="space-y-3">{changes.map((change) => <Change key={change.id} change={change} />)}</ol>
                 )}
-            </SheetContent>
-        </Sheet>
+            </div>
+        </SidePanel>
     );
 }

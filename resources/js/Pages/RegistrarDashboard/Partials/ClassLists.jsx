@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/Lib/Utils";
 import { formatName } from "@/Lib/InfoUtils";
 import { semesterTitle } from "@/Lib/semester";
-import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/Components/ui/sheet";
+import { SidePanel } from "@/Components/SidePanel";
 import { Skeleton } from "@/Components/ui/skeleton";
 import { refreshDashboard } from "@/hooks/use-fresh-dashboard";
 import { LoadError } from "@/Pages/Enrollment/StatisticsPartials/LoadError";
@@ -17,7 +17,7 @@ import { plural } from "@/Pages/InstructorDashboard/dashboardUtils";
 const sectionName = ({ program, year, section }) => `${program.toUpperCase()}-${year ?? ""}${section}`;
 
 const Loading = () => (
-    <div aria-label="Loading the classes" className="overflow-hidden border-t">
+    <div aria-label="Loading the classes" className="overflow-hidden">
         <div className="h-9 bg-muted" />
         <div className="divide-y">
             {Array.from({ length: 12 }, (_, index) => (
@@ -42,25 +42,11 @@ function ClassesPanel({ trigger, title, description, address, children }) {
     });
 
     return (
-        <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>{trigger}</SheetTrigger>
-            <SheetContent
-                className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-[470px]"
-                // Starts on the panel itself, or its Close button would be ringed right away.
-                onOpenAutoFocus={(event) => {
-                    event.preventDefault();
-                    event.currentTarget.focus();
-                }}
-            >
-                <div className="px-5 pb-4 pt-5 pr-12 sm:px-6">
-                    <SheetTitle className="font-bold">{title}</SheetTitle>
-                    <SheetDescription>{description}</SheetDescription>
-                </div>
-                {data ? <div className="min-h-0 flex-1 overflow-y-auto border-t text-sm">{children(data, refetch)}</div>
-                    : isError && !isFetching ? <div className="px-5 sm:px-6"><LoadError what="classes" onRetry={() => refetch()} /></div>
-                        : <Loading />}
-            </SheetContent>
-        </Sheet>
+        <SidePanel open={open} onOpenChange={setOpen} trigger={trigger} title={title} description={description}>
+            {data ? <div className="min-h-0 flex-1 overflow-y-auto text-sm">{children(data, refetch)}</div>
+                : isError && !isFetching ? <div className="px-5 py-4 sm:px-6"><LoadError what="classes" onRetry={() => refetch()} /></div>
+                    : <Loading />}
+        </SidePanel>
     );
 }
 

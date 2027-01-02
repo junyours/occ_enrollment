@@ -27,15 +27,15 @@ const Line = ({ icon: Icon, title, text, tone, label }) => (
  */
 export function SettingsRow({ value, children, ...line }) {
     if (!children) {
-        return <div className="flex items-center gap-3.5 border-b py-3 pl-6 pr-[3.375rem] last:border-b-0"><Line {...line} /></div>;
+        return <div className="flex items-center gap-3.5 border-b py-3 pl-5 pr-[3.125rem] sm:pl-6 sm:pr-[3.375rem] last:border-b-0"><Line {...line} /></div>;
     }
 
     return (
         <AccordionItem value={value} className="last:border-b-0 data-[state=open]:bg-muted/50">
-            <AccordionTrigger className="gap-3.5 px-6 py-3 hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <AccordionTrigger className="gap-3.5 px-5 py-3 sm:px-6 hover:bg-muted/50 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <Line {...line} />
             </AccordionTrigger>
-            <AccordionContent className="px-6 pb-5 pt-1.5 sm:pl-[4.875rem]">{children}</AccordionContent>
+            <AccordionContent className="px-5 pb-5 pt-1.5 sm:pl-[4.875rem] sm:pr-6">{children}</AccordionContent>
         </AccordionItem>
     );
 }

@@ -2,9 +2,9 @@ import { useState } from "react";
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
+import { SidePanel } from "@/Components/SidePanel";
 import { Button } from "@/Components/ui/button";
 import { Input } from "@/Components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/Components/ui/sheet";
 import { Skeleton } from "@/Components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/Components/ui/tabs";
 import { formatName } from "@/Lib/InfoUtils";
@@ -41,7 +41,7 @@ function Student({ student }) {
 
 const Loading = () => (
     <div aria-label="Loading the students" className="overflow-hidden">
-        <div className="space-y-2.5 px-5 pb-3.5 sm:px-6">
+        <div className="space-y-2.5 px-5 py-3.5 sm:px-6">
             <Skeleton className="h-9 w-full" />
             <Skeleton className="h-9 w-full" />
         </div>
@@ -77,7 +77,7 @@ function Students({ programs, students }) {
 
     return (
         <>
-            <div className="space-y-2.5 px-5 pb-3.5 sm:px-6">
+            <div className="space-y-2.5 px-5 py-3.5 sm:px-6">
                 <div className="relative">
                     <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
@@ -144,29 +144,25 @@ export function NotBack({ programs, returning, closed, schoolYearId }) {
     const students = data?.filter((student) => programs.some(({ id }) => id === student.program));
 
     return (
-        <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger className="whitespace-nowrap rounded-sm font-semibold text-primary underline underline-offset-4 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                See who
-            </SheetTrigger>
-            <SheetContent
-                className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-[470px]"
-                // Starts on the panel itself, or its Close button would be ringed right away.
-                onOpenAutoFocus={(event) => {
-                    event.preventDefault();
-                    event.currentTarget.focus();
-                }}
-            >
-                <div className="px-5 pb-4 pt-5 pr-12 sm:px-6">
-                    <SheetTitle className="font-bold">{closed ? "Did not enroll" : "Not enrolled yet"}</SheetTitle>
-                    <SheetDescription>
-                        <b className="font-semibold text-foreground">{(students?.length ?? returning.missing).toLocaleString()}</b> of last semester's{" "}
-                        {returning.expected.toLocaleString()} {programs.length === 1 && `${programs[0].abbreviation} `}students in 1st to 3rd year
-                    </SheetDescription>
-                </div>
-                {students ? <Students programs={programs} students={students} />
-                    : isError && !isFetching ? <div className="px-5 sm:px-6"><LoadError what="students" onRetry={() => refetch()} /></div>
-                        : <Loading />}
-            </SheetContent>
-        </Sheet>
+        <SidePanel
+            open={open}
+            onOpenChange={setOpen}
+            trigger={(
+                <button type="button" className="whitespace-nowrap rounded-sm font-semibold text-primary underline underline-offset-4 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    See who
+                </button>
+            )}
+            title={closed ? "Did not enroll" : "Not enrolled yet"}
+            description={(
+                <>
+                    <b className="font-semibold text-foreground">{(students?.length ?? returning.missing).toLocaleString()}</b> of last semester's{" "}
+                    {returning.expected.toLocaleString()} {programs.length === 1 && `${programs[0].abbreviation} `}students in 1st to 3rd year
+                </>
+            )}
+        >
+            {students ? <Students programs={programs} students={students} />
+                : isError && !isFetching ? <div className="px-5 py-4 sm:px-6"><LoadError what="students" onRetry={() => refetch()} /></div>
+                    : <Loading />}
+        </SidePanel>
     );
 }
