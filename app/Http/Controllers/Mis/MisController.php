@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mis;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserInformation;
+use App\Support\PersonName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class MisController extends Controller
     ];
 
     private const PROFILE_FIELDS = [
-        'first_name', 'last_name', 'middle_name', 'gender', 'birthday',
+        'first_name', 'last_name', 'middle_name', 'post_nominals', 'gender', 'birthday',
         'civil_status', 'contact_number', 'present_address', 'zip_code',
     ];
 
@@ -55,6 +56,7 @@ class MisController extends Controller
                 'user_information.first_name',
                 'user_information.last_name',
                 'user_information.middle_name',
+                'user_information.post_nominals',
                 'user_information.gender',
                 'user_information.birthday',
                 'user_information.civil_status',
@@ -170,6 +172,7 @@ class MisController extends Controller
             'first_name' => [Rule::requiredIf($savesProfile), 'nullable', 'string', 'max:255'],
             'last_name' => [Rule::requiredIf($savesProfile), 'nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
+            'post_nominals' => ['nullable', 'string', 'max:100'],
             'gender' => ['nullable', 'in:Male,Female'],
             'birthday' => ['nullable', 'date'],
             'civil_status' => ['nullable', 'string', 'max:50'],
@@ -186,6 +189,9 @@ class MisController extends Controller
 
         $account = ['user_id_no' => strtoupper($validated['user_id_no'])];
         $profile = Arr::only($validated, self::PROFILE_FIELDS);
+        if (array_key_exists('post_nominals', $profile)) {
+            $profile['post_nominals'] = PersonName::postNominals($profile['post_nominals']);
+        }
 
         // The login email and the profile email can differ, because people who change their own
         // email only change the login one. Leave both alone unless this save changes the email.

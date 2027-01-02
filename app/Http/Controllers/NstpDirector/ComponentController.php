@@ -35,6 +35,7 @@ use App\Services\AccountPasswordChange;
 use App\Services\FinalRating;
 use App\Services\NstpActivityLog;
 use App\Services\StudentSchedules;
+use App\Support\PersonName;
 
 class ComponentController extends Controller
 {
@@ -1737,7 +1738,7 @@ class ComponentController extends Controller
                 [
                     // Personal details, such as the address and birthday, are named but not copied into the log.
                     'changed_fields' => array_keys($changes),
-                    'changes' => array_intersect_key($changes, array_flip(['first_name', 'middle_name', 'last_name', 'email'])),
+                    'changes' => array_intersect_key($changes, array_flip(['first_name', 'middle_name', 'last_name', 'post_nominals', 'email'])),
                 ]);
         }
 
@@ -1829,6 +1830,7 @@ class ComponentController extends Controller
                 'info.first_name',
                 'info.middle_name',
                 'info.last_name',
+                'info.post_nominals',
                 'info.gender',
                 'info.birthday',
                 'info.contact_number',
@@ -1876,6 +1878,7 @@ class ComponentController extends Controller
             'first_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
+            'post_nominals' => ['nullable', 'string', 'max:100'],
             'gender' => ['required', Rule::in(['Male', 'Female'])],
             'birthday' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'contact_number' => ['required', 'string', 'regex:/^09[0-9]{9}$/'],
@@ -1913,6 +1916,7 @@ class ComponentController extends Controller
             $profile[$field] = $validated[$field];
         }
         $profile['middle_name'] = ($validated['middle_name'] ?? '') !== '' ? $validated['middle_name'] : null;
+        $profile['post_nominals'] = PersonName::postNominals($validated['post_nominals'] ?? null);
 
         return $profile;
     }

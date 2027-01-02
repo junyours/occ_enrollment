@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import GradeHeader from '@/Pages/Grades/GradeHeader';
-import { formatName } from '@/Lib/InfoUtils';
+import { formatName, signatureName } from '@/Lib/InfoUtils';
 import { useReactToPrint } from 'react-to-print';
 import { Button } from '@/Components/ui/button';
 import { Printer } from 'lucide-react';
@@ -94,7 +94,7 @@ export default function GradesIndex({ id, allowMidtermUpload, allowFinalUpload, 
                 />
 
                 {/* SINATORIES */}
-                <NstpGradeSignatories faculty={formatName(faculty, { format: 'FMI', casing: 'upper' })} />
+                <NstpGradeSignatories faculty={signatureName(faculty)} />
             </div>
 
             {isLoading && <SubmissionBarSkeleton />}

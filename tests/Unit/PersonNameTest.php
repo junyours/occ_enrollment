@@ -47,6 +47,16 @@ class PersonNameTest extends TestCase
         }
     }
 
+    public function test_the_letters_after_a_name_are_kept_as_typed(): void
+    {
+        $this->assertSame('LPT, MIT', PersonName::postNominals(' LPT,MIT, '));
+        $this->assertSame('PhD', PersonName::postNominals(', PhD'));
+        $this->assertSame('DM-HRM, CPA', PersonName::postNominals('DM-HRM,  CPA'));
+        foreach ([null, '', ' , '] as $empty) {
+            $this->assertNull(PersonName::postNominals($empty));
+        }
+    }
+
     public function test_no_first_or_last_name_is_null(): void
     {
         $this->assertNull(PersonName::display(null, 'Santos', null));

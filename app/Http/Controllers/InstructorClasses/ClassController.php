@@ -320,7 +320,7 @@ class ClassController extends Controller
 
         $faculty = User::where('users.id', '=', $section->schedule->faculty_id)
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
-            ->select('first_name', 'middle_name', 'last_name')
+            ->select('first_name', 'middle_name', 'last_name', 'post_nominals')
             ->first();
 
         $students = NstpSection::where('nstp_sections.id', '=', $nstpSection->id)

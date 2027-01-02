@@ -1245,7 +1245,7 @@ class GradeController extends Controller
 
         $role = OwnDepartment::checkerOf($class->user_role);
 
-        $checker = User::select('first_name', 'middle_name', 'last_name')
+        $checker = User::select('first_name', 'middle_name', 'last_name', 'post_nominals')
             ->where('user_role', '=', $role)
             ->when($role === 'program_head', fn ($query) => $query
                 ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
@@ -1254,14 +1254,14 @@ class GradeController extends Controller
             ->first();
 
         return response()->json([
-            ...($checker?->only('first_name', 'middle_name', 'last_name') ?? []),
+            ...($checker?->only('first_name', 'middle_name', 'last_name', 'post_nominals') ?? []),
             'title' => ['gened_coordinator' => 'GenEd Coordinator', 'nstp_director' => 'NSTP Director'][$role] ?? 'Dean',
         ]);
     }
 
     public function nstpDirectorName()
     {
-        $nstpDirector = User::select('first_name', 'middle_name', 'last_name')
+        $nstpDirector = User::select('first_name', 'middle_name', 'last_name', 'post_nominals')
             ->where('user_role', '=', 'nstp_director')
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
             ->first();

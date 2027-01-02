@@ -87,6 +87,7 @@ class RemoveProgramHeadTest extends TestCase
             $table->string('first_name')->nullable();
             $table->string('middle_name')->nullable();
             $table->string('last_name')->nullable();
+            $table->string('post_nominals')->nullable();
         });
         Schema::create('department', function (Blueprint $table) {
             $table->id();
@@ -264,7 +265,9 @@ class RemoveProgramHeadTest extends TestCase
         $teacher = $this->user('faculty', self::CBA, 'Tessa', 'Torres');
         DB::table('year_section_subjects')->insert(['id' => 1, 'year_section_id' => 1, 'faculty_id' => $teacher->id]);
 
-        $this->actingAs($teacher)->postJson('/program-head-name/1')->assertOk()->assertJsonPath('last_name', 'Bautista');
+        DB::table('user_information')->where('user_id', $this->cbaHead->id)->update(['post_nominals' => 'LPT, MIT']);
+        $this->actingAs($teacher)->postJson('/program-head-name/1')->assertOk()
+            ->assertJsonPath('last_name', 'Bautista')->assertJsonPath('post_nominals', 'LPT, MIT');
 
         // Without a dean there the line stays empty. CIT's dean never saw these grades.
         $this->cbaHead->update(['user_role' => 'faculty']);

@@ -45,6 +45,14 @@ class PersonName
         return $suffix === 'None' ? null : $suffix;
     }
 
+    /** The letters after a name as they print after it: " ,LPT,MIT" → "LPT, MIT". Null for none. */
+    public static function postNominals(?string $value): ?string
+    {
+        $letters = array_filter(array_map('trim', explode(',', preg_replace('/\s+/u', ' ', (string) $value))));
+
+        return implode(', ', $letters) ?: null;
+    }
+
     /** The middle name as an initial: "Torres" → "T.", "dela Cruz" → "D.". */
     public static function initial(?string $middle): ?string
     {

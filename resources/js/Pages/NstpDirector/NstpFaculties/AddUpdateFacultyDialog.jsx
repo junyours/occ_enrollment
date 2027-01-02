@@ -39,7 +39,7 @@ import { Plus, Lock, Eye, EyeOff, ChevronLeft, ChevronRight, CalendarDays } from
 const STEPS = [
     {
         title: "Name",
-        fields: ["first_name", "middle_name", "last_name"],
+        fields: ["first_name", "middle_name", "last_name", "post_nominals"],
     },
     {
         title: "Personal details",
@@ -51,6 +51,7 @@ const STEPS = [
     },
 ];
 
+const OPTIONAL_FIELDS = ["middle_name", "post_nominals"];
 const PROFILE_FIELDS = STEPS.flatMap((step) => step.fields);
 const ADDRESS_FIELDS = ["region", "province", "city", "barangay"];
 
@@ -110,6 +111,7 @@ function getFormData(faculty) {
         first_name: faculty?.first_name ?? "",
         middle_name: faculty?.middle_name ?? "",
         last_name: faculty?.last_name ?? "",
+        post_nominals: faculty?.post_nominals ?? "",
         gender: faculty?.gender ?? "",
         birthday: faculty?.birthday?.slice(0, 10) ?? "",
         contact_number: String(faculty?.contact_number ?? "09").replace(/-/g, "") || "09",
@@ -143,7 +145,7 @@ function validateFields(data, fields) {
     const validationErrors = {};
 
     fields.forEach((field) => {
-        if (field !== "middle_name" && !String(data[field] ?? "").trim()) {
+        if (!OPTIONAL_FIELDS.includes(field) && !String(data[field] ?? "").trim()) {
             validationErrors[field] = "This field is required";
         }
     });
@@ -605,7 +607,7 @@ function AddUpdateFacultyDialog({
         ([field]) => !["password", "password_confirmation"].includes(field),
     );
     const stepHint = step === 0
-        ? "First and last names are required. Middle name is optional."
+        ? "First and last names are required. The others are optional."
         : step === 1
             ? "All fields on this step are required."
             : editingAddress
@@ -620,7 +622,7 @@ function AddUpdateFacultyDialog({
     const renderInput = (name, label, inputProps = {}) => (
         <Field className="gap-2">
             <Label htmlFor={`${formId}-${name}`}>
-                {label} {name !== "middle_name" && <Required />}
+                {label} {!OPTIONAL_FIELDS.includes(name) && <Required />}
             </Label>
             <Input
                 {...inputProps}
@@ -628,7 +630,7 @@ function AddUpdateFacultyDialog({
                 name={name}
                 value={data[name]}
                 onChange={handleOnchange}
-                required={name !== "middle_name"}
+                required={!OPTIONAL_FIELDS.includes(name)}
                 aria-invalid={Boolean(errors[name])}
                 aria-describedby={errors[name] ? `${formId}-${name}-error` : undefined}
                 className={`h-11 ${fieldClass(errors[name])}`}
@@ -839,7 +841,14 @@ function AddUpdateFacultyDialog({
                                                 <>
                                                     {renderInput("first_name", "First name", { autoComplete: "given-name" })}
                                                     {renderInput("middle_name", "Middle name (optional)", { autoComplete: "additional-name" })}
-                                                    {renderInput("last_name", "Last name", { autoComplete: "family-name" })}
+                                                    <div className="grid gap-5 sm:grid-cols-2 sm:gap-3">
+                                                        {renderInput("last_name", "Last name", { autoComplete: "family-name" })}
+                                                        {renderInput("post_nominals", "Post-nominals (optional)", {
+                                                            autoComplete: "honorific-suffix",
+                                                            placeholder: "Such as LPT, MIT",
+                                                            maxLength: 100,
+                                                        })}
+                                                    </div>
                                                 </>
                                             )}
 

@@ -51,6 +51,7 @@ function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty, o
         first_name: editing ? faculty.first_name : '',
         middle_name: editing ? faculty.middle_name : '',
         last_name: editing ? faculty.last_name : '',
+        post_nominals: (editing && faculty.post_nominals) || '',
         gender: editing ? faculty.gender : '',
         birthday: editing ? faculty.birthday : '',
         contact_number: editing ? faculty.contact_number : '09',
@@ -239,14 +240,27 @@ function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty, o
                                                 className={`${errors.middle_name && 'border-red-500'}`}
                                             />
                                         </div>
-                                        <div>
-                                            <Label>Last name</Label>
-                                            <Input
-                                                name="last_name"
-                                                value={data.last_name}
-                                                onChange={handleChange}
-                                                className={`${errors.last_name && 'border-red-500'}`}
-                                            />
+                                        <div className='grid grid-cols-2 gap-2'>
+                                            <div>
+                                                <Label>Last name</Label>
+                                                <Input
+                                                    name="last_name"
+                                                    value={data.last_name}
+                                                    onChange={handleChange}
+                                                    className={`${errors.last_name && 'border-red-500'}`}
+                                                />
+                                            </div>
+                                            <div>
+                                                <Label htmlFor="add-faculty-post-nominals">Post-nominals <span className='text-xs italic'>(not required)</span></Label>
+                                                <Input
+                                                    id="add-faculty-post-nominals"
+                                                    name="post_nominals"
+                                                    value={data.post_nominals}
+                                                    onChange={handleChange}
+                                                    placeholder="Such as LPT, MIT"
+                                                    maxLength={100}
+                                                />
+                                            </div>
                                         </div>
                                         {userRole == 'registrar' ? (
                                             <div>

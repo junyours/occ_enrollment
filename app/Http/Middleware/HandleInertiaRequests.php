@@ -164,6 +164,7 @@ class HandleInertiaRequests extends Middleware
             'first_name' => $user->information?->first_name,
             'middle_name' => $user->information?->middle_name,
             'last_name' => $user->information?->last_name,
+            'post_nominals' => $user->information?->post_nominals,
             'email_address' => $user->email,
             'password_change' => $user->password_change,
             'seen' => $this->seenItems($user->id),

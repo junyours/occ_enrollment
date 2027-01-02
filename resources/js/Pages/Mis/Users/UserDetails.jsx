@@ -15,7 +15,7 @@ import UserRoleBadge from '@/Components/ui/UserRoleBadge';
 // The tab each field sits on, so a refused save can open the one with the problem.
 const TAB_FIELDS = {
     details: ['user_id_no'],
-    personal: ['first_name', 'middle_name', 'last_name', 'gender', 'birthday', 'civil_status'],
+    personal: ['first_name', 'middle_name', 'last_name', 'post_nominals', 'gender', 'birthday', 'civil_status'],
     contact: ['email', 'contact_number', 'present_address', 'zip_code'],
 };
 
@@ -32,6 +32,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
         first_name: '',
         last_name: '',
         middle_name: '',
+        post_nominals: '',
         gender: '',
         birthday: '',
         civil_status: '',
@@ -48,6 +49,7 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
             first_name: user.first_name ?? '',
             last_name: user.last_name ?? '',
             middle_name: user.middle_name ?? '',
+            post_nominals: user.post_nominals ?? '',
             gender: user.gender ?? '',
             birthday: user.birthday ?? '',
             civil_status: user.civil_status ?? '',
@@ -190,7 +192,8 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
 
                             {/* PERSONAL TAB */}
                             <TabsContent value="personal" className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-1">
+                                {/* Students have no post-nominals, so their three names fill one row. */}
+                                <div className={`grid grid-cols-1 gap-4 p-1 ${selectedUser.user_role === 'student' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
                                     <div className="space-y-2">
                                         <Label>First Name</Label>
                                         <Input
@@ -221,6 +224,21 @@ export default function UserDetailsDialog({ selectedUser, setSelectedUser }) {
                                         />
                                         <FieldError message={errors.last_name} />
                                     </div>
+                                    {selectedUser.user_role !== 'student' && (
+                                        <div className="space-y-2">
+                                            <Label htmlFor="mis-user-post-nominals">Post-nominals</Label>
+                                            <Input
+                                                id="mis-user-post-nominals"
+                                                disabled={!isEditing}
+                                                value={data.post_nominals}
+                                                onChange={e => setData('post_nominals', e.target.value)}
+                                                placeholder="Such as LPT, MIT"
+                                                maxLength={100}
+                                                className={errors.post_nominals ? 'border-destructive' : 'disabled:opacity-80 disabled:bg-muted/50'}
+                                            />
+                                            <FieldError message={errors.post_nominals} />
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-1 mt-2">

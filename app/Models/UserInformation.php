@@ -24,6 +24,7 @@ class UserInformation extends Model
         'place_of_birth',
         'civil_status',
         'suffix',
+        'post_nominals',
         'nationality',
         'religion',
     ];

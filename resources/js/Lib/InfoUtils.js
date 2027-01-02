@@ -49,3 +49,7 @@ export const formatName = (user, options = {}) => {
         .map(word => word.charAt(0).toUpperCase() + word.slice(1))
         .join(' ');
 };
+
+/** A name on a signature line, with the letters after it as they were typed: "JUAN D. DELA CRUZ, LPT, MIT". */
+export const signatureName = (user) =>
+    [formatName(user, { casing: 'upper', defaultValue: '' }), user?.post_nominals].filter(Boolean).join(', ');

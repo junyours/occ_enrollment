@@ -14,6 +14,7 @@ use App\Models\UserParents;
 use App\Models\UserPresentAddress;
 use App\Services\EnrollmentSemester;
 use App\Services\OwnDepartment;
+use App\Support\PersonName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -379,6 +380,7 @@ class UserController extends Controller
             'first_name',
             'last_name',
             'middle_name',
+            'post_nominals',
             'gender',
             'birthday',
             'contact_number',
@@ -590,6 +592,8 @@ class UserController extends Controller
 
     public function addFaculty(Request $request)
     {
+        $request->validate(['post_nominals' => 'nullable|string|max:100']);
+
         $facultyExist = UserInformation::where('first_name', '=', $request->first_name)
             ->where('last_name', '=', $request->last_name)
             ->join('users', 'users.id', '=', 'user_information.user_id')
@@ -640,6 +644,7 @@ class UserController extends Controller
             'first_name' => $request->first_name,
             'last_name' => $request->last_name,
             'middle_name' => $request->middle_name,
+            'post_nominals' => PersonName::postNominals($request->post_nominals),
             'gender' => $request->gender,
             'birthday' => $request->birthday,
             'contact_number' => $request->contact_number,
@@ -679,6 +684,7 @@ class UserController extends Controller
             $request->validate(['id' => 'required|integer']);
         }
         $this->ensureCanEditFaculty($request->id);
+        $request->validate(['post_nominals' => 'nullable|string|max:100']);
 
         $facultyExist = UserInformation::where('first_name', '=', $request->first_name)
             ->where('last_name', '=', $request->last_name)
@@ -713,6 +719,7 @@ class UserController extends Controller
                 'first_name' => $request->first_name,
                 'last_name' => $request->last_name,
                 'middle_name' => $request->middle_name,
+                'post_nominals' => PersonName::postNominals($request->post_nominals),
                 'gender' => $request->gender,
                 'birthday' => $request->birthday,
                 'contact_number' => $request->contact_number,

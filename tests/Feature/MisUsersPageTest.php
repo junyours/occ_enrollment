@@ -64,7 +64,7 @@ class MisUsersPageTest extends TestCase
             $table->string('middle_name')->nullable();
             $table->string('gender')->nullable();
             $table->date('birthday')->nullable();
-            foreach (['civil_status', 'contact_number', 'email_address', 'present_address', 'zip_code'] as $column) {
+            foreach (['post_nominals', 'civil_status', 'contact_number', 'email_address', 'present_address', 'zip_code'] as $column) {
                 $table->string($column)->nullable();
             }
             $table->timestamps();
@@ -107,6 +107,21 @@ class MisUsersPageTest extends TestCase
             $this->assertSame('9017', $user->information->zip_code);
             $this->assertSame($before, [$user->email, $user->information->email_address]);
         }
+    }
+
+    public function test_the_letters_after_a_name_are_shown_and_saved(): void
+    {
+        $user = $this->person('nstp_director');
+
+        $this->save($user, ['post_nominals' => 'LPT,  MAEd,'])->assertSessionHasNoErrors();
+        $this->assertSame('LPT, MAEd', $this->rows()[0]['post_nominals']);
+
+        // A save that does not send them, from a page that was open before, leaves them alone.
+        $this->save($user, ['zip_code' => '9016'])->assertSessionHasNoErrors();
+        $this->assertSame('LPT, MAEd', $user->fresh()->information->post_nominals);
+
+        $this->save($user, ['post_nominals' => null])->assertSessionHasNoErrors();
+        $this->assertNull($user->fresh()->information->post_nominals);
     }
 
     public function test_changing_the_email_updates_both_copies(): void

@@ -68,7 +68,7 @@ class FacultyListPermissionsTest extends TestCase
         Schema::create('user_information', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
-            foreach (['first_name', 'middle_name', 'last_name', 'gender', 'birthday', 'contact_number', 'email_address', 'present_address', 'zip_code'] as $column) {
+            foreach (['first_name', 'middle_name', 'last_name', 'post_nominals', 'gender', 'birthday', 'contact_number', 'email_address', 'present_address', 'zip_code'] as $column) {
                 $table->string($column)->nullable();
             }
             $table->timestamps();
@@ -412,14 +412,32 @@ class FacultyListPermissionsTest extends TestCase
         }
     }
 
+    public function test_the_letters_after_a_name_are_saved_apart_from_the_last_name(): void
+    {
+        $this->actingAs($this->head);
+        $letters = fn (User $person) => DB::table('user_information')->where('user_id', $person->id)->value('post_nominals');
+
+        // Typed in a hurry, printed the same way for everyone.
+        $this->edit($this->instructor, ['post_nominals' => ' LPT,MIT, '])->assertSuccessful();
+        $this->assertSame('LPT, MIT', $letters($this->instructor));
+        $this->postJson("/api/faculty-info/{$this->instructor->user_id_no}")->assertOk()->assertJson(['post_nominals' => 'LPT, MIT', 'last_name' => "Person{$this->instructor->id}"]);
+
+        $this->edit($this->instructor, ['post_nominals' => str_repeat('A', 101)])->assertJsonValidationErrors('post_nominals');
+        $this->assertSame('LPT, MIT', $letters($this->instructor));
+
+        $this->edit($this->instructor, ['post_nominals' => ''])->assertSuccessful();
+        $this->assertNull($letters($this->instructor));
+    }
+
     public function test_a_teacher_the_gened_coordinator_adds_is_in_the_gened_faculty(): void
     {
         $new = ['first_name' => 'New', 'last_name' => 'Teacher', 'gender' => 'Female', 'birthday' => '1990-01-01', 'contact_number' => '09123456789',
             'present_address' => 'Opol', 'zip_code' => '9016', 'department_id' => self::CBA];
 
-        $this->actingAs($this->user('gened_coordinator', false))->postJson('/faculty/add', [...$new, 'email_address' => 'gened@example.test'])->assertOk();
+        $this->actingAs($this->user('gened_coordinator', false))->postJson('/faculty/add', [...$new, 'post_nominals' => 'PhD', 'email_address' => 'gened@example.test'])->assertOk();
         $teacher = User::where('email', 'gened@example.test')->sole();
         $this->assertSame(['gened_faculty', null], [$teacher->user_role, $teacher->Faculty->department_id]);
+        $this->assertDatabaseHas('user_information', ['user_id' => $teacher->id, 'last_name' => 'Teacher', 'post_nominals' => 'PhD']);
 
         // For a program head nothing changed.
         $this->actingAs($this->head)->postJson('/faculty/add', [...$new, 'last_name' => 'Instructor', 'email_address' => 'cit@example.test', 'department_id' => null])->assertOk();
