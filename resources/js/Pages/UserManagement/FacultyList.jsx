@@ -210,6 +210,7 @@ const FacultyList = ({ faculties, filters }) => {
                                                             <Button
                                                                 variant='icon'
                                                                 onClick={() => activeOnChange(faculty.id, faculty.active == 0 ? 1 : 0)}
+                                                                disabled={faculty.user_role === 'gened_faculty'}
                                                                 className="transition hover:scale-110 h-max p-0"
                                                                 title={faculty.active == 1 ? 'Deactivate' : 'Activate'}
                                                             >
@@ -260,8 +261,9 @@ const FacultyList = ({ faculties, filters }) => {
                                                                 </PopoverContent>
                                                             </Popover>
                                                         ) : (
-                                                            <span>
+                                                            <span title={faculty.user_role === 'gened_faculty' ? 'The GenEd coordinator manages their account and checks their grades' : undefined}>
                                                                 {faculty.user_role
+                                                                    .replace("gened", "GenEd")
                                                                     .replace(/_/g, " ")
                                                                     .replace(/\b\w/g, (c) => c.toUpperCase())}
                                                             </span>
@@ -272,7 +274,7 @@ const FacultyList = ({ faculties, filters }) => {
                                             )}
 
                                             {userRole == 'registrar' && (
-                                                <TableCell>{faculty.department_name_abbreviation}</TableCell>
+                                                <TableCell>{[faculty.user_role === 'gened_faculty' && 'GenEd', faculty.department_name_abbreviation].filter(Boolean).join(', from ')}</TableCell>
                                             )}
 
                                             <TableCell className='w-20'>

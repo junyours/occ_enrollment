@@ -5,7 +5,7 @@ import { convertToAMPM } from '@/Lib/Utils';
 import { AlertCircle, BookOpen, Eye, Loader2 } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 
-function FacultySubjectListCard({ subjects, schoolYear, facultyId, isLoading, isError }) {
+function FacultySubjectListCard({ title = 'Subject List', query = {}, subjects, schoolYear, facultyId, isLoading, isError }) {
     // Helper function - extract to utils file
     const convertToAMPM = (time) => {
         if (!time) return '';
@@ -67,7 +67,7 @@ function FacultySubjectListCard({ subjects, schoolYear, facultyId, isLoading, is
     return (
         <Card>
             <CardHeader>
-                <CardTitle className='text-lg'>Subject List</CardTitle>
+                <CardTitle className='text-lg'>{title}</CardTitle>
             </CardHeader>
             <CardContent>
                 {isLoading ? (
@@ -139,7 +139,8 @@ function FacultySubjectListCard({ subjects, schoolYear, facultyId, isLoading, is
                                                 schoolYear: `${schoolYear.start_year}-${schoolYear.end_year}`,
                                                 semester: schoolYear.semester_name,
                                                 facultyId: facultyId,
-                                                sectionSubjectId: subject.hashed_year_section_subject_id
+                                                sectionSubjectId: subject.hashed_year_section_subject_id,
+                                                ...query,
                                             })}>
                                                 <Eye className="text-blue-700 cursor-pointer hover:text-blue-900" />
                                             </Link>

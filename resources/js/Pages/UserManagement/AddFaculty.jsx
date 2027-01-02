@@ -21,7 +21,7 @@ const requiredFields = [
     'zip_code',
 ];
 
-function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty }) {
+function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty, onSaved }) {
     const { user } = usePage().props.auth;
     const userRole = user.user_role;
 
@@ -185,8 +185,9 @@ function AddFaculty({ open, setOpen, faculty, editing, setEditing, setFaculty })
                 setFaculty([])
                 setEditing(false);
                 reset();
+                onSaved?.();
                 toast({
-                    description: "Faculty added successfully",
+                    description: editing ? "Changes saved" : "Faculty added successfully",
                     variant: "success",
                 });
             },

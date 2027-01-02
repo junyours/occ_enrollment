@@ -10,7 +10,7 @@ import { Panel } from "./Panel";
 
 const STEPS = [
     { key: "not_submitted", name: "Not submitted", who: "with the teacher", color: "bg-slate-300 dark:bg-slate-600" },
-    { key: "submitted", name: "Submitted", who: "with the dean", color: "bg-current text-primary opacity-40" },
+    { key: "submitted", name: "Submitted", who: "being checked", color: "bg-current text-primary opacity-40" },
     { key: "ready", name: "Ready to deploy", who: "with you", color: "bg-current text-primary" },
     { key: "deployed", name: "Deployed", who: "finished", color: "bg-emerald-500" },
 ];
@@ -81,7 +81,7 @@ export function GradeSteps({ grades, semester }) {
                                         <th scope="row" className="whitespace-nowrap py-2.5 pl-4 text-left font-normal sm:pl-5 sm:pr-2.5">
                                             <span className="font-semibold">{department.name ?? "No department"}</span>
                                             <span className="block text-xs text-muted-foreground">
-                                                {department.name === "NSTP" ? plural(department.classes, "section") : plural(department.classes, "class", "classes")}
+                                                {plural(department.classes, "class", "classes")}
                                             </span>
                                         </th>
                                         <td className="hidden px-2.5 [@container(min-width:44rem)]:table-cell"><Bar counts={department[period]} /></td>

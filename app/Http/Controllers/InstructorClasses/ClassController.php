@@ -60,7 +60,7 @@ class ClassController extends Controller
             ->orderBy('school_years.semester_id', 'DESC')
             ->get();
 
-        if ($userRole == 'program_head' || $userRole == 'faculty' || $userRole == 'evaluator' || $userRole == 'registrar' || $userRole == 'nstp_faculty') {
+        if ($userRole == 'program_head' || $userRole == 'faculty' || $userRole == 'evaluator' || $userRole == 'registrar' || $userRole == 'nstp_faculty' || $userRole == 'gened_faculty') {
             return Inertia::render('InstructorClasses/ViewClasses', [
                 'schoolYears' => $schoolYears,
             ]);
@@ -1088,7 +1088,7 @@ class ClassController extends Controller
 
     private function authorizeGradeCorrectionInstructor(): void
     {
-        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head'], true), 403);
+        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head', 'gened_faculty'], true), 403);
     }
 
     private function gradeCorrectionClass($classId, bool $lock = false): YearSectionSubjects

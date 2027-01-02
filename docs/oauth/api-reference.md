@@ -222,7 +222,7 @@ With the `profile`, `email` and `enrollment` scopes:
 | `name` | `profile` | First, middle and last name. The ID number if SIS-OCC has no name on file. |
 | `given_name`, `middle_name`, `family_name` | `profile` | Can be `null` |
 | `role` | `profile` | The SIS-OCC role, such as `student`, `faculty` or `registrar` |
-| `app_role` | `profile` | What **your app** calls that role, as set by MIS for your app. For example, MIS can send `faculty`, `program_head` and `nstp_faculty` all as `teacher`. One lowercase word (letters, digits, `_`). When MIS hasn't named the role, it's the same as `role`. MIS can rename roles at any time; the next call returns the new name. |
+| `app_role` | `profile` | What **your app** calls that role, as set by MIS for your app. For example, MIS can send `faculty`, `program_head`, `nstp_faculty` and `gened_faculty` all as `teacher`. One lowercase word (letters, digits, `_`). When MIS hasn't named the role, it's the same as `role`. MIS can rename roles at any time; the next call returns the new name. |
 | `active` | `profile` | Always `true` in a successful response, because inactive accounts are refused |
 | `email` | `email` | Can be `null` |
 | `enrollment` | `enrollment` | `null` for anyone who isn't a student |

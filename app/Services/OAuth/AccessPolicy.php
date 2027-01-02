@@ -19,6 +19,7 @@ class AccessPolicy
         'nstp_faculty' => 'NSTP faculty',
         'vpaa' => 'VPAA',
         'gened_coordinator' => 'GenEd coordinator',
+        'gened_faculty' => 'GenEd faculty',
         'ojt_coordinator' => 'OJT coordinator',
         'cwts_evaluator' => 'CWTS evaluator',
         'lts_evaluator' => 'LTS evaluator',
@@ -95,7 +96,7 @@ class AccessPolicy
      * Roles whose people usually teach classes. MIS's "Teaching staff → teacher"
      * button names these "teacher" for an app.
      */
-    public const TEACHING_ROLES = ['faculty', 'nstp_faculty', 'program_head', 'evaluator', 'gened_coordinator', 'ojt_coordinator'];
+    public const TEACHING_ROLES = ['faculty', 'nstp_faculty', 'gened_faculty', 'program_head', 'evaluator', 'gened_coordinator', 'ojt_coordinator'];
 
     /**
      * Roles MIS can allow for an app: every role in use, plus the usual ones.
@@ -106,7 +107,7 @@ class AccessPolicy
     {
         $known = [
             'student', 'faculty', 'program_head', 'evaluator', 'registrar', 'academic_dean', 'vpaa', 'president',
-            'guidance', 'librarian', 'nstp_director', 'nstp_faculty', 'gened_coordinator', 'ojt_coordinator',
+            'guidance', 'librarian', 'nstp_director', 'nstp_faculty', 'gened_coordinator', 'gened_faculty', 'ojt_coordinator',
             'research_coordinator', 'billing', 'cashier', 'announcement_admin', 'mis', 'super_admin',
         ];
 
@@ -134,7 +135,7 @@ class AccessPolicy
         $labels = array_map(function (string $role): string {
             $label = self::roleLabel($role);
 
-            return in_array($role, ['faculty', 'nstp_faculty', 'mis'], true) ? $label : Str::plural($label);
+            return in_array($role, ['faculty', 'nstp_faculty', 'gened_faculty', 'mis'], true) ? $label : Str::plural($label);
         }, $roles);
 
         return count($labels) === 1

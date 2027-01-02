@@ -113,6 +113,30 @@ class RegistrarDashboardTest extends TestCase
         $this->assertSame('final', $this->dashboard()['grades']['period']);
     }
 
+    public function test_teachers_who_belong_to_an_office_are_counted_there(): void
+    {
+        $belongs = fn (int $class, string $role) => DB::table('users')->where('id', DB::table('year_section_subjects')->where('id', $class)->value('faculty_id'))->update(['user_role' => $role]);
+        $this->class(self::FIRST, ['midterm_status' => 'submitted']);
+        $this->class(self::FIRST, ['midterm_status' => 'submitted'], department: null);
+        // They keep the department they came from, or never had one.
+        $belongs($this->class(self::FIRST, ['midterm_status' => 'submitted']), 'gened_faculty');
+        $belongs($this->class(self::FIRST, ['midterm_status' => 'verified'], department: null), 'gened_faculty');
+        $this->nstp(self::FIRST, ['midterm_status' => 'verified']);
+        $other = $this->class(self::FIRST, ['midterm_status' => 'submitted'], department: null);
+        $belongs($other, 'nstp_faculty');
+        DB::table('faculty')->where('faculty_id', DB::table('year_section_subjects')->where('id', $other)->value('faculty_id'))->delete();
+        // Nobody checks the grades of this department, but the GenEd faculty from it don't wait for that.
+        DB::table('users')->where('user_role', 'program_head')->delete();
+
+        $dashboard = $this->dashboard();
+
+        $this->assertSame(
+            [['CBA', 1, [0, 1, 0, 0]], ['GenEd', 2, [0, 1, 1, 0]], [null, 1, [0, 1, 0, 0]], ['NSTP', 2, [0, 1, 1, 0]]],
+            array_map(fn ($row) => [$row['name'], $row['classes'], array_values($row['midterm'])], $dashboard['grades']['departments'])
+        );
+        $this->assertSame([['name' => 'CBA', 'classes' => 1]], $this->only('no_dean', $dashboard)['departments']);
+    }
+
     public function test_grades_that_only_the_registrar_can_deploy_need_attention(): void
     {
         $verified = fn (string $at) => ['midterm_status' => 'verified', 'midterm_verified_at' => $at];

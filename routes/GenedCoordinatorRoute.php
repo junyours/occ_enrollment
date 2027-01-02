@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\GenedCoordinator\CourseController;
+use App\Http\Controllers\GenedCoordinator\FacultyController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'maintenance', 'GenedCoordinator'])->group(function () {
@@ -19,4 +20,9 @@ Route::middleware(['auth', 'maintenance', 'GenedCoordinator'])->group(function (
     Route::post('/gened-coordinator/rooms-schedules', [CourseController::class, 'getRoomsSchedules'])->name('gened-coordinator.rooms-schedules');
     Route::get('/gened-coordinator/faculties-schedules', [CourseController::class, 'viewFacultiesSchedules'])->name('gened-coordinator.faculties-schedules');
     Route::post('/gened-coordinator/faculties-schedules', [CourseController::class, 'getFacultiesSchedules'])->name('gened-coordinator.faculties-schedules');
+
+    Route::get('/gened-coordinator/faculty', [FacultyController::class, 'view'])->name('gened-coordinator.faculty');
+    Route::get('/gened-coordinator/faculty/{schoolYear}', [FacultyController::class, 'list'])->whereNumber('schoolYear')->name('gened-coordinator.faculty.list');
+    Route::post('/gened-coordinator/faculty/transfer', [FacultyController::class, 'transfer'])->name('gened-coordinator.faculty.transfer');
+    Route::delete('/gened-coordinator/faculty/{teacher}', [FacultyController::class, 'moveBack'])->whereNumber('teacher')->name('gened-coordinator.faculty.move-back');
 });

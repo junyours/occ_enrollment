@@ -20,6 +20,7 @@ const getRoleStyles = (role) => {
 
         // TIER 3: Academic / Specialized Coordinators
         case 'faculty':
+        case 'gened_faculty':
         case 'research_coordinator':
         case 'ojt_coordinator':
         case 'gened_coordinator':

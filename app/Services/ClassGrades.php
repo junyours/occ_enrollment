@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 class ClassGrades
 {
     /** Roles that can ask for a released grade to be changed, as on the website. */
-    private const CAN_REQUEST = ['faculty', 'evaluator', 'program_head'];
+    private const CAN_REQUEST = ['faculty', 'evaluator', 'program_head', 'gened_faculty'];
 
     public function __construct(private GradeUploadGate $gate) {}
 

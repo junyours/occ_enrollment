@@ -17,7 +17,7 @@ Route::middleware(['auth', 'maintenance', 'role:' . implode(',', InstructorDashb
         ->name('instructor.absence-notice');
 });
 
-Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator,faculty,student,registrar,nstp_faculty'])->group(function () {
+Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator,faculty,student,registrar,nstp_faculty,gened_faculty'])->group(function () {
     Route::get('/classes', [ClassController::class, 'view'])->name('classes');
     Route::post('/api/get-faculty-classes/{schoolYearId}', [ClassController::class, 'getFacultyClasses'])->name('get.faculty.classes');
 
@@ -26,8 +26,6 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator,faculty,s
         ->whereNumber('assignmentId')
         ->name('classes.classroom.assignment');
     Route::post('/classes/classroom/{id}/students', [ClassController::class, 'getStudents'])->name('class.students');
-
-    Route::post('/grade-submissions/settings/{id}', [ClassController::class, 'gradeSubmissionSettings']);
 
     Route::post('/upload-student-grades/{yearSectionSubjectsId}', [ClassController::class, 'updateStudentsGrades'])->name('upload.students.grades');
     Route::patch('/student-grade/midterm/{yearSectionSubjectsId}/{studentId}', [ClassController::class, 'updateStudentMidtermGrade'])->name('student.midterm.grade');
@@ -70,7 +68,11 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator,faculty,s
     Route::post('/nstp-class/grade-submission-details/{id}', [ClassController::class, 'nstpGradeSubmissionDetails'])->name('nstp-class.grade-submission-details');
 });
 
-Route::middleware(['auth', 'maintenance', 'role:evaluator,faculty,registrar,nstp_director,nstp_faculty'])->group(function () {
+// Those who check the grades (App\Services\OwnDepartment) see how far they are too.
+Route::middleware(['auth', 'maintenance', 'role:program_head,evaluator,faculty,student,registrar,nstp_faculty,gened_faculty,gened_coordinator,nstp_director'])
+    ->post('/grade-submissions/settings/{id}', [ClassController::class, 'gradeSubmissionSettings']);
+
+Route::middleware(['auth', 'maintenance', 'role:evaluator,faculty,registrar,nstp_director,nstp_faculty,gened_faculty'])->group(function () {
     Route::post('/nstp-students-grades/{id}', [ClassController::class, 'nstpStudentsGrades'])->name('nstp.students-grades');
     Route::get('/nstp-section/grade-submission-status/{id}', [ClassController::class, 'nstpSectionGradeSubmissionStatus'])->name('nstp-section.grade-submission-status');
 });
@@ -98,7 +100,7 @@ Route::middleware(['auth', 'maintenance', 'student'])->group(function () {
         ->name('student.class-groups');
 });
 
-Route::middleware(['auth', 'role:faculty,program_head,evaluator'])->group(function () {
+Route::middleware(['auth', 'role:faculty,program_head,evaluator,gened_faculty'])->group(function () {
     Route::post('/class-gradings', [ClassController::class, 'classGradings'])->name('class-gradings');
     Route::post('/assessment-scores', [ClassController::class, 'assessmentScores'])->name('assessment-scores');
     Route::post('/assessment-info', [ClassController::class, 'assessmentInfo'])->name('assessment-info');

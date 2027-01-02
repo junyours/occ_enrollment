@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/** The program head's Faculty List: whose details they see, and whose role, status and details they can change, and to what. */
+/**
+ * The program head's Faculty List: whose details they see, and whose role, status and details they can change, and to what.
+ * The GenEd coordinator manages the GenEd faculty the same way, but not their role.
+ */
 class FacultyListPermissionsTest extends TestCase
 {
     private const CIT = 1;
@@ -250,7 +253,8 @@ class FacultyListPermissionsTest extends TestCase
         foreach (['student', 'faculty', 'evaluator', 'registrar', 'nstp_director', 'mis'] as $role) {
             $this->actingAs($this->user($role, self::CIT));
             $this->setRole($this->instructor, 'evaluator')->assertForbidden();
-            $this->setActive($this->instructor, 0)->assertForbidden();
+            // The role middleware shows its "no access" page with this status.
+            $this->setActive($this->instructor, 0)->assertNotFound();
         }
 
         $this->assertSame('faculty', $this->instructor->fresh()->user_role);
@@ -378,6 +382,49 @@ class FacultyListPermissionsTest extends TestCase
         }
 
         $this->assertNotEdited($this->instructor);
+    }
+
+    public function test_the_gened_faculty_is_the_coordinators_to_manage_until_they_move_back(): void
+    {
+        $teacher = $this->user('gened_faculty', self::CIT);
+
+        $this->actingAs($this->head);
+        foreach ([$this->setActive($teacher, 0), $this->setRole($teacher, 'evaluator'), $this->edit($teacher), $this->postJson("/api/faculty-info/{$teacher->user_id_no}")] as $response) {
+            $response->assertUnprocessable()->assertJsonValidationErrors(['id' => 'GenEd coordinator']);
+        }
+        $this->assertSame('gened_faculty', $teacher->fresh()->user_role);
+
+        $this->actingAs($this->user('gened_coordinator', false));
+        $this->assertDetails($teacher);
+        $this->setActive($teacher, 0)->assertRedirect();
+        $this->assertDatabaseHas('faculty', ['faculty_id' => $teacher->id, 'active' => 0]);
+        $this->setRole($teacher, 'evaluator')->assertForbidden();
+
+        // Their department stays what it was, whatever is sent.
+        $this->edit($teacher, ['department_id' => self::CBA])->assertOk();
+        $this->assertDatabaseHas('user_information', ['user_id' => $teacher->id, 'first_name' => 'Edited']);
+        $this->assertDatabaseHas('faculty', ['faculty_id' => $teacher->id, 'department_id' => self::CIT]);
+
+        foreach ([$this->instructor, $this->head, $this->user('evaluator', self::CIT), $this->user('registrar', self::CIT)] as $person) {
+            $this->setActive($person, 0)->assertUnprocessable();
+            $this->edit($person)->assertUnprocessable();
+            $this->postJson("/api/faculty-info/{$person->user_id_no}")->assertUnprocessable()->assertDontSee('Private Street');
+        }
+    }
+
+    public function test_a_teacher_the_gened_coordinator_adds_is_in_the_gened_faculty(): void
+    {
+        $new = ['first_name' => 'New', 'last_name' => 'Teacher', 'gender' => 'Female', 'birthday' => '1990-01-01', 'contact_number' => '09123456789',
+            'present_address' => 'Opol', 'zip_code' => '9016', 'department_id' => self::CBA];
+
+        $this->actingAs($this->user('gened_coordinator', false))->postJson('/faculty/add', [...$new, 'email_address' => 'gened@example.test'])->assertOk();
+        $teacher = User::where('email', 'gened@example.test')->sole();
+        $this->assertSame(['gened_faculty', null], [$teacher->user_role, $teacher->Faculty->department_id]);
+
+        // For a program head nothing changed.
+        $this->actingAs($this->head)->postJson('/faculty/add', [...$new, 'last_name' => 'Instructor', 'email_address' => 'cit@example.test', 'department_id' => null])->assertOk();
+        $instructor = User::where('email', 'cit@example.test')->sole();
+        $this->assertSame(['faculty', self::CIT], [$instructor->user_role, (int) $instructor->Faculty->department_id]);
     }
 
     public function test_the_old_addresses_that_checked_nothing_are_gone(): void

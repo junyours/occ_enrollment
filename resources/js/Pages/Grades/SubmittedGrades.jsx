@@ -10,16 +10,19 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import axios from 'axios';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import SchoolYearPicker from '@/Components/SchoolYearPicker';
+import { followsSchoolYear } from '@/Components/SchoolYearSwitch';
+import { Skeleton } from '@/Components/ui/skeleton';
 import { useSchoolYearStore } from '@/Components/useSchoolYearStore';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, BookOpen, Loader2 } from 'lucide-react';
+import { AlertCircle, BookOpen } from 'lucide-react';
 import { formatName } from '@/Lib/InfoUtils';
 import { Input } from '@/Components/ui/input';
 
 export default function SubmittedGrades() {
+    const { user } = usePage().props.auth;
     const { selectedSchoolYearEntry } = useSchoolYearStore();
     const [search, setSearch] = useState('');
 
@@ -30,7 +33,7 @@ export default function SubmittedGrades() {
         return response.data;
     };
 
-    const { data: facultyList = [], isLoading, isError } = useQuery({
+    const { data: facultyList = [], isPending, isError } = useQuery({
         queryKey: ['faculty-subjects', selectedSchoolYearEntry?.id],
         queryFn: getFacultiesSubmittedGrades,
         enabled: !!selectedSchoolYearEntry?.id,
@@ -49,7 +52,8 @@ export default function SubmittedGrades() {
         <div className="space-y-4">
             <Head title='Submitted Grades' />
             <div className='flex flex-row gap-4'>
-                <SchoolYearPicker layout='vertical' />
+                {/* The GenEd coordinator picks the semester in the menu. */}
+                {!followsSchoolYear(user) && <SchoolYearPicker layout='vertical' />}
                 <Card className="w-full">
                     <CardHeader>
                         {/* <CardTitle className='text-xl'>Faculty List</CardTitle> */}
@@ -66,10 +70,16 @@ export default function SubmittedGrades() {
                             />
                         </div>
 
-                        {isLoading ? (
-                            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                                <Loader2 className="w-8 h-8 animate-spin mb-3" />
-                                <p className="text-sm">Loading faculties...</p>
+                        {isPending ? (
+                            <div aria-label="Loading the teachers" className="divide-y rounded-md border">
+                                {[0, 1, 2, 3, 4, 5, 6].map((index) => (
+                                    <div key={index} className="flex items-center justify-between gap-6 px-4 py-3">
+                                        <Skeleton className="h-4 w-20" />
+                                        <Skeleton className="h-4 w-48" />
+                                        <Skeleton className="h-9 w-24" />
+                                        <Skeleton className="h-7 w-20" />
+                                    </div>
+                                ))}
                             </div>
                         ) : isError ? (
                             <div className="flex flex-col items-center justify-center py-12 text-destructive">
@@ -81,6 +91,11 @@ export default function SubmittedGrades() {
                             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                                 <BookOpen className="w-12 h-12 mb-3 opacity-30" />
                                 <p className="text-sm font-medium">No faculties found</p>
+                                {user.user_role === 'gened_coordinator' && facultyList.length === 0 && (
+                                    <p className="mt-1 text-sm">
+                                        Only teachers in the <Link href={route('gened-coordinator.faculty')} className="font-medium text-foreground underline underline-offset-4">GenEd faculty</Link> with classes this semester are listed here.
+                                    </p>
+                                )}
                             </div>
                         ) : (
                             <div className="rounded-md border">

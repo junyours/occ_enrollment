@@ -19,7 +19,7 @@ class ActivityLogController extends Controller
         'super_admin', 'president', 'vpaa', 'academic_dean', 'program_head', 'registrar',
         'nstp_director', 'mis', 'gened_coordinator', 'research_coordinator', 'ojt_coordinator',
         'guidance', 'librarian', 'billing', 'cashier', 'announcement_admin', 'evaluator',
-        'cwts_evaluator', 'rotc_evaluator', 'lts_evaluator', 'faculty', 'nstp_faculty', 'student',
+        'cwts_evaluator', 'rotc_evaluator', 'lts_evaluator', 'faculty', 'nstp_faculty', 'gened_faculty', 'student',
     ];
 
     public function index(Request $request): Response

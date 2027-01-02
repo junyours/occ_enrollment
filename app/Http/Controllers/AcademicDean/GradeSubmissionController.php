@@ -45,7 +45,7 @@ class GradeSubmissionController extends Controller
             ->leftJoin('user_information as info', 'info.user_id', '=', 'users.id')
             ->leftJoinSub($this->regularClasses($schoolYear->id), 'regular', 'regular.faculty_id', '=', 'users.id')
             ->leftJoinSub($this->nstpClasses($schoolYear->id), 'nstp', 'nstp.faculty_id', '=', 'users.id')
-            ->whereIn('users.user_role', ['faculty', 'program_head', 'evaluator', 'registrar', 'nstp_faculty'])
+            ->whereIn('users.user_role', ['faculty', 'program_head', 'evaluator', 'registrar', 'nstp_faculty', 'gened_faculty'])
             ->where(function ($query) {
                 $query->whereNotNull('regular.faculty_id')->orWhereNotNull('nstp.faculty_id');
             })
@@ -106,7 +106,7 @@ class GradeSubmissionController extends Controller
 
     public function subjects(Request $request, User $user): JsonResponse
     {
-        abort_unless(in_array($user->user_role, ['faculty', 'program_head', 'evaluator', 'registrar', 'nstp_faculty'], true), 404);
+        abort_unless(in_array($user->user_role, ['faculty', 'program_head', 'evaluator', 'registrar', 'nstp_faculty', 'gened_faculty'], true), 404);
 
         $validated = $request->validate([
             'school_year_id' => ['required', 'integer', 'exists:school_years,id'],

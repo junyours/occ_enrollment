@@ -14,6 +14,7 @@ const roleLabels = {
     evaluator: 'Evaluator',
     registrar: 'Registrar',
     nstp_faculty: 'NSTP Faculty',
+    gened_faculty: 'GenEd Faculty',
 };
 
 const count = (row, field) => Number(row[field] ?? 0);

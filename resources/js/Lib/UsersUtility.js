@@ -6,6 +6,7 @@ export const userRoles = ({ exclude = [], include = null } = {}) => {
         { value: 'librarian', label: 'Librarian' },
         { value: 'guidance', label: 'Guidance' },
         { value: 'gened_coordinator', label: 'Gened Coordinator' },
+        { value: 'gened_faculty', label: 'GenEd Faculty' },
         { value: 'mis', label: 'MIS' },
         { value: 'nstp_director', label: 'NSTP Director' },
         { value: 'ojt_coordinator', label: 'Ojt Coordinator' },

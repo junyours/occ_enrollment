@@ -81,7 +81,7 @@ class HandleInertiaRequests extends Middleware
         ];
 
         // Student and faculty only need basedata
-        if (in_array($userPayload['user_role'], ['student', 'faculty'])) {
+        if (in_array($userPayload['user_role'], ['student', 'faculty', 'gened_faculty'])) {
             return $baseData;
         }
 

@@ -14,7 +14,7 @@ class InstructorsController extends Controller
             ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
             ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
             ->where('faculty.active', '=', 1)
-            ->whereIn('users.user_role', ['faculty', 'program_head', 'registrar', 'evaluator'])
+            ->whereIn('users.user_role', ['faculty', 'program_head', 'registrar', 'evaluator', 'gened_faculty'])
             ->orderBy('last_name', 'ASC')
             ->get();
     }

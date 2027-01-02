@@ -26,7 +26,7 @@ Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,evaluator
     Route::post('/api/student-info/{id}', [UserController::class, 'studentInfo'])->name('student-info');
 });
 
-Route::middleware(['auth', 'maintenance', 'role:program_head,registrar'])->group(function () {
+Route::middleware(['auth', 'maintenance', 'role:program_head,registrar,gened_coordinator'])->group(function () {
     Route::post('/api/faculty-info/{id}', [UserController::class, 'facultyInfo'])->name('faculty-info');
     Route::post('/faculty/add', [UserController::class, 'addFaculty'])->name('faculty.add');
     Route::post('/faculty/edit', [UserController::class, 'editFaculty'])->name('faculty.edit');
@@ -42,8 +42,11 @@ Route::middleware(['auth', 'maintenance', 'registrar'])->group(function () {
     Route::post('/student/edit', [UserController::class, 'editStudent'])->name('student.edit');
 });
 
-Route::middleware(['auth', 'maintenance', 'program_head'])->group(function () {
+Route::middleware(['auth', 'maintenance', 'role:program_head,gened_coordinator'])->group(function () {
     Route::patch('/set-faculty-active-status', [UserController::class, 'updateActiveStatus']);
+});
+
+Route::middleware(['auth', 'maintenance', 'program_head'])->group(function () {
     Route::patch('/set-faculty-role', [UserController::class, 'updateRole']);
 });
 

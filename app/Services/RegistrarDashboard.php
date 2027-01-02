@@ -187,22 +187,25 @@ class RegistrarDashboard
     }
 
     /**
-     * How many classes are at each step, by the department of their teacher: that is whose dean
-     * checks the grades. Counts what the Grade Submission page does, and NSTP.
+     * How many classes are at each step, by the department of their teacher, or by the office
+     * they belong to instead: that is who checks the grades. Counts what the Grade Submission
+     * page does, and NSTP.
      */
     private function departments(SchoolYear $semester): Collection
     {
         $classes = DB::table('year_section_subjects as class')
             ->join('year_section as section', 'section.id', '=', 'class.year_section_id')
-            ->join('faculty as teacher', 'teacher.faculty_id', '=', 'class.faculty_id')
-            ->leftJoin('department', 'department.id', '=', 'teacher.department_id')
+            ->join('users', 'users.id', '=', 'class.faculty_id')
+            ->leftJoin('faculty as teacher', 'teacher.faculty_id', '=', 'class.faculty_id')
+            ->leftJoin('department', fn ($join) => $join->on('department.id', '=', 'teacher.department_id')->whereNotIn('users.user_role', array_keys(OwnDepartment::OFFICES)))
             ->leftJoin('grade_submissions as grades', 'grades.year_section_subjects_id', '=', 'class.id')
             ->where('section.school_year_id', $semester->id)
-            ->groupBy('department.id', 'department.department_name_abbreviation', 'grades.midterm_status', 'grades.final_status')
-            ->get([
-                'department.id as department_id', 'department.department_name_abbreviation as name',
-                'grades.midterm_status as midterm', 'grades.final_status as final', DB::raw('COUNT(DISTINCT class.id) as classes'),
-            ]);
+            ->where(fn ($query) => $query->whereNotNull('teacher.faculty_id')->orWhere('users.user_role', 'nstp_faculty'))
+            ->selectRaw("CASE users.user_role WHEN 'gened_faculty' THEN 'GenEd' WHEN 'nstp_faculty' THEN 'NSTP' ELSE department.department_name_abbreviation END as name")
+            ->addSelect('department.id as department_id', 'grades.midterm_status as midterm', 'grades.final_status as final')
+            ->selectRaw('COUNT(DISTINCT class.id) as classes')
+            ->groupBy('department.id', 'name', 'grades.midterm_status', 'grades.final_status')
+            ->get();
 
         $nstp = DB::table('nstp_sections as section')
             ->join('nstp_section_schedules as class', 'class.id', '=', 'section.id')
@@ -212,10 +215,13 @@ class RegistrarDashboard
             ->groupBy('grades.midterm_status', 'grades.final_status')
             ->get(['grades.midterm_status as midterm', 'grades.final_status as final', DB::raw('COUNT(*) as classes')]);
 
-        return $classes->groupBy('department_id')
+        [$ofNstpFaculty, $others] = $classes->partition('name', 'NSTP');
+        $nstp = $nstp->concat($ofNstpFaculty);
+
+        return $others->groupBy(fn (object $group) => "{$group->department_id} {$group->name}")
             ->map(fn (Collection $groups) => $this->department($groups, $groups[0]->name, $groups[0]->department_id))
-            // The teachers without a department come last.
-            ->sortBy([fn (array $a, array $b) => [$a['id'] === null, $a['name']] <=> [$b['id'] === null, $b['name']]])
+            // After the departments comes GenEd, then the teachers without a department.
+            ->sortBy([fn (array $a, array $b) => [$a['id'] === null, $a['name'] === null, $a['name']] <=> [$b['id'] === null, $b['name'] === null, $b['name']]])
             ->when($nstp->isNotEmpty(), fn (Collection $rows) => $rows->push($this->department($nstp, 'NSTP')))
             ->values();
     }

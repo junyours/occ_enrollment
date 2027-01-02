@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Faculty;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -14,12 +15,25 @@ use Illuminate\Support\Facades\DB;
  * programs and instructors, but the addresses behind them take any program,
  * section, class, instructor or enrollment.
  *
+ * Grades are checked by the head of the group the instructor belongs to: a
+ * department, the GenEd faculty or the NSTP faculty.
+ *
  * The other roles that share these pages are not limited here.
  */
 class OwnDepartment
 {
     /** The roles that only open the students of their own department. */
     private const LIMITED_FOR_STUDENTS = ['program_head', 'evaluator'];
+
+    /** Instructors who belong to an office instead of a department, and who checks their grades. */
+    public const OFFICES = ['gened_faculty' => 'gened_coordinator', 'nstp_faculty' => 'nstp_director'];
+
+    /** Everyone who checks grades, each those of their own instructors. */
+    private const CHECKERS = [
+        'program_head' => 'program head of their department',
+        'gened_coordinator' => 'GenEd coordinator',
+        'nstp_director' => 'NSTP director',
+    ];
 
     /** Stops a program head from another department's sections and schedules. */
     public function guardDepartment(?int $departmentId): void
@@ -68,17 +82,36 @@ class OwnDepartment
     }
 
     /**
-     * Stops a program head from the grades of another department's instructors. The
-     * instructor's department decides, not the program the class is for: that's how
-     * Submitted Grades lists them.
+     * Stops those who check grades from the instructors of someone else. The instructor
+     * decides, not the subject or the program the class is for: that's how Submitted
+     * Grades lists them.
      */
     public function guardGradesOfInstructor(?int $instructorId): void
     {
+        $role = Auth::user()?->user_role;
+
+        if (! isset(self::CHECKERS[$role])) {
+            return;
+        }
+
+        $checker = self::checkerOf(User::whereKey($instructorId)->value('user_role'));
+
+        if ($checker !== $role) {
+            throw new AuthorizationException('The grades of this instructor go to the '.self::CHECKERS[$checker].'.');
+        }
+
+        // The GenEd coordinator and the NSTP director have no department.
         $this->guard(
             ['program_head'],
             Faculty::where('faculty_id', $instructorId)->value('department_id'),
             'open and review the grades'
         );
+    }
+
+    /** The role that checks the grades of an instructor with this role. */
+    public static function checkerOf(?string $instructorRole): string
+    {
+        return self::OFFICES[$instructorRole] ?? 'program_head';
     }
 
     /** The same, by class. One that no longer exists is left to the action itself. */

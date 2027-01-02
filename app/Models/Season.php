@@ -55,7 +55,7 @@ class Season extends Model
     public const IMAGE_FOLDER = 'seasons';
 
     // Roles that teach (their menu is the instructor one).
-    public const INSTRUCTOR_ROLES = ['faculty', 'evaluator', 'nstp_faculty'];
+    public const INSTRUCTOR_ROLES = ['faculty', 'evaluator', 'nstp_faculty', 'gened_faculty'];
 
     private const CACHE_KEY = 'seasons.published';
 

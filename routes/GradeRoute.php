@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'maintenance'])->group(function () {
 
-    Route::middleware(['role:program_head,nstp_director'])->group(function () {
+    Route::middleware(['role:program_head,nstp_director,gened_coordinator'])->group(function () {
         Route::get('/submitted-grades', [GradeController::class, 'viewSubmittedGrades'])->name('submitted-grades');
         Route::post('/nstp/faculty-list/submitted-grades', [GradeController::class, 'getNstpFacultyListSubmittedGrades'])->name('nstp.faculty-list.submitted-grades');
 
@@ -26,7 +26,8 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
         Route::post('/nstp/unreject-grades/{period}/{sectionId}', [GradeController::class, 'nstpUnrejectGrades'])->name('nstp.unreject-grades');
     });
 
-    Route::middleware(['program_head'])->group(function () {
+    // Each of them for their own teachers (App\Services\OwnDepartment).
+    Route::middleware(['role:program_head,gened_coordinator,nstp_director'])->group(function () {
         Route::post('/faculty-list/submitted-grades', [GradeController::class, 'getFacultyListSubmittedGrades'])->name('faculty-list.submitted-grades');
 
         Route::post('/submitted-grades/{schoolYear}/{semester}/{facultyId}', [GradeController::class, 'getFacultySubjects'])->name('grades.faculty.subjects');
@@ -95,7 +96,7 @@ Route::middleware(['auth', 'maintenance'])->group(function () {
         Route::post('/nstp-director-name', [GradeController::class, 'nstpDirectorName'])->name('nstp-director-name');
     });
 
-    Route::middleware(['role:program_head,registrar,evaluator,faculty,student,nstp_faculty'])->group(function () {
+    Route::middleware(['role:program_head,registrar,evaluator,faculty,student,nstp_faculty,gened_faculty'])->group(function () {
         Route::get('/subjects-list', [GradeController::class, 'gradesSubjectsList'])->name('subjects-list');
         Route::post('/instructor-subjects', [GradeController::class, 'instructorSubjects'])->name('instructor-subjects');
 

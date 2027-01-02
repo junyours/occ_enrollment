@@ -21,7 +21,7 @@ function GradeSignatories({ yearSectionSubjectsId }) {
     const { user } = usePage().props.auth
 
     const {
-        data: programHead,
+        data: checker,
         isLoading,
     } = useQuery({
         queryKey: ['program-head-name', yearSectionSubjectsId],
@@ -34,7 +34,7 @@ function GradeSignatories({ yearSectionSubjectsId }) {
         enabled: !!yearSectionSubjectsId,
     })
 
-    if (isLoading || !programHead) return null
+    if (isLoading || !checker) return null
 
     const signatories = [
         {
@@ -47,8 +47,8 @@ function GradeSignatories({ yearSectionSubjectsId }) {
             id: 'program-head',
             actionLabel: 'Checked by:',
             // A department can have no program head: leave the line blank to sign on.
-            name: formatName(programHead, { casing: 'upper', defaultValue: '' }),
-            title: 'Dean',
+            name: formatName(checker, { casing: 'upper', defaultValue: '' }),
+            title: checker.title,
         },
         {
             id: 'registrar',

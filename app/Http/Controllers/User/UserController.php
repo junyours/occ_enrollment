@@ -39,6 +39,7 @@ class UserController extends Controller
                 'user_information.first_name',
                 'user_information.middle_name',
                 'user_information.last_name',
+                'user_role',
                 'department_name_abbreviation',
                 'faculty.active'
             )->when($request->search, function ($query, $search) {
@@ -51,7 +52,8 @@ class UserController extends Controller
             })
                 ->join('users', 'users.id', '=', 'faculty.faculty_id')
                 ->leftJoin('user_information', 'user_information.user_id', '=', 'users.id')
-                ->join('department', 'department.id', '=', 'faculty.department_id')
+                // Those the GenEd coordinator added have no department.
+                ->leftJoin('department', 'department.id', '=', 'faculty.department_id')
                 ->orderBy('user_id_no', 'desc')
                 ->paginate(10) // paginate with 10 students per page
                 ->withQueryString(); // preserve query params like ?page=
@@ -129,16 +131,26 @@ class UserController extends Controller
 
     /**
      * Someone in the signed-in program head's own department: the people on their Faculty List,
-     * and nobody else.
+     * and nobody else. For the GenEd coordinator, someone of the GenEd faculty. Those keep their
+     * department to go back to, but until then they are not its program head's to manage.
      */
     private function personInOwnDepartment($id): User
     {
+        if (Auth::user()->user_role === 'gened_coordinator') {
+            return User::where('user_role', 'gened_faculty')->find($id)
+                ?? throw ValidationException::withMessages(['id' => 'This person is not in the GenEd faculty.']);
+        }
+
         $departmentId = Faculty::where('faculty_id', Auth::id())->value('department_id');
 
         // Without a department there is nobody to manage, not everybody else without one.
         $person = $departmentId
             ? User::whereHas('Faculty', fn ($query) => $query->where('department_id', $departmentId))->find($id)
             : null;
+
+        if ($person?->user_role === 'gened_faculty') {
+            throw ValidationException::withMessages(['id' => 'This person is in the GenEd faculty now. Only the GenEd coordinator can change their account.']);
+        }
 
         return $person ?? throw ValidationException::withMessages(['id' => 'This person is not in your department.']);
     }
@@ -156,17 +168,19 @@ class UserController extends Controller
 
     /**
      * A program head edits, and so sees the details of, their own instructors and evaluators, and
-     * themselves. The registrar edits everyone.
+     * themselves. The GenEd coordinator edits the GenEd faculty, and the registrar everyone.
      */
     private function ensureCanEditFaculty($id): void
     {
-        if (Auth::user()->user_role !== 'program_head') {
+        $role = Auth::user()->user_role;
+
+        if (!in_array($role, ['program_head', 'gened_coordinator'], true)) {
             return;
         }
 
         $person = $this->personInOwnDepartment($id);
 
-        if (!$person->is(Auth::user())) {
+        if ($role === 'program_head' && !$person->is(Auth::user())) {
             $this->ensureInstructorOrEvaluator($person);
         }
     }
@@ -609,11 +623,14 @@ class UserController extends Controller
         // Generate a random password
         $password = $this->generateRandomPassword();
 
+        // The GenEd coordinator adds teachers to the GenEd faculty, which has no department.
+        $isGened = Auth::user()->user_role === 'gened_coordinator';
+
         $user = User::create([
             'user_id_no' => $userId,
             'password' => Hash::make($password),
             'email' => $request->email_address,
-            'user_role' => 'faculty',
+            'user_role' => $isGened ? 'gened_faculty' : 'faculty',
         ]);
 
         UserInformation::create([
@@ -633,11 +650,11 @@ class UserController extends Controller
 
         $headID = Auth::id();
 
-        $deptID = Faculty::where('faculty_id', '=', $headID)->first()->department_id;
+        $deptID = Faculty::where('faculty_id', '=', $headID)->first()?->department_id;
 
         Faculty::create([
             'faculty_id' => $user->id,
-            'department_id' => $request->department_id ? $request->department_id : $deptID,
+            'department_id' => $isGened ? null : ($request->department_id ? $request->department_id : $deptID),
         ]);
 
         $faculty = [
@@ -654,11 +671,11 @@ class UserController extends Controller
 
     public function editFaculty(Request $request)
     {
-        $isProgramHead = Auth::user()->user_role === 'program_head';
+        $isLimited = Auth::user()->user_role !== 'registrar';
 
         // The email here is where Forgot Password sends its code, so whoever can change it can
         // take over the account.
-        if ($isProgramHead) {
+        if ($isLimited) {
             $request->validate(['id' => 'required|integer']);
         }
         $this->ensureCanEditFaculty($request->id);
@@ -705,7 +722,7 @@ class UserController extends Controller
             ]);
 
         // Only the registrar's form has a department to choose.
-        if (!$isProgramHead) {
+        if (!$isLimited) {
             Faculty::where('faculty_id', '=', $request->id)
                 ->update([
                     'department_id' => $request->department_id,

@@ -249,11 +249,26 @@ class RemoveProgramHeadTest extends TestCase
         DB::table('year_section_subjects')->insert(['id' => 1, 'year_section_id' => 1, 'faculty_id' => $this->instructor->id]);
 
         $this->actingAs($this->instructor)->postJson('/program-head-name/1')
-            ->assertOk()->assertJsonPath('last_name', 'Cruz');
+            ->assertOk()->assertJsonPath('last_name', 'Cruz')->assertJsonPath('title', 'Dean');
 
         $this->actingAs($this->registrar)->remove($this->citHead)->assertOk();
 
         $this->actingAs($this->instructor)->postJson('/program-head-name/1')
-            ->assertOk()->assertExactJson([]);
+            ->assertOk()->assertExactJson(['title' => 'Dean']);
+    }
+
+    public function test_the_grade_sheet_names_the_office_the_instructor_belongs_to(): void
+    {
+        DB::table('year_section')->insert(['id' => 1, 'course_id' => 1]);
+
+        foreach (['gened' => ['GenEd Coordinator', 'gened_coordinator'], 'nstp' => ['NSTP Director', 'nstp_director']] as $group => [$title, $office]) {
+            $teacher = $this->user("{$group}_faculty", self::CIT, "Some {$group}", 'Teacher');
+            $class = DB::table('year_section_subjects')->insertGetId(['year_section_id' => 1, 'faculty_id' => $teacher->id]);
+
+            $this->actingAs($teacher)->postJson("/program-head-name/{$class}")->assertOk()->assertExactJson(['title' => $title]);
+
+            $this->user($office, self::CIT, "Office {$group}", ucfirst($group));
+            $this->postJson("/program-head-name/{$class}")->assertOk()->assertJsonPath('last_name', ucfirst($group))->assertJsonPath('title', $title);
+        }
     }
 }

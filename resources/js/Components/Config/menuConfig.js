@@ -319,6 +319,18 @@ export const MENU_CONFIG = {
                 { name: "Faculty", route: "gened-coordinator.faculties-schedules", icon: UsersIcon },
             ],
         },
+        {
+            label: "People",
+            items: [
+                { name: "GenEd Faculty", route: "gened-coordinator.faculty", icon: User },
+            ],
+        },
+        {
+            label: "Grades",
+            items: [
+                { name: "Submitted Grades", route: "submitted-grades", icon: FileText },
+            ],
+        },
     ],
     nstp_director: [
         {
@@ -439,6 +451,7 @@ export const MENU_CONFIG = {
         },
     ],
     nstp_faculty: createTeacherMenu("fac.faculty.report"),
+    gened_faculty: createTeacherMenu("fac.faculty.report"),
 };
 
 // The pages a role gets on the bottom bar on phones (PhoneTabBar), from its
@@ -449,4 +462,5 @@ export const PHONE_TABS = {
     faculty: TEACHER_TABS,
     evaluator: TEACHER_TABS,
     nstp_faculty: TEACHER_TABS,
+    gened_faculty: TEACHER_TABS,
 };

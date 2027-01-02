@@ -21,9 +21,11 @@ use App\Services\GradeDeployment;
 use App\Services\GradeReview;
 use App\Services\GradeUploadExtensions;
 use App\Services\GradeUploadGate;
+use App\Services\NstpActivityLog;
 use App\Services\OwnDepartment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -47,10 +49,13 @@ class GradeController extends Controller
 
     public function getFacultyListSubmittedGrades(Request $request)
     {
-        // The program head's own department, whichever one the page asks for.
-        $departmentIds = Faculty::where('faculty_id', Auth::id())->whereNotNull('department_id')->pluck('department_id');
+        $own = Auth::user()->user_role === 'gened_coordinator'
+            ? fn ($query) => $query->where('users.user_role', 'gened_faculty')
+            // The program head's own department, whichever one the page asks for.
+            : fn ($query) => $query->whereNotIn('users.user_role', array_keys(OwnDepartment::OFFICES))
+                ->whereIn('faculty.department_id', Faculty::where('faculty_id', Auth::id())->whereNotNull('department_id')->pluck('department_id'));
 
-        $instructors = Faculty::whereIn('faculty.department_id', $departmentIds)
+        $instructors = Faculty::where($own)
             ->select(
                 'faculty.faculty_id',
                 'users.user_id_no',
@@ -148,9 +153,39 @@ class GradeController extends Controller
                     });
                 }
             ])
-            ->get();
+            ->get()
+            ->toBase()
+            ->concat($this->otherClassesOfNstpFaculty($request->integer('schoolYearId')))
+            ->groupBy('faculty_id')
+            ->map(fn (Collection $rows) => [
+                ...collect($rows[0])->all(),
+                ...collect(['submitted_count', 'midterm_verified_count', 'final_verified_count', 'subjects_count'])
+                    ->mapWithKeys(fn (string $count) => [$count => (int) $rows->sum($count)]),
+            ])
+            ->sortBy('last_name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
         return response()->json($facultyList);
+    }
+
+    /** The classes outside NSTP of the NSTP faculty, which the director checks too, counted for each of them. */
+    private function otherClassesOfNstpFaculty(int $schoolYearId, ?int $instructorId = null): Collection
+    {
+        return DB::table('users')
+            ->join('user_information', 'users.id', '=', 'user_information.user_id')
+            ->join('year_section_subjects', 'users.id', '=', 'year_section_subjects.faculty_id')
+            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
+            ->leftJoin('grade_submissions', 'year_section_subjects.id', '=', 'grade_submissions.year_section_subjects_id')
+            ->where('users.user_role', 'nstp_faculty')
+            ->where('year_section.school_year_id', $schoolYearId)
+            ->when($instructorId, fn ($query) => $query->where('users.id', $instructorId))
+            ->groupBy('users.id', 'users.user_id_no', 'first_name', 'middle_name', 'last_name')
+            ->select('users.id as faculty_id', 'users.user_id_no', 'first_name', 'middle_name', 'last_name')
+            ->selectRaw("SUM((CASE WHEN midterm_status = 'submitted' THEN 1 ELSE 0 END) + (CASE WHEN final_status = 'submitted' THEN 1 ELSE 0 END)) AS submitted_count")
+            ->selectRaw("SUM(CASE WHEN midterm_status IN ('verified', 'deployed') THEN 1 ELSE 0 END) AS midterm_verified_count")
+            ->selectRaw("SUM(CASE WHEN final_status IN ('verified', 'deployed') THEN 1 ELSE 0 END) AS final_verified_count")
+            ->selectRaw('COUNT(*) AS subjects_count')
+            ->get();
     }
 
     public function getNstpFacultySubmittedSubjects($schoolYearId, $facultyId)
@@ -257,6 +292,7 @@ class GradeController extends Controller
             return Inertia::render('Grades/Nstp/FacultySubjects', [
                 'schoolYear' => $schoolYear,
                 'faculty' => $faculty,
+                'hasOtherClasses' => $this->otherClassesOfNstpFaculty($schoolYear->id, $faculty->id)->isNotEmpty(),
             ]);
         }
 
@@ -359,7 +395,8 @@ class GradeController extends Controller
             ])->toResponse($request)->setStatusCode(404);
         }
 
-        if ($userRole == 'nstp_director') {
+        // An NSTP section and another class can have the same number, so the link says which it is.
+        if ($userRole == 'nstp_director' && ! $request->boolean('other')) {
             $nstpSection = NstpSection::whereRaw("SHA2(nstp_sections.id, 256) = ?", [$sectionSubjectId])
                 ->select('nstp_sections.*', 'nstp_components.component_name')
                 ->join('nstp_section_schedules', 'nstp_sections.id', '=', 'nstp_section_schedules.nstp_section_id')
@@ -641,9 +678,43 @@ class GradeController extends Controller
         $classId = (int) $classId;
         app(OwnDepartment::class)->guardGradesOfClass($classId);
 
-        $refusal = app(GradeReview::class)->take($step, GradeSubmission::where('year_section_subjects_id', $classId), $period, $details);
+        $submission = GradeSubmission::where('year_section_subjects_id', $classId);
+        $refusal = app(GradeReview::class)->take($step, clone $submission, $period, $details);
 
-        return $refusal === null ? null : back()->withErrors(['grades' => $refusal]);
+        if ($refusal !== null) {
+            return back()->withErrors(['grades' => $refusal]);
+        }
+
+        if (Auth::user()->user_role === 'nstp_director') {
+            $this->recordDirectorsReview($step, $submission->first(), $classId, $period);
+        }
+
+        return null;
+    }
+
+    /** What the NSTP director does is recorded, here as for the NSTP sections. */
+    private function recordDirectorsReview(string $step, GradeSubmission $submission, int $classId, string $period): void
+    {
+        $class = YearSectionSubjects::whereKey($classId)
+            ->join('subjects', 'subjects.id', '=', 'year_section_subjects.subject_id')
+            ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
+            ->join('course', 'course.id', '=', 'year_section.course_id')
+            ->first(['descriptive_title', 'course_name_abbreviation', 'year_level_id', 'section']);
+
+        [$action, $did] = match ($step) {
+            'verify' => ['verified', 'verified'],
+            'verify and deploy' => ['verified', 'verified and deployed'],
+            'unverify' => ['unverified', 'unverified'],
+            'reject' => ['rejected', 'rejected'],
+            'unreject' => ['unrejected', 'unrejected'],
+        };
+
+        app(NstpActivityLog::class)->record(
+            "{$period}_grades_{$action}",
+            $submission,
+            "{$did} {$period} grades of {$class->descriptive_title} for {$class->course_name_abbreviation}-{$class->year_level_id}{$class->section}",
+            ['period' => $period, 'class_id' => $classId]
+        );
     }
 
     /** The same for an NSTP class, as a JSON reply. */
@@ -774,10 +845,11 @@ class GradeController extends Controller
             ->leftJoin('user_information as ui', 'ui.id', '=', 'profile.id')
             ->leftJoin('grade_submissions as gs', 'gs.year_section_subjects_id', '=', 'ys.id')
             ->where('sec.school_year_id', $schoolYear->id)
-            ->whereExists(fn($query) => $query
+            // The NSTP faculty have no department, so no faculty row either.
+            ->where(fn ($query) => $query->where('u.user_role', 'nstp_faculty')->orWhereExists(fn ($query) => $query
                 ->selectRaw('1')
                 ->from('faculty')
-                ->whereColumn('faculty.faculty_id', 'ys.faculty_id'))
+                ->whereColumn('faculty.faculty_id', 'ys.faculty_id')))
             ->get([
                 'ys.id',
                 'u.id as faculty_id',
@@ -1164,21 +1236,29 @@ class GradeController extends Controller
         return $this->undeployGradesFor((int) $yearSectionSubjectsId, 'final');
     }
 
+    /** The "Checked by" name of the grade sheet: the office the instructor belongs to, or else the dean of the class's program. */
     public function programHeadName($yearSectionSubjectsId)
     {
-        $deptId = YearSectionSubjects::where('year_section_subjects.id', '=', $yearSectionSubjectsId)
+        $class = YearSectionSubjects::where('year_section_subjects.id', '=', $yearSectionSubjectsId)
             ->join('year_section', 'year_section.id', '=', 'year_section_subjects.year_section_id')
             ->join('course', 'course.id', '=', 'year_section.course_id')
-            ->first()->department_id;
+            ->leftJoin('users', 'users.id', '=', 'year_section_subjects.faculty_id')
+            ->first(['department_id', 'user_role']);
 
-        $programHead = User::select('first_name', 'middle_name', 'last_name')
-            ->where('user_role', '=', 'program_head')
-            ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
-            ->where('department_id', '=', $deptId)
+        $role = OwnDepartment::checkerOf($class->user_role);
+
+        $checker = User::select('first_name', 'middle_name', 'last_name')
+            ->where('user_role', '=', $role)
+            ->when($role === 'program_head', fn ($query) => $query
+                ->join('faculty', 'users.id', '=', 'faculty.faculty_id')
+                ->where('department_id', '=', $class->department_id))
             ->join('user_information', 'users.id', '=', 'user_information.user_id')
             ->first();
 
-        return response()->json($programHead);
+        return response()->json([
+            ...($checker?->only('first_name', 'middle_name', 'last_name') ?? []),
+            'title' => ['gened_coordinator' => 'GenEd Coordinator', 'nstp_director' => 'NSTP Director'][$role] ?? 'Dean',
+        ]);
     }
 
     public function nstpDirectorName()
@@ -1412,7 +1492,7 @@ class GradeController extends Controller
 
     private function authorizeGradeCorrectionTeacher(): void
     {
-        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head'], true), 403);
+        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head', 'gened_faculty'], true), 403);
     }
 
     private function ownedGradeEditRequest($id, bool $lock = false): GradeEditRequest
@@ -1431,7 +1511,7 @@ class GradeController extends Controller
 
     private function authorizeAssignedGradeClass(YearSectionSubjects $class): void
     {
-        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head', 'nstp_faculty'], true)
+        abort_unless(in_array(Auth::user()?->user_role, ['faculty', 'evaluator', 'program_head', 'nstp_faculty', 'gened_faculty'], true)
             && (string) Auth::id() === (string) $class->faculty_id, 403, 'You are not assigned to this class.');
     }
 

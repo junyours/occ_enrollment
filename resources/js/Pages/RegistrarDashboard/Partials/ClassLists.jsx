@@ -109,7 +109,7 @@ export function ClassesWithoutTeacher({ trigger }) {
 }
 
 const LEFT = {
-    submitted: ["with the dean", "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"],
+    submitted: ["being checked", "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"],
     verified: ["ready to deploy", "bg-primary/10 text-primary dark:bg-primary/20"],
 };
 

@@ -13,7 +13,7 @@ use Inertia\Inertia;
 class InstructorDashboardController extends Controller
 {
     /** Roles that teach classes. They land on this dashboard after signing in. */
-    public const ROLES = ['faculty', 'evaluator', 'nstp_faculty', 'program_head'];
+    public const ROLES = ['faculty', 'evaluator', 'nstp_faculty', 'gened_faculty', 'program_head'];
 
     public function view(Request $request, InstructorDashboard $dashboard)
     {
