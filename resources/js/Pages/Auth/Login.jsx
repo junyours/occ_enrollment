@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { CheckCircle2, Eye, EyeOff, Lock, User } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CampusBuilding from "@/Components/CampusBuilding";
 import { TwoModeToggle } from "@/Components/two-modes-toggle";
@@ -21,19 +21,24 @@ const GLOW = "bg-[#fcfdff] bg-[radial-gradient(80%_60%_at_100%_100%,rgba(37,99,2
 // The first letters of the name are a little bigger, so O C C stands out without a colour of its own.
 const INITIAL = "inline-block first-letter:text-[1.25em] first-letter:leading-[0]";
 
+/** Under a box that is still empty. */
 function Problem({ id, children }) {
     if (!children) return null;
 
     return <p id={id} role="alert" className="text-sm text-red-600 dark:text-red-400">{children}</p>;
 }
 
-export default function Login({ status }) {
-    const { data, setData, post, processing, errors, setError, clearErrors } = useForm({
+// `errors` is what the SIS answered. It also comes with the page, when it signed somebody out by itself.
+export default function Login({ status, errors = {} }) {
+    const { data, setData, post, processing } = useForm({
         user_id_no: "",
         password: "",
         remember: false,
     });
     const [showPassword, setShowPassword] = useState(false);
+    // The boxes that were empty at the last try, or null when the SIS has answered since.
+    const [missing, setMissing] = useState(null);
+    const refusal = !missing && (errors.user_id_no || errors.password);
     const idBox = useRef(null);
     const passwordBox = useRef(null);
 
@@ -44,7 +49,7 @@ export default function Login({ status }) {
 
     const change = (field) => (event) => {
         setData(field, event.target.value);
-        clearErrors(field);
+        setMissing((now) => now && { ...now, [field]: undefined });
         // Most people who sign in are students: their dashboard is fetched while they type.
         import("@/Pages/StudentDashboard/Dashboard").catch(() => {});
     };
@@ -59,18 +64,22 @@ export default function Login({ status }) {
     const submit = (event) => {
         event.preventDefault();
 
-        const missing = {};
-        if (!data.user_id_no.trim()) missing.user_id_no = "Enter your ID number.";
-        if (!data.password) missing.password = "Enter your password.";
+        const empty = {};
+        if (!data.user_id_no.trim()) empty.user_id_no = "Enter your ID number.";
+        if (!data.password) empty.password = "Enter your password.";
 
-        if (Object.keys(missing).length > 0) {
-            clearErrors();
-            setError(missing);
-            goToProblem(missing);
+        if (Object.keys(empty).length > 0) {
+            setMissing(empty);
+            goToProblem(empty);
             return;
         }
 
-        post(route("login"), { onError: goToProblem });
+        post(route("login"), {
+            onError: (problems) => {
+                setMissing(null);
+                goToProblem(problems);
+            },
+        });
     };
 
     return (
@@ -114,6 +123,14 @@ export default function Login({ status }) {
                         </div>
                     )}
 
+                    {/* The same red box as on the Forgot password page. It stays until the next try, so the form does not move while they type. */}
+                    {refusal && (
+                        <div id="refusal" role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm leading-6 text-red-700 dark:border-red-900/60 dark:bg-red-950/20 dark:text-red-400">
+                            <AlertCircle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <p>{refusal}</p>
+                        </div>
+                    )}
+
                     <div className="grid gap-2">
                         <Label htmlFor="user_id_no" className="leading-5">ID number</Label>
                         <div className="relative">
@@ -129,12 +146,12 @@ export default function Login({ status }) {
                                 autoCapitalize="none"
                                 autoCorrect="off"
                                 spellCheck={false}
-                                aria-invalid={Boolean(errors.user_id_no)}
-                                aria-describedby={errors.user_id_no ? "user_id_no-problem" : undefined}
-                                className={cn(BOX, errors.user_id_no && WRONG_BOX)}
+                                aria-invalid={Boolean(missing?.user_id_no || (refusal && errors.user_id_no))}
+                                aria-describedby={missing?.user_id_no ? "user_id_no-problem" : refusal ? "refusal" : undefined}
+                                className={cn(BOX, missing?.user_id_no && WRONG_BOX)}
                             />
                         </div>
-                        <Problem id="user_id_no-problem">{errors.user_id_no}</Problem>
+                        <Problem id="user_id_no-problem">{missing?.user_id_no}</Problem>
                     </div>
 
                     <div className="relative grid gap-2">
@@ -152,10 +169,10 @@ export default function Login({ status }) {
                                 autoCapitalize="none"
                                 autoCorrect="off"
                                 spellCheck={false}
-                                aria-invalid={Boolean(errors.password)}
-                                aria-describedby={errors.password ? "password-problem" : undefined}
+                                aria-invalid={Boolean(missing?.password || (refusal && errors.password))}
+                                aria-describedby={missing?.password ? "password-problem" : refusal ? "refusal" : undefined}
                                 // Edge adds an eye button of its own.
-                                className={cn(BOX, "pr-12 [&::-ms-reveal]:hidden", errors.password && WRONG_BOX)}
+                                className={cn(BOX, "pr-12 [&::-ms-reveal]:hidden", missing?.password && WRONG_BOX)}
                             />
                             <button
                                 type="button"
@@ -167,7 +184,7 @@ export default function Login({ status }) {
                                 {showPassword ? <Eye className="h-5 w-5" aria-hidden="true" /> : <EyeOff className="h-5 w-5" aria-hidden="true" />}
                             </button>
                         </div>
-                        <Problem id="password-problem">{errors.password}</Problem>
+                        <Problem id="password-problem">{missing?.password}</Problem>
                         {/* Drawn beside the label, but after the password here, so Tab goes from the ID number to the password. */}
                         <Link
                             href={route("password.request")}
