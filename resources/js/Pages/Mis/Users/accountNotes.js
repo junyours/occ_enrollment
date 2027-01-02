@@ -6,6 +6,15 @@ const format = (options) => {
 const day = format();
 const dayAndTime = format({ hour: 'numeric', minute: '2-digit' });
 
+/** What the MIS should know about the person's email: `{ text, warns }`. */
+export function emailNote({ email, email_works: works, shares_email: isShared }) {
+    if (!email) return { text: 'None yet, so they cannot use “Forgot password”', warns: true };
+    if (!works) return { text: `“${email}” is not a working email, so they cannot use “Forgot password”`, warns: true };
+    if (isShared) return { text: `${email} is also the email of another account`, warns: true };
+
+    return { text: email, warns: false };
+}
+
 /** What the MIS should know about the person's password: `{ text, waiting }`. */
 export function passwordNote({ must_change_password: mustChange, temporary_password_at: givenAt, last_seen_at: seenAt, first_login_at: firstAt }) {
     if (mustChange && givenAt) return { text: `Temporary since ${day(givenAt)}. They have not chosen their own yet.`, waiting: true };

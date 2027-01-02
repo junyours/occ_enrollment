@@ -3,33 +3,15 @@ import { useForm } from '@inertiajs/react';
 import DatePicker, { todayValue } from '@/Components/DatePicker';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { cn } from '@/Lib/Utils';
+import { Field, Group } from './FormParts';
 import PanelFooter from './PanelFooter';
 
 const FIELDS = [
     'user_id_no', 'email', 'first_name', 'middle_name', 'last_name', 'post_nominals', 'gender', 'birthday',
     'civil_status', 'contact_number', 'present_address', 'zip_code',
 ];
-
-function Field({ id, label, problem, note, className, children }) {
-    return (
-        <div className={cn('space-y-1.5', className)}>
-            <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
-            {children}
-            {note && <p className="text-xs text-muted-foreground">{note}</p>}
-            {problem && <p id={`${id}-problem`} role="alert" className="text-xs text-destructive">{problem}</p>}
-        </div>
-    );
-}
-
-const Group = ({ title, children }) => (
-    <fieldset>
-        <legend className="mb-3 text-sm font-semibold">{title}</legend>
-        <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </fieldset>
-);
 
 /** Changes the ID number, the email and the personal details. `focusOn` is the field to start in. */
 export default function UserForm({ person, focusOn, onDirty, onSaved, onCancel }) {
@@ -58,8 +40,10 @@ export default function UserForm({ person, focusOn, onDirty, onSaved, onCancel }
         put(route('mis-users.update', person.id), {
             preserveScroll: true,
             onSuccess: ({ props }) => {
-                // Keep showing what was saved, also when the person no longer matches the search.
-                onSaved(props.users.data.find((user) => user.id === person.id) ?? { ...person, ...data });
+                // Keep showing what was saved, also when the person no longer belongs in the list.
+                // A new email was checked by the server: it works, and nobody else has it.
+                const email = data.email === (person.email ?? '') ? {} : { profile_email: data.email, email_works: data.email !== '', shares_email: false };
+                onSaved(props.users.data.find((user) => user.id === person.id) ?? { ...person, ...data, ...email });
             },
             onError: () => setMessage({ text: 'Nothing was saved. Please check the form.', failed: true }),
         });

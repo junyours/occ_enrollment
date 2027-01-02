@@ -1,8 +1,13 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import React from 'react'
+import { Badge } from '@/Components/ui/badge'
 import { Button } from '@/Components/ui/button'
 import UserRoleBadge from '@/Components/ui/UserRoleBadge'
 import SwitchedOffBadge from './SwitchedOffBadge'
+
+const EmailBadge = ({ children }) => (
+    <Badge variant="outline" className="whitespace-nowrap border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">{children}</Badge>
+)
 
 function UsersTable({ users, onShow }) {
     return (
@@ -36,7 +41,9 @@ function UsersTable({ users, onShow }) {
                                     }
                                 </TableCell>
                                 <TableCell>
-                                    {user.email || <span className="text-gray-400 italic">No email</span>}
+                                    {user.email
+                                        ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{user.email}{(!user.email_works || user.shares_email) && <EmailBadge>{user.email_works ? 'Shared' : 'Not working'}</EmailBadge>}</span>
+                                        : <span className="text-gray-400 italic">No email</span>}
                                 </TableCell>
                                 <TableCell>
                                     <span className="flex items-center gap-2">

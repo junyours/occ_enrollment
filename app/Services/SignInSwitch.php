@@ -14,7 +14,7 @@ use Illuminate\Http\JsonResponse;
  */
 class SignInSwitch
 {
-    public const MESSAGE = 'This account is switched off. Please contact the CICT office with your school ID.';
+    public const MESSAGE = 'You cannot sign in with this account. Please contact the CICT office with your school ID.';
 
     public static function isOff(User $user): bool
     {

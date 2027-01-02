@@ -3,15 +3,22 @@
 namespace App\Http\Controllers\Mis;
 
 use App\Http\Controllers\Controller;
+use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\User;
 use App\Models\UserInformation;
 use App\Models\UserLog;
 use App\Services\AccountPasswordChange;
+use App\Services\AccountsToFix;
+use App\Services\RoleChange;
 use App\Services\SignInSwitch;
 use App\Services\TemporaryPassword;
 use App\Support\PersonName;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -30,54 +37,22 @@ class MisController extends Controller
         'program_head', 'registrar', 'research_coordinator', 'student', 'vpaa',
     ];
 
+    /** Also as Forgot password checks it, or it would be saved here and refused there. */
+    private const WORKING_EMAIL = 'email:rfc,filter';
+
     private const PROFILE_FIELDS = [
         'first_name', 'last_name', 'middle_name', 'post_nominals', 'gender', 'birthday',
         'civil_status', 'contact_number', 'present_address', 'zip_code',
     ];
 
-    public  function misFacultyList()
+    public function users(Request $request, AccountsToFix $toFix)
     {
-        return Inertia::render('Mis/Faculties');
-    }
+        $fix = in_array($request->fix, AccountsToFix::KINDS, true) ? $request->fix : null;
 
-    public function misStudentList()
-    {
-        return Inertia::render('Mis/Students');
-    }
-
-    public function recycleBin()
-    {
-        return Inertia::render('Mis/RecycleBin');
-    }
-
-    public function users(Request $request)
-    {
-        $users = User::query()
-            ->select(
-                'users.id',
-                'users.user_id_no',
-                'users.user_role',
-                'user_information.first_name',
-                'user_information.last_name',
-                'user_information.middle_name',
-                'user_information.post_nominals',
-                'user_information.gender',
-                'user_information.birthday',
-                'user_information.civil_status',
-                'user_information.contact_number',
-                // The email they sign in with and get password codes at; the profile keeps its own copy.
-                'users.email',
-                'user_information.email_address as profile_email',
-                'user_information.present_address',
-                'user_information.zip_code',
-                'users.active',
-                'users.password_change',
-                'users.temporary_password_at',
-                'users.first_login_at',
-                'users.created_at'
-            )
-            ->withCasts(['first_login_at' => 'datetime'])
-            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
+        $users = $this->people()
+            // Those who share an email stand together.
+            ->when($fix, fn ($query) => $toFix->only($query, $fix))
+            ->when($fix === 'shared-email', fn ($query) => $query->orderBy('users.email'))
             ->when($request->role && $request->role !== 'all', function ($query, $role) use ($request) {
                 $query->where('users.user_role', $request->role);
             })
@@ -129,52 +104,130 @@ class MisController extends Controller
                             END")
             ->orderByRaw('COALESCE(user_information.last_name, users.user_id_no)')
             ->orderBy('users.created_at', 'desc')
-            ->whereNotIn('users.user_role', self::HIDDEN_ROLES)
             ->paginate(10);
 
-        // Only for the people on this page: as part of the list it was looked up for everybody first.
-        // And by their highest ID, because asking for the newest date would read all of their rows.
-        $lastSeen = UserLog::whereIn('id', UserLog::selectRaw('max(id)')->whereIn('user_id', $users->modelKeys())->groupBy('user_id')->pluck('max(id)'))
-            ->pluck('created_at', 'user_id');
-
-        $users->through(fn (User $user) => [
-            ...Arr::except($user->toArray(), ['active', 'password_change']),
-            'can_sign_in' => ! SignInSwitch::isOff($user),
-            'must_change_password' => $user->requiresPasswordChange(),
-            'last_seen_at' => $lastSeen[$user->id] ?? null,
-        ]);
-
+        $users->setCollection($this->present($users->getCollection()));
         $users->appends($request->query());
 
         return Inertia::render('Mis/Users/Index', [
             'users' => $users,
-            'filters' => $request->only(['search', 'searchField', 'role'])
+            'filters' => $request->only(['search', 'searchField', 'role']) + ['fix' => $fix],
+            'toFix' => fn () => $toFix->counts(self::HIDDEN_ROLES),
+            'departments' => fn () => Department::orderBy('department_name')->get(['id', 'department_name', 'department_name_abbreviation']),
         ]);
     }
 
+    /** Everybody the page shows, with their profile. */
+    private function people(): Builder
+    {
+        return User::query()
+            ->select(
+                'users.id',
+                'users.user_id_no',
+                'users.user_role',
+                'user_information.first_name',
+                'user_information.last_name',
+                'user_information.middle_name',
+                'user_information.post_nominals',
+                'user_information.gender',
+                'user_information.birthday',
+                'user_information.civil_status',
+                'user_information.contact_number',
+                // The email they sign in with and get password codes at; the profile keeps its own copy.
+                'users.email',
+                'user_information.email_address as profile_email',
+                'user_information.present_address',
+                'user_information.zip_code',
+                'users.active',
+                'users.password_change',
+                'users.temporary_password_at',
+                'users.first_login_at',
+                'users.created_at'
+            )
+            ->withCasts(['first_login_at' => 'datetime'])
+            ->leftJoin('user_information', 'users.id', '=', 'user_information.user_id')
+            ->whereNotIn('users.user_role', self::HIDDEN_ROLES);
+    }
+
+    /** What the page gets to know of these people. */
+    private function present(EloquentCollection $users): Collection
+    {
+        // Only for the people on this page: as part of the list it was looked up for everybody first.
+        // And by their highest ID, because asking for the newest date would read all of their rows.
+        $lastSeen = UserLog::whereIn('id', UserLog::selectRaw('max(id)')->whereIn('user_id', $users->modelKeys())->groupBy('user_id')->pluck('max(id)'))
+            ->pluck('created_at', 'user_id');
+        $departments = Faculty::whereIn('faculty_id', $users->modelKeys())
+            ->join('department', 'department.id', '=', 'faculty.department_id')
+            ->pluck('department_name_abbreviation', 'faculty_id');
+        $shared = AccountsToFix::shared($users->pluck('email')->filter())->map(fn ($email) => mb_strtolower($email));
+
+        return $users->toBase()->map(fn (User $user) => [
+            ...Arr::except($user->toArray(), ['active', 'password_change']),
+            'department' => in_array($user->user_role, RoleChange::IN_DEPARTMENT, true) ? ($departments[$user->id] ?? null) : null,
+            'can_change_role' => RoleChange::isPossibleFor($user),
+            'can_sign_in' => ! SignInSwitch::isOff($user),
+            'must_change_password' => $user->requiresPasswordChange(),
+            'last_seen_at' => $lastSeen[$user->id] ?? null,
+            'email_works' => AccountsToFix::works($user->email),
+            'shares_email' => $user->email && $shared->contains(mb_strtolower($user->email)),
+        ]);
+    }
+
+    /** Makes an account with a temporary password, which is in the answer only. */
     public function store(Request $request)
     {
+        $inDepartment = in_array($request->user_role, RoleChange::IN_DEPARTMENT, true);
+
         $validated = $request->validate([
             'user_id_no' => ['required', 'string', 'max:255', 'unique:users,user_id_no'],
             'user_role' => ['required', Rule::in(self::NEW_ACCOUNT_ROLES)],
-            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
+            'department_id' => [Rule::requiredIf($inDepartment), 'nullable', 'integer', 'exists:department,id'],
+            'first_name' => ['required', 'string', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', self::WORKING_EMAIL, 'max:255', 'unique:users,email'],
         ], [
-            'user_id_no.required' => 'User ID number is required.',
-            'user_id_no.unique' => 'This user ID number already exists.',
-            'user_role.required' => 'User role is required.',
-            'user_role.in' => 'Invalid user role selected.',
-            'password.required' => 'Password is required.',
-            'password.min' => 'Password must be at least 8 characters.',
-            'password.confirmed' => 'Password confirmation does not match.',
+            'user_id_no.required' => 'The ID number is required.',
+            'user_id_no.unique' => 'Another account already has this ID number.',
+            'user_role.required' => 'Choose a role.',
+            'user_role.in' => 'Choose one of the roles in the list.',
+            'department_id.required' => 'Choose the department they belong to.',
+            'first_name.required' => 'The first name is required.',
+            'last_name.required' => 'The last name is required.',
+            'email.unique' => 'Another account already uses this email.',
         ]);
 
-        User::create([
-            'user_id_no' => strtoupper($validated['user_id_no']),
-            'user_role' => $validated['user_role'],
-            'password' => Hash::make($validated['password']),
-        ]);
+        $password = TemporaryPassword::make();
 
-        return redirect()->back(fallback: route('mis-users'))->with('success', 'User created successfully.');
+        $user = DB::transaction(function () use ($validated, $password, $inDepartment) {
+            $user = User::forceCreate([
+                'user_id_no' => strtoupper($validated['user_id_no']),
+                'user_role' => $validated['user_role'],
+                'email' => $validated['email'] ?? null,
+                'password' => Hash::make($password),
+                'password_change' => false,
+                'temporary_password_at' => now(),
+            ]);
+
+            UserInformation::create([
+                ...Arr::only($validated, ['first_name', 'middle_name', 'last_name']),
+                'user_id' => $user->id,
+                'email_address' => $validated['email'] ?? null,
+            ]);
+
+            if ($inDepartment) {
+                Faculty::create(['faculty_id' => $user->id, 'department_id' => $validated['department_id']]);
+            }
+
+            return $user;
+        });
+
+        return response()
+            ->json([
+                'user' => $this->present($this->people()->whereKey($user->id)->get())->first(),
+                'password' => $password,
+            ], 201)
+            ->header('Cache-Control', 'no-store');
     }
 
     public function update(Request $request, $id)
@@ -197,7 +250,7 @@ class MisController extends Controller
             'birthday' => ['nullable', 'date'],
             'civil_status' => ['nullable', 'string', 'max:50'],
             'contact_number' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['nullable', self::WORKING_EMAIL, 'max:255'],
             'present_address' => ['nullable', 'string', 'max:255'],
             'zip_code' => ['nullable', 'string', 'max:10'],
         ], [
@@ -260,6 +313,34 @@ class MisController extends Controller
         SignInSwitch::turn($user, (bool) $validated['can_sign_in']);
 
         return response()->json(['can_sign_in' => ! SignInSwitch::isOff($user)]);
+    }
+
+    /** What the MIS should know before giving somebody another role. */
+    public function role(RoleChange $roles, $id)
+    {
+        $user = $this->account($id);
+        abort_unless(RoleChange::isPossibleFor($user), 404, 'The role of this account can’t be changed here.');
+
+        return response()->json($roles->details($user));
+    }
+
+    public function changeRole(Request $request, RoleChange $roles, $id)
+    {
+        $user = $this->account($id);
+        $validated = $request->validate([
+            'user_role' => ['required', Rule::in(RoleChange::ROLES)],
+            'department_id' => [
+                Rule::requiredIf(in_array($request->user_role, RoleChange::IN_DEPARTMENT, true)), 'nullable', 'integer', 'exists:department,id',
+            ],
+        ], [
+            'user_role.required' => 'Choose a role.',
+            'user_role.in' => 'Choose one of the roles in the list.',
+            'department_id.required' => 'Choose the department they belong to.',
+        ]);
+
+        $roles->change($user, $validated['user_role'], isset($validated['department_id']) ? (int) $validated['department_id'] : null);
+
+        return response()->json(['user' => $this->present($this->people()->whereKey($user->id)->get())->first()]);
     }
 
     /** Accounts the list hides cannot be changed by calling these addresses directly either. */

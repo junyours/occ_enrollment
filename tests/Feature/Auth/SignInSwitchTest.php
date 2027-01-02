@@ -41,7 +41,7 @@ class SignInSwitchTest extends TestCase
         foreach (self::APPS as $app) {
             $this->signInApp($app, $student)->assertForbidden()
                 ->assertExactJson(['message' => SignInSwitch::MESSAGE, 'code' => 'ACCOUNT_SWITCHED_OFF']);
-            $this->signInApp($app, $student, 'wrong')->assertUnprocessable()->assertDontSee('switched off');
+            $this->signInApp($app, $student, 'wrong')->assertUnprocessable()->assertDontSee(SignInSwitch::MESSAGE);
         }
         $this->assertDatabaseCount('personal_access_tokens', 0);
 

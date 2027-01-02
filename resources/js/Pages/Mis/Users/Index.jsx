@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import {
     Select,
@@ -8,20 +8,21 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/Components/ui/select';
-import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import UserPanel from './UserPanel';
 import UsersTable from './UsersTable';
-import AddUserDialog from './AddUserDialog';
-import { userRoles } from '@/Lib/Utils';
+import AccountsToFix from './AccountsToFix';
+import { cn, userRoles } from '@/Lib/Utils';
 import PaginationPages from '@/Components/ui/PaginationPages';
 import SearchBar from '@/Components/ui/SearchBar';
 
-export default function Index({ users, filters }) {
-    // The person in the panel. They stay in it while it slides out.
+export default function Index({ users, filters, toFix, departments }) {
+    // The person in the panel, or nobody for a new one. They stay in it while it slides out.
     const [shown, setShown] = useState({ person: null, open: false, count: 0 });
-    const [showAddDialog, setShowAddDialog] = useState(false);
+    const show = (person) => setShown(({ count }) => ({ person, open: true, count: count + 1 }));
+    const [fix, setFix] = useState(filters.fix ?? null);
+    const [isLoading, setIsLoading] = useState(false);
     const [search, setSearch] = useState(filters.search || '');
     const [searchField, setSearchField] = useState(filters.searchField || 'all');
     const [roleFilter, setRoleFilter] = useState(filters.role || 'all');
@@ -36,17 +37,21 @@ export default function Index({ users, filters }) {
         { value: 'contact_number', label: 'Contact Number' },
     ];
 
-    const handleSearch = (changed = {}) => {
-        router.get(route('mis-users'), {
-            search: search,
-            searchField: searchField,
-            role: roleFilter,
-            ...changed,
-        }, {
-            preserveState: true,
-            replace: true,
-        });
-    };
+    const load = (query) => router.get(route('mis-users'), query, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+        onStart: () => setIsLoading(true),
+        onFinish: ({ completed }) => completed && setIsLoading(false),
+    });
+
+    const handleSearch = (changed = {}) => load({
+        search: search,
+        searchField: searchField,
+        role: roleFilter,
+        fix: fix ?? undefined,
+        ...changed,
+    });
 
     const handleRoleChange = (role) => {
         setRoleFilter(role);
@@ -59,15 +64,15 @@ export default function Index({ users, filters }) {
         if (search) handleSearch({ searchField: field });
     };
 
-    const handleClearSearch = () => {
+    const showOnly = (kind) => {
+        setFix(kind);
         setSearch('');
         setSearchField('all');
         setRoleFilter('all');
-        router.get(route('mis-users'), {}, {
-            preserveState: true,
-            replace: true,
-        });
+        load(kind ? { fix: kind } : {});
     };
+
+    const handleClearSearch = () => showOnly(fix);
 
     return (
         <div className="p-6 space-y-6">
@@ -75,15 +80,15 @@ export default function Index({ users, filters }) {
 
                 <div className="flex items-center justify-between">
                     {/* <h1 className="text-3xl font-bold">User Management</h1> */}
-                    <Button onClick={() => setShowAddDialog(true)}>
+                    <Button onClick={() => show(null)}>
                         <Plus className="h-4 w-4 mr-2" />
                         Add User
                     </Button>
                 </div>
 
-                {/* <h1 className="text-3xl font-bold">User Management</h1> */}
+                <AccountsToFix counts={toFix} chosen={fix} onChoose={showOnly} />
 
-                <div className="flex gap-4 justify-between">
+                <div className="flex flex-col gap-4 md:flex-row md:justify-between">
                     <div className='flex gap-4 w-full'>
                         <div className="flex-1">
                             <label className="text-sm font-medium mb-2 block">Role Filter</label>
@@ -133,15 +138,16 @@ export default function Index({ users, filters }) {
                 </div>
             </div>
 
-            {/* Users */}
-            <UsersTable users={users} onShow={(person) => setShown(({ count }) => ({ person, open: true, count: count + 1 }))} />
+            {/* Until the new list is here, the old one is dimmed. */}
+            <div aria-busy={isLoading} className={cn('space-y-6 transition-opacity', isLoading && 'pointer-events-none opacity-50')}>
+                <UsersTable users={users} onShow={show} />
 
-            <PaginationPages data={users} />
+                <PaginationPages data={users} />
+            </div>
 
-            {shown.person && (
-                <UserPanel key={shown.count} person={shown.person} open={shown.open} onClose={() => setShown((current) => ({ ...current, open: false }))} />
+            {shown.count > 0 && (
+                <UserPanel key={shown.count} person={shown.person} departments={departments} open={shown.open} onClose={() => setShown((current) => ({ ...current, open: false }))} />
             )}
-            <AddUserDialog open={showAddDialog} onOpenChange={setShowAddDialog} />
         </div>
     );
 }

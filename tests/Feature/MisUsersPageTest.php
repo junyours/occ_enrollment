@@ -6,11 +6,13 @@ use App\Http\Middleware\DatabaseBasedMaintenance;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogAuthenticatedUserActivity;
+use App\Models\Department;
 use App\Models\User;
 use App\Models\UserInformation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -77,6 +79,33 @@ class MisUsersPageTest extends TestCase
             $table->id();
             $table->foreignId('user_id');
             $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('department', function (Blueprint $table) {
+            $table->id();
+            $table->string('department_name');
+            $table->string('department_name_abbreviation');
+            $table->timestamps();
+        });
+        Schema::create('faculty', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('faculty_id')->constrained('users');
+            $table->foreignId('department_id')->nullable()->constrained('department');
+            $table->boolean('active')->default(true);
+            $table->timestamps();
+        });
+        Schema::create('school_years', function (Blueprint $table) {
+            $table->id();
+            $table->boolean('is_current');
+        });
+        Schema::create('year_section', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('school_year_id');
+        });
+        Schema::create('enrolled_students', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id');
+            $table->foreignId('year_section_id');
         });
 
         $this->mis = $this->person('mis');
@@ -175,6 +204,8 @@ class MisUsersPageTest extends TestCase
             ->assertSessionHasErrors(['email' => 'Another account already uses this email.']);
         $this->assertSame('mine@example.test', $user->fresh()->email);
         $this->assertNull($user->fresh()->information->zip_code);
+        $this->save($user, ['email' => 'juan@example'])->assertSessionHasErrors('email');
+        $this->assertSame('mine@example.test', $user->fresh()->email);
 
         // Two accounts that already share one can still be edited.
         $twin = $this->person('faculty', [], 'taken@example.test');
@@ -260,19 +291,136 @@ class MisUsersPageTest extends TestCase
         $this->from($list)->save($user, ['zip_code' => '9016'])->assertRedirect($list);
     }
 
-    public function test_a_new_account_needs_an_allowed_role_and_a_real_password(): void
+    public function test_a_new_account_has_a_name_and_a_temporary_password_that_is_shown_once(): void
     {
-        $this->add('NEW-1', 'announcement_admin', 'password123')->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('users', ['user_id_no' => 'NEW-1', 'user_role' => 'announcement_admin']);
+        $answer = $this->add(['user_id_no' => 'fac-0042', 'email' => 'juan@example.test', 'middle_name' => 'Dizon'])->assertCreated();
+        $this->assertStringContainsString('no-store', $answer->headers->get('Cache-Control'));
 
-        $this->add('NEW-2', 'faculty', 'a')
-            ->assertSessionHasErrors(['password' => 'Password must be at least 8 characters.']);
+        $user = User::with('information')->where('user_id_no', 'FAC-0042')->sole();
+        $this->assertSame(['librarian', 'juan@example.test'], [$user->user_role, $user->email]);
+        $this->assertSame(
+            ['Juan', 'Dizon', 'Dela Cruz', 'juan@example.test'],
+            array_map(fn ($field) => $user->information->{$field}, ['first_name', 'middle_name', 'last_name', 'email_address']),
+        );
 
-        foreach (['mis', 'super_admin', 'nobody'] as $role) {
-            $this->add('NEW-2', $role, 'password123')->assertSessionHasErrors('user_role');
+        // It is a real password, and they must choose their own.
+        $this->assertTrue(Hash::check($answer->json('password'), $user->password));
+        $this->assertTrue($user->requiresPasswordChange());
+        $this->assertNotNull($user->temporary_password_at);
+
+        // The panel shows the same as the list, and the list never has the password.
+        $row = collect($this->rows())->firstWhere('id', $user->id);
+        $this->assertSame($row, $answer->json('user'));
+        $this->assertSame([true, true, null, null], [$row['can_sign_in'], $row['must_change_password'], $row['first_login_at'], $row['last_seen_at']]);
+        $this->assertStringNotContainsString($answer->json('password'), json_encode($row));
+        $this->assertDatabaseCount('faculty', 0);
+    }
+
+    public function test_an_email_can_be_left_out_of_a_new_account(): void
+    {
+        $this->add(['email' => '', 'middle_name' => ''])->assertCreated()->assertJsonPath('user.email', null);
+        $this->add(['user_id_no' => 'NEW-2', 'email' => ''])->assertCreated();
+    }
+
+    public function test_a_new_teacher_evaluator_or_program_head_belongs_to_a_department(): void
+    {
+        $department = Department::create(['department_name' => 'Information Technology', 'department_name_abbreviation' => 'IT']);
+
+        foreach (['faculty', 'evaluator', 'program_head'] as $role) {
+            foreach (['', 999] as $none) {
+                $this->add(['user_id_no' => $role, 'user_role' => $role, 'department_id' => $none])->assertJsonValidationErrorFor('department_id');
+            }
+            $id = $this->add(['user_id_no' => $role, 'user_role' => $role, 'department_id' => $department->id])->assertCreated()->json('user.id');
+            $this->assertDatabaseHas('faculty', ['faculty_id' => $id, 'department_id' => $department->id, 'active' => true]);
+        }
+    }
+
+    public function test_a_wrong_form_makes_no_account(): void
+    {
+        $this->person('faculty', [], 'taken@example.test');
+        $wrong = [
+            'user_id_no' => ['', User::first()->user_id_no],
+            'user_role' => ['', 'mis', 'super_admin', 'gened_faculty', 'nobody'],
+            'first_name' => ['', ' '],
+            'last_name' => [''],
+            'email' => ['null', 'juan@example', 'taken@example.test'],
+        ];
+        $before = User::count();
+
+        foreach ($wrong as $field => $values) {
+            foreach ($values as $value) {
+                $this->add([$field => $value])->assertJsonValidationErrorFor($field);
+            }
         }
 
-        $this->assertDatabaseMissing('users', ['user_id_no' => 'NEW-2']);
+        $this->assertSame([$before, $before], [User::count(), UserInformation::count()]);
+    }
+
+    public function test_the_accounts_to_check_are_counted_and_listed(): void
+    {
+        DB::table('school_years')->insert([['id' => 1, 'is_current' => false], ['id' => 2, 'is_current' => true]]);
+        DB::table('year_section')->insert([['id' => 1, 'school_year_id' => 1], ['id' => 2, 'school_year_id' => 2]]);
+        $seen = ['first_login_at' => '2026-06-01 08:00:00'];
+        $make = function (string $role, ?string $email, array $account = [], ?array $profile = [], ?int $section = null) {
+            $user = $this->person($role, $profile, $email);
+            $user->forceFill($account)->save();
+            if ($section) {
+                DB::table('enrolled_students')->insert(['student_id' => $user->id, 'year_section_id' => $section]);
+            }
+
+            return $user->id;
+        };
+
+        $fine = $make('faculty', 'fine@example.test', $seen);
+        $noEmail = $make('faculty', null, $seen);
+        $word = $make('student', 'null', $seen, [], 2);
+        $sameWord = $make('student', 'null', $seen, [], 2);
+        $noName = $make('librarian', 'librarian@example.test', $seen, null);
+        $emptyName = $make('guidance', 'guidance@example.test', $seen, ['first_name' => '', 'last_name' => '']);
+        $shares = $make('faculty', 'same@example.test', $seen);
+        $oldShares = $make('student', 'same@example.test', [], [], 1);
+        $never = $make('student', 'never@example.test', [], [], 2);
+        $stopped = $make('faculty', 'stopped@example.test');
+        DB::table('user_logs')->insert(['user_id' => $stopped, 'created_at' => '2026-12-01 08:00:00']);
+        $temporary = $make('faculty', 'temporary@example.test', $seen + ['password_change' => false, 'temporary_password_at' => '2027-01-02 10:00:00']);
+        $chose = $make('faculty', 'chose@example.test', $seen + ['temporary_password_at' => '2027-01-02 10:00:00']);
+        $off = $make('registrar', 'off@example.test', $seen + ['active' => false]);
+        // Nobody needs to look at the account of somebody who left, nor at those the page hides.
+        $left = $make('student', null, [], null, 1);
+        $make('super_admin', null, ['active' => false], null);
+
+        $expected = [
+            'no-email' => [$noEmail, $word, $sameWord],
+            'no-name' => [$noName, $emptyName],
+            'shared-email' => [$shares, $oldShares],
+            'never-signed-in' => [$never],
+            'temporary-password' => [$temporary],
+            'switched-off' => [$off],
+        ];
+
+        $page = $this->get('/mis-users', ['X-Inertia' => 'true'])->assertOk();
+        $this->assertSame(array_map(count(...), $expected), $page->json('props.toFix'));
+        $this->assertNull($page->json('props.filters.fix'));
+        foreach ($expected as $kind => $people) {
+            $this->assertEqualsCanonicalizing($people, array_column($this->rows(['fix' => $kind]), 'id'), $kind);
+        }
+
+        // Together with the role and the search, and something unknown shows everybody.
+        $this->assertSame([$shares], array_column($this->rows(['fix' => 'shared-email', 'role' => 'faculty']), 'id'));
+        $this->assertSame([], $this->rows(['fix' => 'switched-off', 'search' => 'never@', 'searchField' => 'email']));
+        $this->assertCount(10, $this->rows(['fix' => 'nothing']));
+
+        $rows = collect([...$this->rows(), ...$this->rows(['page' => 2])])->keyBy('id');
+        $email = fn (int $id) => [$rows[$id]['email_works'], $rows[$id]['shares_email']];
+        $this->assertSame([[true, false], [false, false], [false, false], [true, true], [true, true]], array_map($email, [$fine, $noEmail, $word, $shares, $oldShares]));
+        $this->assertSame([[true, false], [false, false]], array_map($email, [$chose, $left]));
+    }
+
+    public function test_the_empty_pages_are_gone(): void
+    {
+        foreach (['/mis-faculty-list', '/mis-student-list', '/recycle-bin'] as $address) {
+            $this->get($address)->assertNotFound();
+        }
     }
 
     public function test_only_mis_can_use_these_addresses(): void
@@ -282,7 +430,7 @@ class MisUsersPageTest extends TestCase
         foreach (['registrar', 'program_head', 'faculty', 'student', 'super_admin'] as $role) {
             $this->actingAs($this->person($role));
             $this->save($user, ['zip_code' => '9016'])->assertForbidden();
-            $this->add('NEW-3', 'faculty', 'password123')->assertForbidden();
+            $this->add(['user_id_no' => 'NEW-3'])->assertForbidden();
             $this->postJson("/mis/users/{$user->id}/temporary-password")->assertForbidden();
             $this->patchJson("/mis/users/{$user->id}/sign-in", ['can_sign_in' => false])->assertForbidden();
         }
@@ -325,13 +473,12 @@ class MisUsersPageTest extends TestCase
         return $this->put("/mis/users/{$user->id}", array_diff_key($changes + $form, array_flip($without)));
     }
 
-    private function add(string $number, string $role, string $password): TestResponse
+    /** Sends what the form for a new account sends, with these changes. */
+    private function add(array $changes): TestResponse
     {
-        session()->forget('errors');
-
-        return $this->post('/mis/users', [
-            'user_id_no' => $number, 'user_role' => $role,
-            'password' => $password, 'password_confirmation' => $password,
+        return $this->postJson('/mis/users', $changes + [
+            'user_id_no' => 'NEW-1', 'user_role' => 'librarian', 'department_id' => '',
+            'first_name' => 'Juan', 'middle_name' => '', 'last_name' => 'Dela Cruz', 'email' => '',
         ]);
     }
 

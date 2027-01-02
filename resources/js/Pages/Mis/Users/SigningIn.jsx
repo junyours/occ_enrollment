@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Check, Clock, Copy, KeyRound, LogIn, Mail } from 'lucide-react';
+import { Check, Clock, Copy, IdCard, KeyRound, LogIn, Mail } from 'lucide-react';
 import axios from 'axios';
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
@@ -7,8 +7,8 @@ import {
 } from '@/Components/ui/alert-dialog';
 import { Button, buttonVariants } from '@/Components/ui/button';
 import { Switch } from '@/Components/ui/switch';
-import { cn, copyText } from '@/Lib/Utils';
-import { lastSeen, passwordNote } from './accountNotes';
+import { cn, copyText, userRoles } from '@/Lib/Utils';
+import { emailNote, lastSeen, passwordNote } from './accountNotes';
 
 function Row({ id, icon: Icon, title, text, warns, below, children }) {
     return (
@@ -57,13 +57,16 @@ function TemporaryPassword({ password, isOff, onSay }) {
 
 const failure = (error) => ({ text: error.response?.data?.message || 'It was not saved. Please try again.', failed: true });
 
-/** How the person signs in, and what the MIS can do when they can't. `onSay` shows how it went. */
-export default function SigningIn({ person, name, onChanged, onChangeEmail, onSay }) {
+/**
+ * The role, how the person signs in, and what the MIS can do when they can't. `password` is the temporary one that
+ * was just given, and `onSay` shows how it went.
+ */
+export default function SigningIn({ person, name, password, onPassword, onChanged, onChangeEmail, onChangeRole, onSay }) {
     const switchId = useId();
     const [asking, setAsking] = useState(null);
     const [isBusy, setIsBusy] = useState(false);
-    const [password, setPassword] = useState(null);
     const isOff = !person.can_sign_in;
+    const email = emailNote(person);
     const note = passwordNote(person);
 
     const reset = async () => {
@@ -71,7 +74,7 @@ export default function SigningIn({ person, name, onChanged, onChangeEmail, onSa
         onSay(null);
         try {
             const { data } = await axios.post(route('mis-users.temporary-password', person.id));
-            setPassword(data.password);
+            onPassword(data.password);
             onChanged({ must_change_password: true, temporary_password_at: data.temporary_password_at });
         } catch (error) {
             onSay(failure(error));
@@ -116,7 +119,12 @@ export default function SigningIn({ person, name, onChanged, onChangeEmail, onSa
     return (
         <>
             <ul className="divide-y rounded-xl border bg-card">
-                <Row icon={Mail} title="Email" text={person.email || 'None yet, so they cannot use “Forgot password”'} warns={!person.email}>
+                {person.can_change_role && (
+                    <Row icon={IdCard} title="Role" text={[userRoles({ include: [person.user_role] })[0]?.label, person.department].filter(Boolean).join(', ')}>
+                        <Button type="button" variant="outline" size="sm" onClick={onChangeRole} aria-label="Change the role">Change</Button>
+                    </Row>
+                )}
+                <Row icon={Mail} title="Email" text={email.text} warns={email.warns}>
                     <Button type="button" variant="outline" size="sm" onClick={onChangeEmail} aria-label={person.email ? 'Change the email' : 'Add an email'}>{person.email ? 'Change' : 'Add'}</Button>
                 </Row>
                 <Row

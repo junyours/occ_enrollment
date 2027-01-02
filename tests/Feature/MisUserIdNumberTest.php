@@ -64,20 +64,6 @@ class MisUserIdNumberTest extends TestCase
         ]);
     }
 
-    public function test_creating_a_user_stores_the_id_number_in_uppercase(): void
-    {
-        $this->actingAs($this->mis)
-            ->post('/mis/users', [
-                'user_id_no' => 'fac-0042',
-                'user_role' => 'faculty',
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
-            ])
-            ->assertRedirect(route('mis-users'));
-
-        $this->assertDatabaseHas('users', ['user_id_no' => 'FAC-0042']);
-    }
-
     public function test_editing_a_user_stores_the_id_number_in_uppercase(): void
     {
         $user = User::forceCreate([
